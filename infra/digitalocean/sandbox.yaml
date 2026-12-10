@@ -17,6 +17,11 @@ ingress:
           prefix: /workbench
       component:
         name: workbench
+    - match:
+        path:
+          prefix: /mcp
+      component:
+        name: mcp-connector
 services:
   - name: marketing
     source_dir: apps/marketing
@@ -62,6 +67,32 @@ services:
         value: spine-sandbox
       - key: PLATFORM_PROVISIONING_URL
         type: SECRET
+  - name: mcp-connector
+    source_dir: services/mcp-connector
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/mcp-connector-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 4107
+    health_check:
+      http_path: /health/ready
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4107"
+      - key: MCP_REQUIRE_OAUTH
+        value: "1"
+      - key: ONE_AUTH_JWKS_URL
+        type: SECRET
+      - key: ONE_AUTH_ISSUER
+        value: https://auth.spineworkspace.com
+      - key: ONE_AUTH_AUDIENCE
+        value: spine-sandbox
+      - key: SPINE_GATEWAY_URL
+        value: https://gateway.spineworkspace.com
+      - key: MCP_SAMPLE_DATA
+        value: "0"
 workers:
   - name: gateway
     source_dir: services/gateway

@@ -107,5 +107,21 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4106
+  mcp-connector:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/mcp-connector
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4107
+      MCP_REQUIRE_OAUTH: 1
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
+      ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
+      ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
+      SPINE_GATEWAY_URL: ${SPINE_GATEWAY_URL:?required}
+      MCP_SAMPLE_DATA: 0
 volumes:
   spine_prod_mysql:

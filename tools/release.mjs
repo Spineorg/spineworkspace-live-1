@@ -9,7 +9,7 @@ const profiles = ['development', 'customer_zero', 'external']
 const packages = [
   'apps/marketing', 'apps/platform', 'apps/workbench',
   'packages/runtime-profiles', 'packages/database', 'packages/models.dev', 'packages/agents', 'packages/integrations', 'packages/observability',
-  'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution',
+  'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution', 'services/mcp-connector',
 ]
 const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
 const fileDigest = path => digest(readFileSync(join(root, path), 'utf8'))

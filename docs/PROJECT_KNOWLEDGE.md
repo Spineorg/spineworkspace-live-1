@@ -19,7 +19,7 @@ Spine is an independently consumable intelligence Platform with three optional c
 | `apps/marketing` | Public product narrative, platform, workbench, solutions, and company pages | Static frontend |
 | `apps/platform` | Onboarding, integrations, bindings, context, Twin, governance, execution, observability, and administration | Dynamic React + Hono/tRPC application |
 | `apps/workbench` | Role-aware operational work, domain views, Application and Canvas modes | Independent React frontend |
-| `services/*` | Identity, marketplace, MCP pool, Spine Fabric, execution, and gateway contracts | Independent service packages |
+| `services/*` | Identity, marketplace, MCP pool, MCP connector, Spine Fabric, execution, and gateway contracts | Independent service packages |
 | `packages/*` | Shared runtime, database, models, agents, integrations, observability, and secrets | Versioned runtime packages |
 
 The Platform can be consumed without Human Workbench: headlessly, through the Platform Console, through Workspace, through supported AI hosts, or through a customer-built UI using the same contracts.
@@ -272,10 +272,13 @@ Agent runs include tenant, workspace, context revision, autonomy mode, summary, 
 | one-auth | Identity discovery and unauthenticated session boundary | `one-auth-oauth.v1` |
 | marketplace | Compiled profile bindings | `spine-profile-bindings.v1` |
 | mcp-pool | Tenant MCP Pool lifecycle | `tenant-mcp-pool.v1` |
+| mcp-connector | Spine Network MCP connector and tool gateway | `spine-network-mcp.v1` |
 | spine-fabric | Canonical records and provenance | `spine-fabric-ledger.v1` |
 | execution | Approval, execution, readback, and reconciliation | `governed-execution.v1` |
 
 Services expose `/health` and `/health/ready`. Platform exposes the same JSON health contract. Default state is `not_observed` until an observation is configured. HTML fallback responses are not accepted as readiness evidence.
+
+The `mcp-connector` implements `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, initialization notifications, and cancellation at `/mcp`. Its public surface is pinned to the 29 semantic tools in `iw-spine-network@1.1.0`; capability aliases, domain skills, candidate RAG tools, and the internal Continuity Bridge are excluded. One Auth verifies JWKS, issuer, audience, tenant/workspace membership, runtime profile, and `mcp.read`/`mcp.propose`/`mcp.approve` scopes. Receipt resources are restricted to the exact verified subject. Independent SDK-client/runtime parity is covered by automated tests, but this does not certify a live production Gateway or provider readback.
 
 Execution receipts distinguish provider execution receipt from independent provider readback. A missing or mismatched readback remains unresolved.
 
@@ -356,7 +359,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all three frontend builds
-- all six microservice builds
+- all seven microservice builds
 - all 17 workspace package builds
 - all 19 runtime and infrastructure tests
 - review-specific tests for Docker, health, SPA fallback, secret binding, AWS, Cloudflare, and persistence
@@ -390,6 +393,7 @@ services/
   one-auth/              Identity discovery and session boundary
   marketplace/           Compiled binding service
   mcp-pool/              Tenant MCP Pool
+  mcp-connector/         Spine Network MCP connector
   spine-fabric/          Canonical records
   execution/             Governed execution and readback
   shared/                Shared service health/start contracts

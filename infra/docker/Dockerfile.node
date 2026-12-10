@@ -6,6 +6,7 @@ COPY pnpm-workspace.yaml package.json pnpm-lock.yaml* ./
 COPY ${PACKAGE_DIR} ${PACKAGE_DIR}
 COPY contracts contracts
 COPY packages packages
+COPY apps/platform/contracts/marketplace-bindings apps/platform/contracts/marketplace-bindings
 RUN pnpm install --frozen-lockfile --ignore-scripts && pnpm --filter "./${PACKAGE_DIR}" build
 FROM node:22-alpine
 ARG PACKAGE_DIR
@@ -18,6 +19,6 @@ COPY --from=build /repo/${PACKAGE_DIR}/.env.example ./.env.example
 COPY --from=build /repo/apps/platform/contracts/marketplace-bindings ./apps/platform/contracts/marketplace-bindings
 COPY --from=build /repo/packages/database/migrations ./packages/database/migrations
 ENV SPINE_MONOREPO_ROOT=/app
-EXPOSE 3000 4101 4102 4103 4104 4105 4106
+EXPOSE 3000 4101 4102 4103 4104 4105 4106 4107
 ENV START_COMMAND=${START_COMMAND}
 CMD ["sh", "-c", "${START_COMMAND}"]

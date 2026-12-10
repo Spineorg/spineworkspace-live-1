@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
@@ -57,4 +58,14 @@ test('onboarding persistence is idempotent and does not require a database', () 
   const service = read('apps/platform/api/services/onboarding.ts')
   assert(service.includes('await store.get'))
   assert(service.includes('await store.put'))
+})
+
+
+test('sandbox templates are tracked and Composio sync parses', () => {
+  for (const path of ['infra/docker/.env.sandbox.example', 'infra/docker/.env.cloud-sandbox.example']) {
+    const tracked = spawnSync('git', ['ls-files', '--error-unmatch', path], { cwd: root, encoding: 'utf8' })
+    assert.equal(tracked.status, 0, `${path} must be available in a fresh clone`)
+  }
+  const syntax = spawnSync(process.execPath, ['--check', join(root, 'tools/composio-sync.mjs')], { encoding: 'utf8' })
+  assert.equal(syntax.status, 0, syntax.stderr)
 })

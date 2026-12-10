@@ -30,6 +30,7 @@ Deployment and release infrastructure is included for Docker development, produc
 - `services/one-auth` — Identity discovery and unauthenticated session boundary.
 - `services/marketplace` — Compiled profile-binding projections.
 - `services/mcp-pool` — Tenant MCP Pool lifecycle and execution boundary.
+- `services/mcp-connector` — Authenticated Spine Network JSON-RPC/HTTP runtime with the ratified 29 public tools, scoped receipts, cancellation, and governed action proposals. Internal skills and the Continuity Bridge are not publicly exposed.
 - `services/spine-fabric` — Canonical business records and provenance.
 - `services/execution` — Frozen-plan approval, execution, independent readback, and reconciliation.
 

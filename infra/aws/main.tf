@@ -40,7 +40,7 @@ resource "aws_cloudwatch_log_group" "spine" {
   retention_in_days = 30
 }
 resource "aws_ecr_repository" "spine" {
-  for_each = toset(["marketing", "platform", "workbench", "gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  for_each = toset(["marketing", "platform", "workbench", "gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector"])
   name = "spine-${each.key}"
   image_scanning_configuration { scan_on_push = true }
 }
@@ -73,7 +73,7 @@ resource "aws_iam_role_policy" "secrets" {
   policy = data.aws_iam_policy_document.secrets.json
 }
 resource "aws_ecs_task_definition" "spine" {
-  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector"])
   family = "spine-${each.key}-${var.runtime_profile}"
   requires_compatibilities = ["FARGATE"]
   network_mode = "awsvpc"
@@ -85,12 +85,20 @@ resource "aws_ecs_task_definition" "spine" {
     name = each.key
     image = "${aws_ecr_repository.spine[each.key].repository_url}:${var.container_image_tag}"
     essential = true
-    portMappings = [{ containerPort = 4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1, hostPort = 4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1 }]
-    environment = [
+    portMappings = [{ containerPort = 4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector"], each.key) + 1, hostPort = 4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector"], each.key) + 1 }]
+    environment = concat([
       { name = "NODE_ENV", value = "production" },
       { name = "RUNTIME_PROFILE", value = var.runtime_profile },
-      { name = "PORT", value = tostring(4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1) }
-    ]
+      { name = "PORT", value = tostring(4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector"], each.key) + 1) }
+    ], each.key == "mcp-connector" ? [
+      { name = "MCP_REQUIRE_OAUTH", value = "1" },
+      { name = "MCP_SAMPLE_DATA", value = "0" },
+      { name = "MCP_ALLOWED_ORIGINS", value = join(",", var.mcp_allowed_origins) },
+      { name = "ONE_AUTH_JWKS_URL", value = var.one_auth_jwks_url },
+      { name = "ONE_AUTH_ISSUER", value = var.one_auth_issuer },
+      { name = "ONE_AUTH_AUDIENCE", value = var.one_auth_audience },
+      { name = "SPINE_GATEWAY_URL", value = var.spine_gateway_url }
+    ] : [])
     secrets = [
       { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret_version.database_url.arn }
     ]
@@ -113,7 +121,7 @@ resource "aws_iam_role" "task" {
   assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ecs-tasks.amazonaws.com" }, Action = "sts:AssumeRole" }] })
 }
 resource "aws_ecs_service" "spine" {
-  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector"])
   name = each.key
   cluster = aws_ecs_cluster.spine.id
   task_definition = each.key
@@ -126,7 +134,7 @@ resource "aws_ecs_service" "spine" {
   }
 }
 resource "aws_service_discovery_service" "spine" {
-  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector"])
   name = each.key
   dns_config {
     namespace_id = aws_service_discovery_private_dns_namespace.spine.id
