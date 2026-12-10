@@ -3,7 +3,10 @@ import type { RuntimeProfile } from '@spineworkspace/runtime-profiles'
 
 export async function seedDatabase(profile: RuntimeProfile) {
   const pool = getDatabasePool(profile)
-  const statements = (await migrationSql('0002_seed.sql')).split(/;\s*(?:\r?\n|$)/).map(item => item.trim()).filter(Boolean)
+  const statements = []
+  for (const filename of ['0002_seed.sql', '0003_living_memory.sql']) {
+    statements.push(...(await migrationSql(filename)).split(/;\s*(?:\r?\n|$)/).map(item => item.trim()).filter(Boolean))
+  }
   try {
     for (const statement of statements) await pool.query(statement)
     return { profile, seeded: true, statements: statements.length }

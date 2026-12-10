@@ -12,6 +12,7 @@ describe("schema-registry service", () => {
         "schema.account",
         "schema.contact",
         "schema.execution-receipt",
+        "schema.organization-living-memory",
         "schema.renewal-signal",
       ]);
     });
@@ -32,6 +33,7 @@ describe("schema-registry service", () => {
       const platform = listSchemas({ domain: "Platform" });
       expect(platform.map((s) => s.schemaId)).toEqual([
         "schema.execution-receipt",
+        "schema.organization-living-memory",
       ]);
     });
 
@@ -71,6 +73,10 @@ describe("schema-registry service", () => {
       )!;
       expect(receipt.latestVersion).toBe("1.1.0");
       expect(receipt.versionCount).toBe(2);
+
+      const organization = result.find((s) => s.schemaId === "schema.organization-living-memory")!;
+      expect(organization.latestVersion).toBe("1.1.0");
+      expect(organization.versionCount).toBe(2);
     });
 
     it("marks every result with evidence='sample_registry' and observed=false", () => {
@@ -102,6 +108,15 @@ describe("schema-registry service", () => {
       expect(v1.checksum.startsWith("sample:sha256:")).toBe(true);
       expect(v1.sampleJson).toContain("_schema");
       expect(v1.sampleJson).toContain("Contact");
+    });
+
+    it("exposes living organization revisions and connector history", () => {
+      const versions = getSchemaVersions("schema.organization-living-memory")!;
+      const latest = versions[0];
+      expect(latest.fields.some((field) => field.name === "revision")).toBe(true);
+      expect(latest.fields.some((field) => field.name === "connectors")).toBe(true);
+      expect(latest.fields.some((field) => field.name === "recentEvents")).toBe(true);
+      expect(latest.changeSummary).toContain("living connector projections");
     });
 
     it("returns null for an unknown schemaId", () => {

@@ -243,6 +243,14 @@ Onboarding persistence uses an idempotent store contract: local memory by defaul
 
 Migration and compiled-binding assets are packaged with the runtime, so they resolve correctly both in the monorepo and in the `/app` production root.
 
+### Organization living memory and Replit projection
+
+Organization memory uses an append-only model rather than static organization fixtures. `organization_profiles` stores the verified tenant/workspace, business model, industry, role, objectives, and applications. `organization_memory_events` stores organization and connector events with monotonic revisions, evidence, correlation IDs, plan hashes, payload, and occurrence time. The memory store has no update/delete path.
+
+Workbench reads `GET /api/organization-memory/projection`. Connector additions go through `POST /api/organization-memory/connectors`, which creates `connector.proposed` with `dispatched: false` and `readback: not_observed`. The projection immediately updates organization objectives, role-authorized domains, Integration Health, Source Coverage, Daily Control, Account 360, recent events, and the memory revision. Production projection and writes require One Auth; the local preview is disabled when `REPLIT_DEPLOYMENT=1`.
+
+The same schema and idempotent development seed exist for MySQL and Replit PostgreSQL. Replit setup uses `.replit`, `replit.nix`, `replit.md`, and `.agents/skills/spine-workspace/SKILL.md`. PostgreSQL migrations are generated through Drizzle and applied only through an approved migration command. Replit publishes one external Platform port and keeps Workbench and Marketing development-only. `replitManagedMigrations=false` prevents unapproved production schema changes.
+
 ## 8. Models.dev and agent runtime
 
 ### models.dev

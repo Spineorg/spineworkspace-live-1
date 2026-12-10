@@ -8,6 +8,7 @@ import { env } from "./lib/env";
 import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
+import { organizationMemoryRoutes } from "./routes/organization-memory";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -84,6 +85,8 @@ app.use("/api/trpc/*", async (c) => {
     createContext,
   });
 });
+app.route("/api/organization-memory", organizationMemoryRoutes);
+
 // Browser-side log sink (see lib/clientlog.ts). Must be registered before the
 // /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the
 // body itself, but only AFTER Hono has read it into memory, and this route sits

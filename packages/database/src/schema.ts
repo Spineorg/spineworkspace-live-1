@@ -1,4 +1,4 @@
-import { boolean, int, json, mysqlTable, text, timestamp, varchar } from 'drizzle-orm/mysql-core'
+import { boolean, int, json, mysqlTable, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 
 export const tenants = mysqlTable('tenants', {
   id: varchar('id', { length: 64 }).primaryKey(),
@@ -134,3 +134,37 @@ export const agentRuns = mysqlTable('agent_runs', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
 })
+
+
+export const organizationProfiles = mysqlTable('organization_profiles', {
+  id: varchar('id', { length: 160 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  organization: varchar('organization', { length: 160 }).notNull(),
+  businessModel: varchar('business_model', { length: 16 }).notNull(),
+  industry: varchar('industry', { length: 120 }).notNull(),
+  role: varchar('role', { length: 96 }).notNull(),
+  objectives: json('objectives').notNull(),
+  applications: json('applications').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+})
+
+export const organizationMemoryEvents = mysqlTable('organization_memory_events', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  revision: int('revision').notNull(),
+  eventType: varchar('event_type', { length: 48 }).notNull(),
+  providerId: varchar('provider_id', { length: 80 }).notNull(),
+  connectionId: varchar('connection_id', { length: 96 }).notNull(),
+  evidence: varchar('evidence', { length: 32 }).notNull(),
+  correlationId: varchar('correlation_id', { length: 96 }).notNull(),
+  planHash: varchar('plan_hash', { length: 96 }).notNull(),
+  payload: json('payload').notNull(),
+  occurredAt: timestamp('occurred_at').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, table => ({
+  scopeRevision: uniqueIndex('organization_memory_scope_revision').on(table.tenantId, table.workspaceId, table.revision),
+  scopeProvider: uniqueIndex('organization_memory_scope_provider').on(table.tenantId, table.workspaceId, table.providerId, table.revision),
+}))

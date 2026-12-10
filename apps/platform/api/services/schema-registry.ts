@@ -1,3 +1,5 @@
+import { organizationLivingMemorySchema } from './organization-profile-schema'
+
 export type SchemaField = {
   name: string;
   type: string;
@@ -43,6 +45,7 @@ const schemas: Record<
     versions: SchemaVersion[];
   }
 > = {
+  "schema.organization-living-memory": organizationLivingMemorySchema,
   "schema.account": {
     schemaId: "schema.account",
     name: "Account",

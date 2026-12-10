@@ -12,6 +12,8 @@ Three independently releasable customer applications and their supporting micros
 
 The frontends do not share an application shell or own duplicate identity, integration, memory, MCP, or execution backends. Human Workbench is opened as a separate destination. Platform can be consumed independently, headlessly, through Workspace, supported AI hosts, or customer-built clients. Its Develop & Consume workflow includes SDK Manager, Schema Registry, Entity360, and searchable customer Documentation.
 
+Spine is living memory: an organization profile plus append-only connector events. Every event receives a new revision and deterministic plan hash. Platform derives the role-aware Workbench projection from that history, including objectives, authorized domains, connector states, recent events, and source coverage. Replit setup is included through `.replit`, `replit.nix`, `replit.md`, and the `spine-workspace` project Skill, with separate MySQL and Replit PostgreSQL adapters.
+
 ## Runtime and infrastructure packages
 
 - `packages/runtime-profiles` — Development, Customer Zero, and External Customer runtime contracts, release channels, evidence requirements, and deployment manifests.

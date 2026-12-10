@@ -21,6 +21,9 @@ export default defineConfig({
   server: {
     port: 3000,
   },
+  ssr: {
+    external: ["@spineworkspace/database", "mysql2", "postgres"],
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

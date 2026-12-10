@@ -1,0 +1,67 @@
+import type { OrganizationMemoryEvent, OrganizationProfile } from './organization-memory'
+
+export const developmentOrganizationProfile: OrganizationProfile = {
+  tenantId: 'tenant-development',
+  workspaceId: 'workspace-development',
+  organization: 'Example Technologies',
+  businessModel: 'hybrid',
+  industry: 'Technology & Software',
+  role: 'CTO / Integration Architect',
+  objectives: [
+    { id: 'grr', label: 'Gross revenue retention', target: '95%' },
+    { id: 'utilization', label: 'Team utilization', target: '75%' },
+    { id: 'milestones', label: 'Delivery milestones', target: '95% on time' },
+  ],
+  applications: ['Salesforce', 'Notion'],
+}
+
+export const developmentOrganizationEvents: OrganizationMemoryEvent[] = [
+  {
+    id: 'evt-seed-organization',
+    revision: 1,
+    eventType: 'organization.seeded',
+    providerId: 'spine',
+    connectionId: 'organization-profile',
+    evidence: 'development_sample',
+    correlationId: 'corr_seed_organization',
+    planHash: 'sha256:development-organization-v1',
+    occurredAt: '2026-12-10T12:00:00.000Z',
+    payload: { name: 'Example Technologies', scope: 'Organization', state: 'seeded', readback: 'not_observed', dispatched: false },
+  },
+  {
+    id: 'evt-seed-salesforce',
+    revision: 2,
+    eventType: 'connector.authorized',
+    providerId: 'salesforce',
+    connectionId: 'conn_salesforce_revenue',
+    evidence: 'development_sample',
+    correlationId: 'corr_seed_salesforce',
+    planHash: 'sha256:development-salesforce-v1',
+    occurredAt: '2026-12-10T12:05:00.000Z',
+    payload: { name: 'Salesforce · Revenue', scope: 'Organization', state: 'authorized_sample', readback: 'matched_sample', dispatched: false },
+  },
+  {
+    id: 'evt-seed-notion',
+    revision: 3,
+    eventType: 'connector.readback',
+    providerId: 'notion',
+    connectionId: 'conn_notion_company_kb',
+    evidence: 'development_sample',
+    correlationId: 'corr_seed_notion',
+    planHash: 'sha256:development-notion-v1',
+    occurredAt: '2026-12-10T12:10:00.000Z',
+    payload: { name: 'Notion · Company KB', scope: 'Organization', state: 'readback_sample', readback: 'matched_sample', dispatched: false },
+  },
+  {
+    id: 'evt-seed-hubspot',
+    revision: 4,
+    eventType: 'connector.proposed',
+    providerId: 'hubspot',
+    connectionId: 'conn_hubspot_gtm',
+    evidence: 'development_sample',
+    correlationId: 'corr_seed_hubspot',
+    planHash: 'sha256:development-hubspot-v1',
+    occurredAt: '2026-12-10T12:15:00.000Z',
+    payload: { name: 'HubSpot · GTM', scope: 'Workspace', state: 'proposed', readback: 'not_observed', dispatched: false },
+  },
+]
