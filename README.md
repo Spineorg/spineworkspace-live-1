@@ -1,0 +1,59 @@
+# SpineWorkspace Live
+
+Three independently releasable customer applications and their supporting microservices.
+
+## Applications
+
+- `apps/marketing` — Public Marketing site with Home, Platform, Workbench, Solutions, and Company experiences.
+- `apps/platform` — Full dynamic Platform Console: onboarding, connections, compile-time and runtime bindings, context, Twin, governance, execution, readback, observability, and administration.
+- `apps/workbench` — Independent role-aware Human Workbench with authorized domain projections and Application/Canvas modes.
+
+The frontends do not share an application shell or own duplicate identity, integration, memory, MCP, or execution backends. Human Workbench is opened as a separate destination. Platform can be consumed independently, headlessly, through Workspace, supported AI hosts, or customer-built clients.
+
+## Microservices
+
+- `services/gateway` — Public catalog observation and service readiness.
+- `services/one-auth` — Identity discovery and unauthenticated session boundary.
+- `services/marketplace` — Compiled profile-binding projections.
+- `services/mcp-pool` — Tenant MCP Pool lifecycle and execution boundary.
+- `services/spine-fabric` — Canonical business records and provenance.
+- `services/execution` — Frozen-plan approval, execution, independent readback, and reconciliation.
+
+Every service distinguishes declared configuration from observed runtime health. No service treats a declaration, catalog listing, installation, approval, or provider response as a verified business outcome.
+
+## Shared contracts
+
+- `contracts/role-domains.ts` — Existing domain views and role-to-domain authorization mapping used by Platform handoff and the independent Workbench.
+- `apps/platform/contracts/platform.ts` — Binding, observation, and onboarding types.
+- `apps/platform/contracts/marketplace-bindings/` — Revision-pinned compile-time artifacts and shared runtime evaluator.
+
+## Role-to-domain mapping
+
+- Founder / Executive: all 18 domain registries.
+- CTO / Integration Architect: engineering, technical-account-success, operations, business-intelligence, ops.
+- Platform Administrator: ops, knowledge-management, book-of-records, business-intelligence.
+- Customer Success Manager: account-success, cs, support, sales.
+- Developer: engineering, product, operations, business-intelligence.
+- Team Member: ops, cs.
+
+Application and Canvas modes render the same records and onboarding objectives. Onboarding follows Organization → Business → Connect → Activate. Product, service, and hybrid organizations produce different KPI projections.
+
+## Development
+
+Requires Node.js 22+ and pnpm 9+.
+
+```bash
+pnpm install
+pnpm dev
+pnpm build
+pnpm test
+```
+
+Application-specific commands can also run from each app or service directory. Environment files and `node_modules` are excluded. Do not commit secrets, raw provider credentials, build outputs, or live tenant data.
+
+## Authority boundaries
+
+- One Auth and Platform own identity, membership, installation, authorization, activation, effective capability, execution, and verification.
+- The marketplace owns discovery and distribution metadata, not installation or execution grants.
+- Development, Customer Zero, and External Customer have separate compile-time discovery projections and runtime evidence requirements.
+- AI and Triage never write directly to canonical truth. Consequential action requires a frozen plan, human approval, execution, independent readback, and reconciliation.
