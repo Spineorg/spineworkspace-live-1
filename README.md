@@ -1,5 +1,7 @@
 # SpineWorkspace Live
 
+[Full project knowledge](docs/PROJECT_KNOWLEDGE.md) — architecture, journeys, runtime contracts, data model, deployment, secrets, release evidence, and production checklist.
+
 Three independently releasable customer applications and their supporting microservices.
 
 ## Applications
