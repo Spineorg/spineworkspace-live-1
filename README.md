@@ -18,6 +18,7 @@ The frontends do not share an application shell or own duplicate identity, integ
 - `packages/agents` — Twin coordinator and scoped agent registry, read-only runs, traces, and frozen proposals for consequential actions.
 - `packages/integrations` — Connector registry and independent installation, binding, health, authorization, and readback lifecycle gates.
 - `packages/observability` — Declared, observed, executed, reconciled, unavailable, and stale evidence states with correlation traces.
+- `packages/secrets` — Least-privilege Infisical retrieval and runtime bindings for One Auth, database, GitHub, DigitalOcean, Composio, Cloudflare, and model providers. Secret values remain outside source control.
 
 Deployment and release infrastructure is included for Docker development, production Docker, Cloudflare, AWS Fargate/RDS, DigitalOcean App Platform/Droplets, Composio-managed integrations, and self-hosted Caddy routing. CI verifies the stack, runtime contracts, and release drift. `release/` contains profile-specific release manifests and a CycloneDX SBOM. See `DEPLOYMENT.md` for runtime setup and publication steps.
 

@@ -36,6 +36,19 @@ The migration creates tenant, workspace, principal, connection, binding, evidenc
    - `infra/composio/runtime.json` for Composio-managed integration and OAuth provisioning (not compute)
 7. Run `/health` and `/health/ready` checks, then verify independent provider readback before marking any deployment healthy.
 
+## Infisical secret binding
+
+The `packages/secrets` resolver retrieves required runtime bindings from Infisical without storing them in the repository. `tools/bind-secrets.mjs` writes only local, gitignored environment files for Platform and production Docker.
+
+```bash
+export INFISICAL_TOKEN='<service-token>'
+export INFISICAL_PROJECT_ID='<project-id>'
+export INFISICAL_ENVIRONMENT='prod'
+RUN_SECRET_BIND=1 node tools/bind-secrets.mjs
+```
+
+The resolver supports One Auth, database, GitHub, DigitalOcean, Composio, Cloudflare, model providers, and R2. Do not print secret values, copy them into deployment manifests, or commit the generated environment files.
+
 ## Publication
 
 `release/development.json`, `release/customer_zero.json`, and `release/external.json` contain package manifests, runtime contracts, compiled binding checksums, migration/seed checksums, model routes, agent registry, and domain contract checksums.

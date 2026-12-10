@@ -33,6 +33,8 @@ const manifestFor = profile => {
       cloudflareRuntime: fileDigest('infra/cloudflare/wrangler.toml'),
       awsRuntime: fileDigest('infra/aws/main.tf'),
       selfHostedRuntime: fileDigest('infra/selfhosted/docker-compose.yml'),
+      secretsResolver: fileDigest('packages/secrets/src/index.ts'),
+      secretsBinding: fileDigest('tools/bind-secrets.mjs'),
     },
     publication: {
       npm: { state: 'credentials_required', published: false },
