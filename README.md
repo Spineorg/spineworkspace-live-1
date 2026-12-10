@@ -10,7 +10,7 @@ Three independently releasable customer applications and their supporting micros
 - `apps/platform` — Full dynamic Platform Console: onboarding, connections, compile-time and runtime bindings, context, Twin, governance, execution, readback, observability, and administration.
 - `apps/workbench` — Independent role-aware Human Workbench with authorized domain projections and Application/Canvas modes.
 
-The frontends do not share an application shell or own duplicate identity, integration, memory, MCP, or execution backends. Human Workbench is opened as a separate destination. Platform can be consumed independently, headlessly, through Workspace, supported AI hosts, or customer-built clients.
+The frontends do not share an application shell or own duplicate identity, integration, memory, MCP, or execution backends. Human Workbench is opened as a separate destination. Platform can be consumed independently, headlessly, through Workspace, supported AI hosts, or customer-built clients. Its Develop & Consume workflow includes SDK Manager, Schema Registry, Entity360, and searchable customer Documentation.
 
 ## Runtime and infrastructure packages
 
