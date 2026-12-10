@@ -1,3 +1,5 @@
+export * from './composio'
+
 export type ConnectorDefinition = {
   id: string
   name: string

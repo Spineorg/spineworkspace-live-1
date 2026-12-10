@@ -1,0 +1,24 @@
+#cloud-config
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-plugin
+  - mysql-client
+runcmd:
+  - systemctl enable docker
+  - systemctl start docker
+  - mkdir -p /opt/spineworkspace
+  - git clone https://github.com/SpineInnovTech/spineworkspace-live-1.git /opt/spineworkspace/repo
+  - cd /opt/spineworkspace/repo && docker compose -f infra/docker/docker-compose.prod.yml up -d --build
+  - cd /opt/spineworkspace/repo && docker compose -f infra/selfhosted/docker-compose.yml up -d caddy
+write_files:
+  - path: /opt/spineworkspace/runtime.env
+    permissions: '0600'
+    content: |
+      NODE_ENV=production
+      RUNTIME_PROFILE=${runtime_profile}
+      DATABASE_URL=
+      ONE_AUTH_JWKS_URL=
+      ONE_AUTH_ISSUER=https://auth.spineworkspace.com
+      ONE_AUTH_AUDIENCE=spine-runtime
+      PLATFORM_PROVISIONING_URL=

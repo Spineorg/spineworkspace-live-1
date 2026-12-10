@@ -1,0 +1,136 @@
+name: spineworkspace
+region: nyc3
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /
+      component:
+        name: marketing
+    - match:
+        path:
+          prefix: /platform
+      component:
+        name: platform
+    - match:
+        path:
+          prefix: /workbench
+      component:
+        name: workbench
+services:
+  - name: marketing
+    source_dir: apps/marketing
+    build_command: npx --yes pnpm@9.15.9 install --ignore-scripts && npx --yes pnpm@9.15.9 --filter @spineworkspace/marketing build
+    run_command: nginx -g 'daemon off;'
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 80
+    health_check:
+      http_path: /
+  - name: workbench
+    source_dir: apps/workbench
+    build_command: npx --yes pnpm@9.15.9 install --ignore-scripts && npx --yes pnpm@9.15.9 --filter @spineworkspace/workbench build
+    run_command: nginx -g 'daemon off;'
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 80
+    health_check:
+      http_path: /
+  - name: platform
+    source_dir: apps/platform
+    build_command: npx --yes pnpm@9.15.9 install --ignore-scripts && npx --yes pnpm@9.15.9 --filter @spineworkspace/platform build
+    run_command: npm start
+    instance_size_slug: basic-xs
+    instance_count: 1
+    http_port: 3000
+    health_check:
+      http_path: /health/ready
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: RUNTIME_PROFILE
+        value: external
+      - key: DATABASE_URL
+        type: SECRET
+      - key: ONE_AUTH_JWKS_URL
+        type: SECRET
+      - key: ONE_AUTH_ISSUER
+        value: https://auth.spineworkspace.com
+      - key: ONE_AUTH_AUDIENCE
+        value: spine-runtime
+      - key: PLATFORM_PROVISIONING_URL
+        type: SECRET
+workers:
+  - name: gateway
+    source_dir: services/gateway
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/gateway-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4101"
+  - name: one-auth
+    source_dir: services/one-auth
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/one-auth-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4102"
+  - name: marketplace
+    source_dir: services/marketplace
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/marketplace-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4103"
+  - name: mcp-pool
+    source_dir: services/mcp-pool
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/mcp-pool-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4104"
+  - name: spine-fabric
+    source_dir: services/spine-fabric
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/spine-fabric-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4105"
+  - name: execution
+    source_dir: services/execution
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/execution-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4106"
+databases:
+  - name: spine-external
+    engine: MYSQL
+    version: "8"
+    size: db-s-1vcpu-1gb
+    num_nodes: 1
+    production: true

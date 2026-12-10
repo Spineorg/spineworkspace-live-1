@@ -28,6 +28,11 @@ const manifestFor = profile => {
       modelRoutes: fileDigest('packages/models.dev/src/catalog.ts'),
       agentRegistry: fileDigest('packages/agents/src/registry.ts'),
       roleDomains: fileDigest('contracts/role-domains.ts'),
+      digitalOceanRuntime: fileDigest('infra/digitalocean/app.yaml'),
+      composioRuntime: fileDigest('infra/composio/runtime.json'),
+      cloudflareRuntime: fileDigest('infra/cloudflare/wrangler.toml'),
+      awsRuntime: fileDigest('infra/aws/main.tf'),
+      selfHostedRuntime: fileDigest('infra/selfhosted/docker-compose.yml'),
     },
     publication: {
       npm: { state: 'credentials_required', published: false },

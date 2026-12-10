@@ -19,7 +19,7 @@ The frontends do not share an application shell or own duplicate identity, integ
 - `packages/integrations` — Connector registry and independent installation, binding, health, authorization, and readback lifecycle gates.
 - `packages/observability` — Declared, observed, executed, reconciled, unavailable, and stale evidence states with correlation traces.
 
-Deployment and release infrastructure is included for Docker development, production Docker, Cloudflare, AWS Fargate/RDS, and self-hosted Caddy routing. CI verifies the stack, runtime contracts, and release drift. `release/` contains profile-specific release manifests and a CycloneDX SBOM. See `DEPLOYMENT.md` for runtime setup and publication steps.
+Deployment and release infrastructure is included for Docker development, production Docker, Cloudflare, AWS Fargate/RDS, DigitalOcean App Platform/Droplets, Composio-managed integrations, and self-hosted Caddy routing. CI verifies the stack, runtime contracts, and release drift. `release/` contains profile-specific release manifests and a CycloneDX SBOM. See `DEPLOYMENT.md` for runtime setup and publication steps.
 
 ## Microservices
 

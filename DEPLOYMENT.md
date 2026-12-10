@@ -32,6 +32,8 @@ The migration creates tenant, workspace, principal, connection, binding, evidenc
    - `infra/cloudflare/wrangler.toml`
    - `infra/aws/` (ECS Fargate and RDS MySQL)
    - `infra/selfhosted/docker-compose.yml` with Caddy host routing
+   - `infra/digitalocean/app.yaml` for App Platform and `infra/digitalocean/droplet.tf` for a Droplet with managed MySQL
+   - `infra/composio/runtime.json` for Composio-managed integration and OAuth provisioning (not compute)
 7. Run `/health` and `/health/ready` checks, then verify independent provider readback before marking any deployment healthy.
 
 ## Publication
