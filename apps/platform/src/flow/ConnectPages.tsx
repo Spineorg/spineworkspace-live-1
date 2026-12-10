@@ -8,6 +8,7 @@ import { readOnboardingInput } from './business'
 import { BrandLogo } from './BrandLogo'
 import { Button, DataTable, DefinitionList, Evidence, Field, Metric, Modal, Notice, PageHeader, Panel, Pill, SearchField, Tabs } from './ui'
 import { copyText, downloadText } from './utils'
+import { authorizeConnection } from './execution'
 
 export function HomePage() {
   const { navigate, connections, proposals, gatewayObservation, setGatewayObservation } = useFlow()
@@ -61,20 +62,30 @@ export function IntegrationsPage() {
   const [addOpen, setAddOpen] = useState(selectedConnectionId.startsWith('new:'))
   const [provider, setProvider] = useState(selectedConnectionId.startsWith('new:') ? selectedConnectionId.slice(4) : 'Salesforce')
   const selected = connections.find(item => item.id === selectedConnectionId) || connections[0]
-  const add = (event: FormEvent<HTMLFormElement>) => {
+  const add = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const connection = { id: `conn_${provider.toLowerCase().replaceAll(' ', '_')}_${Date.now()}`, name: String(data.get('name')), provider, scope: String(data.get('scope')), custody: String(data.get('custody')), readback: 'Discovered, not granted', health: 'Required' }
-    setConnections(current => [...current, connection])
-    setSelectedConnectionId(connection.id)
-    setAddOpen(false)
-    notify('Sample connection record created · OAuth was not contacted')
+    const scope = String(data.get('scope')) as 'Organization' | 'Workspace' | 'User'
+    try {
+      const connection = await authorizeConnection({
+        providerId: provider.toLowerCase().replaceAll(' ', '-') as 'salesforce' | 'hubspot' | 'slack' | 'notion' | 'google-drive' | 'zendesk',
+        subjectType: scope === 'User' ? 'user' : 'organization',
+        subjectId: scope === 'User' ? 'nirmal' : 'tenant-development',
+        oauthCustody: String(data.get('custody')) as 'Spine Broker' | 'AI Host',
+      })
+      setConnections(current => [...current.filter(item => item.id !== connection.id), connection])
+      setSelectedConnectionId(connection.id)
+      setAddOpen(false)
+      notify('Tenant-owned development binding persisted · provider OAuth was not contacted')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Binding authorization failed')
+    }
   }
   return <div className="flow-page"><PageHeader eyebrow="Connect & Activate · Step 2 of 4" title="Establish the provider connection" description="Inspect ownership, effective scope, OAuth custody, and readback state before activation." actions={<><Button onClick={() => notify('No estate endpoint configured · sample state retained')}><RefreshCw size={15} />Refresh Estate</Button><Button variant="primary" onClick={() => setAddOpen(true)}><Plus size={15} />Add Connection</Button></>} />
     <Notice>A connection record is not a granted OAuth session. Continue to Activation Manager for scope verification and independent readback.</Notice>
     <Panel title="Provider connections" meta={`${connections.length} sample connection records`}><DataTable headers={['Connection', 'Scope', 'OAuth custody', 'Readback', 'Health', 'Next']} rows={connections.map(item => [<span className="primary-cell primary-cell-brand"><BrandLogo id={item.provider} size="sm" /><span><strong>{item.name}</strong><code>{item.id}</code></span></span>, item.scope, item.custody, <Pill>{item.readback}</Pill>, <Pill>{item.health}</Pill>, <Button size="sm" onClick={() => { setSelectedConnectionId(item.id); navigate('activation') }}>Activate</Button>])} onRow={index => setSelectedConnectionId(connections[index].id)} /></Panel>
     {selected && <div className="two-column-grid"><Panel title="Selected provider inspector" meta={`${selected.name} · ${selected.id}`}><div className="selected-provider-title"><BrandLogo id={selected.provider} size="lg" /><div><h3>{selected.provider}</h3><p>{selected.scope} scope · {selected.custody}</p></div><Pill>{selected.health}</Pill></div><DefinitionList items={[["Readback", <Pill>{selected.readback}</Pill>], ['Granted scopes', <span className="scope-inline"><code>api_read_only</code><code>refresh_token</code></span>], ['Missing scope', <code className="missing-scope">bulk_api_full · MISSING</code>], ['Synced entities', '128 sample accounts · 402 sample contacts']]} /><Notice tone="warning">Suspension or revocation changes dependent MCP and agent access and requires a governed proposal.</Notice><div className="button-row"><Button onClick={() => notify('Readback queued in local preview · no provider request sent')}><RefreshCw size={14} />Re-verify</Button><Button variant="danger" onClick={() => createProposal({ title: `Suspend ${selected.name}`, risk: 'High', capability: 'connector.connection.suspend', summary: `Suspend ${selected.id}. Dependent capabilities lose runtime eligibility only after approved execution and readback.` })}>Propose suspension</Button></div></Panel><Panel title="Correct next step" meta="Activation Manager"><div className="next-step-card"><span>03</span><div><h3>Verify activation independently</h3><p>Separate provider authorization, scope grants, readback, bindings, and context sync.</p><Button variant="primary" onClick={() => navigate('activation')}>Continue to Activation<ArrowRight size={14} /></Button></div></div></Panel></div>}
-    {addOpen && <Modal title="Add provider connection" description="Create a local sample record. No OAuth flow or provider is contacted." onClose={() => setAddOpen(false)} footer={<><Button onClick={() => setAddOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="add-connection">Create sample connection</Button></>}><form id="add-connection" className="form-stack" onSubmit={add}><Field label="Provider"><select value={provider} onChange={event => setProvider(event.target.value)}>{connectorFixtures.map(item => <option key={item.id}>{item.name}</option>)}</select></Field><Field label="Connection name"><input name="name" defaultValue={`${provider} · Revenue`} required /></Field><div className="form-two"><Field label="Scope"><select name="scope"><option>Workspace</option><option>Organization</option><option>User</option></select></Field><Field label="OAuth custody"><select name="custody"><option>Spine Broker</option><option>AI Host</option></select></Field></div><Notice>This record starts as discovered, not granted. It is not healthy or authorized.</Notice></form></Modal>}
+    {addOpen && <Modal title="Add provider connection" description="Persist a tenant-owned development binding. Provider OAuth is not contacted in this preview." onClose={() => setAddOpen(false)} footer={<><Button onClick={() => setAddOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="add-connection">Authorize development binding</Button></>}><form id="add-connection" className="form-stack" onSubmit={add}><Field label="Provider"><select value={provider} onChange={event => setProvider(event.target.value)}>{connectorFixtures.map(item => <option key={item.id}>{item.name}</option>)}</select></Field><Field label="Connection name"><input name="name" defaultValue={`${provider} · Revenue`} required /></Field><div className="form-two"><Field label="Scope"><select name="scope"><option>Workspace</option><option>Organization</option><option>User</option></select></Field><Field label="OAuth custody"><select name="custody"><option>Spine Broker</option><option>AI Host</option></select></Field></div><Notice>This record starts as discovered, not granted. It is not healthy or authorized.</Notice></form></Modal>}
   </div>
 }
 

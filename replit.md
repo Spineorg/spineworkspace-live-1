@@ -154,6 +154,30 @@ curl -X POST "$PLATFORM_URL/api/organization-memory/connectors" \
 
 Expected result: HTTP 201, `state: approval_required`, a new SHA-256 plan hash, and revision `5`. Workbench immediately shows Zendesk as `proposed`, with no execution and no readback. Refresh and restart the app to confirm persistence for the selected database adapter.
 
+## 5.5 Host ingestion and Twin Loop Flow
+
+Host-authorized connectors feed `POST /api/ingestion/sync`: provider read → validated normalization with lineage → deduplicated Fabric append → Workbench projection. Repeated provider events return `state: deduplicated` without incrementing the revision or triggering another outbound write.
+
+Workbench also exposes the four Twin interaction controls:
+
+- **Store in Spine** captures user-authored context for governed review.
+- **Ask your Twin** assembles authorized context and a next-action recommendation.
+- **Assign your Twin** freezes an objective with an immutable plan hash.
+- **Approve Twin's Action** invokes governed execution and independent readback before reconciliation.
+
+There is no unrestricted Execute or Automate control. A proposal replay does not create a second receipt or another memory revision.
+
+Verify the full loop:
+
+```bash
+curl -X POST "$PLATFORM_URL/api/ingestion/sync" \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $IW_SESSION" \
+  -d '{"bindingId":"conn_salesforce_revenue","accountId":"bor_account_0184"}'
+```
+
+Expected first result: `state: ingested`. Repeating the same request returns `state: deduplicated` and leaves the revision unchanged. Workbench displays the normalized record, the current revision, and the resulting OODA interaction state.
+
 ## 6. Production migration and publication
 
 1. Run `pnpm build` and `pnpm test` successfully.

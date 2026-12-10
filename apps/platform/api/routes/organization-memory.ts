@@ -28,7 +28,7 @@ export const organizationMemoryRoutes = new Hono()
 organizationMemoryRoutes.use('*', async (c, next) => {
   const origin = c.req.header('origin')
   const configured = (process.env.WORKBENCH_ORIGINS || 'http://localhost:3001,http://localhost:5173,http://127.0.0.1:3001,http://127.0.0.1:5173').split(',').map(value => value.trim()).filter(Boolean)
-  if (origin && !configured.includes(origin)) return c.json({ error: 'origin_forbidden' }, 403)
+  if (origin && origin !== new URL(c.req.url).origin && !configured.includes(origin)) return c.json({ error: 'origin_forbidden' }, 403)
   if (origin) {
     c.header('access-control-allow-origin', origin)
     c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID')

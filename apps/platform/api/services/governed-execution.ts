@@ -1,0 +1,200 @@
+import { randomUUID } from 'node:crypto'
+import { createGovernedExecutionStore } from '../../../../packages/database/src/governed-execution'
+import { createOrganizationMemoryStore } from '../../../../packages/database/src/organization-memory'
+import { getOrganizationMemoryProjection } from './organization-memory'
+import { createCapabilityTransport, providerRecord } from './capability-transport'
+import type { GovernedOperation, GovernedActionPlan, GovernedExecutionReceipt, GovernedExecutionResult } from '../../../../contracts/governed-execution'
+
+function matchesExpected(actual: Record<string, unknown>, expected: Record<string, unknown>) {
+  return Object.entries(expected).every(([key, value]) => JSON.stringify(actual[key]) === JSON.stringify(value))
+}
+
+function executionEvidence(): GovernedExecutionReceipt['evidence'] {
+  return process.env.GOVERNED_EXECUTION_PREVIEW === '1' ? 'development_sample' : 'observed'
+}
+
+export async function listTenantBindings(tenantId: string, workspaceId: string) {
+  return createGovernedExecutionStore().listBindings(tenantId, workspaceId)
+}
+
+export async function listGovernedPlans(tenantId: string, workspaceId: string) {
+  return createGovernedExecutionStore().listPlans(tenantId, workspaceId)
+}
+
+export async function listExecutionReceipts(tenantId: string, workspaceId: string) {
+  return createGovernedExecutionStore().listReceipts(tenantId, workspaceId)
+}
+
+export async function prepareGovernedAction(input: {
+  tenantId: string
+  workspaceId: string
+  bindingId: string
+  operation: GovernedOperation
+  payload: Record<string, unknown>
+  expectedState: Record<string, unknown>
+  createdBy: string
+  intent: string
+}) {
+  const store = createGovernedExecutionStore()
+  const binding = await store.getBinding(input.tenantId, input.workspaceId, input.bindingId)
+  if (!binding) throw new Error('binding_not_found')
+  if (!['authorized', 'authorized_sample', 'enabled', 'verified'].includes(binding.lifecycleStage)) throw new Error('binding_not_authorized')
+  if (binding.transport !== 'mcp') throw new Error('capability_transport_unsupported')
+
+  const transport = createCapabilityTransport()
+  const prepared = await transport.prepare({ capabilityId: binding.capabilityId, intent: input.intent, expectedState: input.expectedState })
+  const timestamp = new Date().toISOString()
+  const plan: GovernedActionPlan = {
+    planHash: prepared.planHash,
+    tenantId: input.tenantId,
+    workspaceId: input.workspaceId,
+    bindingId: input.bindingId,
+    capabilityId: binding.capabilityId,
+    operation: input.operation,
+    payload: input.payload,
+    expectedState: input.expectedState,
+    state: 'proposal',
+    correlationId: prepared.correlationId ?? `corr_${randomUUID()}`,
+    createdBy: input.createdBy,
+    approvedBy: null,
+    auditReason: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }
+  await store.putPlan(plan)
+  await store.appendSync({ originEventId: plan.planHash, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'outbound', state: 'proposal_created', planHash: plan.planHash })
+  return { state: 'approval_required', plan, dispatched: false, execution: { state: 'not_permitted' }, readback: 'not_observed' }
+}
+
+export async function approveGovernedAction(planHash: string, auditReason: string, approvedBy: string, request?: Request): Promise<GovernedExecutionResult> {
+  if (!auditReason.trim()) throw new Error('audit_reason_required')
+  const store = createGovernedExecutionStore()
+  const plan = await store.getPlan(planHash)
+  if (!plan) throw new Error('plan_not_found')
+  const existingReceipt = await store.getReceipt(planHash)
+  if (existingReceipt?.stage === 'reconciled') {
+    return { state: 'reconciled', planHash, receipt: existingReceipt, projection: await getOrganizationMemoryProjection(plan.tenantId, plan.workspaceId), audit: { planHash, correlationId: plan.correlationId, approver: approvedBy, readback: executionEvidence() === 'development_sample' ? 'matched_sample' : 'matched' } }
+  }
+  if (plan.state !== 'proposal' && plan.state !== 'approved') throw new Error('plan_not_approvable')
+  const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
+  if (!binding) throw new Error('binding_not_found')
+
+  await store.markApproved(planHash, approvedBy, auditReason.trim())
+  const transport = createCapabilityTransport(request)
+  const timestamp = new Date().toISOString()
+  const providerReceipt = await transport.approve(planHash, auditReason.trim())
+  const executingReceipt: GovernedExecutionReceipt = {
+    id: `exe_${randomUUID()}`,
+    planHash,
+    provider: binding.providerId,
+    idempotencyKey: planHash,
+    stage: 'executing',
+    evidence: executionEvidence(),
+    providerReceipt,
+    independentReadback: null,
+    canonicalVersion: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }
+  await store.putReceipt(executingReceipt)
+  return verifyGovernedReadback(planHash, approvedBy, request)
+}
+
+export async function verifyGovernedReadback(planHash: string, actor: string, request?: Request): Promise<GovernedExecutionResult> {
+  const store = createGovernedExecutionStore()
+  const [plan, receipt] = await Promise.all([store.getPlan(planHash), store.getReceipt(planHash)])
+  if (!plan || !receipt) throw new Error('execution_receipt_not_found')
+  if (receipt.stage === 'reconciled') {
+    return { state: 'reconciled', planHash, receipt, projection: await getOrganizationMemoryProjection(plan.tenantId, plan.workspaceId), audit: { planHash, correlationId: plan.correlationId, approver: actor, readback: executionEvidence() === 'development_sample' ? 'matched_sample' : 'matched' } }
+  }
+  const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
+  if (!binding) throw new Error('binding_not_found')
+  const transport = createCapabilityTransport(request)
+  const readback = await transport.read(plan.payload.accountId ? String(plan.payload.accountId) : binding.id)
+  const actual = providerRecord(readback)
+  const matched = matchesExpected(actual, plan.expectedState)
+  const timestamp = new Date().toISOString()
+
+  const finalReceipt: GovernedExecutionReceipt = {
+    ...receipt,
+    stage: matched ? 'reconciled' : 'readback_failed',
+    independentReadback: readback,
+    canonicalVersion: matched ? `spine.${plan.operation}.${planHash.slice(7, 15)}.r${plan.expectedState.revision ?? plan.createdAt.slice(0, 10)}` : null,
+    updatedAt: timestamp,
+  }
+  await store.putReceipt(finalReceipt)
+  await store.appendSync({ originEventId: `${planHash}:readback`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'inbound', state: matched ? 'provider_readback_matched' : 'provider_readback_mismatch', planHash })
+
+  if (!matched) {
+    return { state: 'readback_failed', planHash, receipt: finalReceipt, audit: { planHash, correlationId: plan.correlationId, approver: actor, readback: 'mismatch' } }
+  }
+
+  const memoryStore = createOrganizationMemoryStore()
+  await memoryStore.appendEvent(plan.tenantId, plan.workspaceId, {
+    eventType: 'connector.readback',
+    providerId: binding.providerId,
+    connectionId: binding.id,
+    evidence: executionEvidence(),
+    correlationId: plan.correlationId,
+    planHash,
+    payload: {
+      name: `${binding.providerId} · ${plan.operation}`,
+      scope: 'Workspace',
+      state: executionEvidence() === 'development_sample' ? 'readback_sample' : 'reconciled',
+      readback: executionEvidence() === 'development_sample' ? 'matched_sample' : 'matched',
+      dispatched: true,
+    },
+  })
+  await store.appendSync({ originEventId: `${planHash}:projection`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'outbound', state: 'projection_refreshed', planHash })
+  return {
+    state: 'reconciled',
+    planHash,
+    receipt: finalReceipt,
+    projection: await getOrganizationMemoryProjection(plan.tenantId, plan.workspaceId),
+    audit: { planHash, correlationId: plan.correlationId, approver: actor, readback: executionEvidence() === 'development_sample' ? 'matched_sample' : 'matched' },
+  }
+}
+
+
+export async function rejectGovernedAction(planHash: string, auditReason: string, actor: string) {
+  if (!auditReason.trim()) throw new Error('audit_reason_required')
+  const store = createGovernedExecutionStore()
+  const plan = await store.getPlan(planHash)
+  if (!plan) throw new Error('plan_not_found')
+  if (plan.state !== 'proposal') throw new Error('plan_not_approvable')
+  const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
+  if (!binding) throw new Error('binding_not_found')
+  await store.markRejected(planHash, actor, auditReason.trim())
+  await store.appendSync({ originEventId: `${planHash}:rejected`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'outbound', state: 'proposal_rejected', planHash })
+  return { state: 'rejected', planHash, dispatched: false, execution: { state: 'not_permitted' }, readback: 'not_observed' }
+}
+
+
+export async function authorizeTenantBinding(input: {
+  tenantId: string
+  workspaceId: string
+  providerId: 'salesforce' | 'hubspot' | 'slack' | 'notion' | 'google-drive' | 'zendesk'
+  subjectType: 'user' | 'organization'
+  subjectId: string
+  oauthCustody: string
+}) {
+  if (process.env.GOVERNED_EXECUTION_PREVIEW !== '1' || process.env.REPLIT_DEPLOYMENT === '1') throw new Error('provider_oauth_required')
+  const store = createGovernedExecutionStore()
+  const id = `conn_${input.providerId}_${input.tenantId}`
+  const existing = await store.getBinding(input.tenantId, input.workspaceId, id)
+  if (existing) return existing
+  return store.putBinding({
+    id,
+    tenantId: input.tenantId,
+    workspaceId: input.workspaceId,
+    providerId: input.providerId,
+    subjectType: input.subjectType,
+    subjectId: input.subjectId,
+    transport: 'mcp',
+    capabilityId: 'connector.binding.suspend',
+    lifecycleStage: 'authorized_sample',
+    oauthCustody: input.oauthCustody,
+    credentialRef: `vault://${input.tenantId}/${input.providerId}`,
+    readbackState: 'not_observed',
+  })
+}

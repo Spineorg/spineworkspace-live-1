@@ -5,7 +5,11 @@ import type { AddOrganizationConnectorInput, OrganizationMemoryEvent, Organizati
 
 function buildProjection(profile: Awaited<ReturnType<ReturnType<typeof createOrganizationMemoryStore>['getProfile']>>, events: OrganizationMemoryEvent[]): OrganizationMemoryProjection {
   const latest = events.at(-1)
-  const connectors = events.filter(event => event.eventType !== 'organization.seeded').map(event => ({
+  const latestByConnection = new Map<string, OrganizationMemoryEvent>()
+  for (const event of events) {
+    if (event.eventType !== 'organization.seeded') latestByConnection.set(event.connectionId, event)
+  }
+  const connectors = [...latestByConnection.values()].map(event => ({
     connectionId: event.connectionId,
     providerId: event.providerId,
     name: event.payload.name,

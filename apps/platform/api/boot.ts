@@ -9,6 +9,8 @@ import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { organizationMemoryRoutes } from "./routes/organization-memory";
+import { governedExecutionRoutes } from "./routes/governed-execution";
+import { ingestionRoutes } from "./routes/ingestion";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -86,6 +88,8 @@ app.use("/api/trpc/*", async (c) => {
   });
 });
 app.route("/api/organization-memory", organizationMemoryRoutes);
+app.route("/api/governed-execution", governedExecutionRoutes);
+app.route("/api/ingestion", ingestionRoutes);
 
 // Browser-side log sink (see lib/clientlog.ts). Must be registered before the
 // /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the

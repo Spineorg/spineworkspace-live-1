@@ -168,3 +168,54 @@ export const organizationMemoryEvents = mysqlTable('organization_memory_events',
   scopeRevision: uniqueIndex('organization_memory_scope_revision').on(table.tenantId, table.workspaceId, table.revision),
   scopeProvider: uniqueIndex('organization_memory_scope_provider').on(table.tenantId, table.workspaceId, table.providerId, table.revision),
 }))
+
+
+export const tenantConnectorBindings = mysqlTable('tenant_connector_bindings', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  providerId: varchar('provider_id', { length: 80 }).notNull(),
+  subjectType: varchar('subject_type', { length: 16 }).notNull(),
+  subjectId: varchar('subject_id', { length: 96 }).notNull(),
+  transport: varchar('transport', { length: 32 }).notNull(),
+  capabilityId: varchar('capability_id', { length: 120 }).notNull(),
+  lifecycleStage: varchar('lifecycle_stage', { length: 32 }).notNull(),
+  oauthCustody: varchar('oauth_custody', { length: 48 }).notNull(),
+  credentialRef: varchar('credential_ref', { length: 240 }).notNull(),
+  readbackState: varchar('readback_state', { length: 32 }).notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+})
+
+export const governedActionPlans = mysqlTable('governed_action_plans', {
+  planHash: varchar('plan_hash', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  bindingId: varchar('binding_id', { length: 96 }).notNull(),
+  capabilityId: varchar('capability_id', { length: 120 }).notNull(),
+  operation: varchar('operation', { length: 120 }).notNull(),
+  payload: json('payload').notNull(),
+  expectedState: json('expected_state').notNull(),
+  state: varchar('state', { length: 32 }).notNull(),
+  correlationId: varchar('correlation_id', { length: 96 }).notNull(),
+  createdBy: varchar('created_by', { length: 96 }).notNull(),
+  approvedBy: varchar('approved_by', { length: 96 }),
+  auditReason: text('audit_reason'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+})
+
+export const syncJournalEvents = mysqlTable('sync_journal_events', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  originEventId: varchar('origin_event_id', { length: 160 }).notNull(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  providerId: varchar('provider_id', { length: 80 }).notNull(),
+  connectionId: varchar('connection_id', { length: 96 }).notNull(),
+  direction: varchar('direction', { length: 16 }).notNull(),
+  state: varchar('state', { length: 32 }).notNull(),
+  planHash: varchar('plan_hash', { length: 96 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, table => ({
+  originUnique: uniqueIndex('sync_journal_origin_unique').on(table.tenantId, table.workspaceId, table.providerId, table.connectionId, table.originEventId),
+}))

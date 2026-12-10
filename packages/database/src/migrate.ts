@@ -8,7 +8,7 @@ export async function migrateDatabase(profile: RuntimeProfile) {
   try {
     await connection.beginTransaction()
     for (const statement of statements) await connection.query(statement)
-    for (const filename of ['0002_seed.sql', '0003_living_memory.sql']) {
+    for (const filename of ['0002_seed.sql', '0003_living_memory.sql', '0004_governed_execution.sql']) {
       const sql = await migrationSql(filename)
       const seedStatements = sql.split(/;\s*(?:\r?\n|$)/).map(item => item.trim()).filter(Boolean)
       for (const statement of seedStatements) await connection.query(statement)

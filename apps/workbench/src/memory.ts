@@ -42,3 +42,46 @@ export async function proposeOrganizationConnector(input: AddOrganizationConnect
 export function platformModuleUrl(moduleId: string) {
   return `${platformUrl}/#/platform/${moduleId}`
 }
+
+
+export async function syncHostRecord(bindingId: string) {
+  const response = await fetch(`${platformUrl}/api/ingestion/sync`, {
+    method: 'POST',
+    headers: await headers(),
+    body: JSON.stringify({ bindingId }),
+  })
+  return parse<import('@contracts/ingestion').IngestionResult>(response)
+}
+
+export async function storeContextInSpine(input: { title: string; body: string }) {
+  const response = await fetch(`${platformUrl}/api/ingestion/store`, {
+    method: 'POST',
+    headers: await headers(),
+    body: JSON.stringify(input),
+  })
+  return parse<{ state: 'pending_governed_review'; projection: OrganizationMemoryProjection }>(response)
+}
+
+export async function getTwinContext() {
+  const response = await fetch(`${platformUrl}/api/ingestion/context`, { headers: await headers() })
+  return parse<import('@contracts/ingestion').TwinContextResult>(response)
+}
+
+export async function assignTwinObjective(objective: string) {
+  const response = await fetch(`${platformUrl}/api/ingestion/assign`, {
+    method: 'POST',
+    headers: await headers(),
+    body: JSON.stringify({ objective }),
+  })
+  return parse<{ state: 'approval_required'; plan: { planHash: string }; dispatched: false; readback: 'not_observed' }>(response)
+}
+
+
+export async function approveTwinPlan(planHash: string, auditReason: string) {
+  const response = await fetch(`${platformUrl}/api/governed-execution/approvals/${encodeURIComponent(planHash)}`, {
+    method: 'POST',
+    headers: await headers(),
+    body: JSON.stringify({ auditReason }),
+  })
+  return parse<{ state: string; receipt: { stage: string; independentReadback: unknown }; projection?: OrganizationMemoryProjection }>(response)
+}

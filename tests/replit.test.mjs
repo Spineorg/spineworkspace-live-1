@@ -39,10 +39,16 @@ test('Replit deployment check validates the prepared bundle without publishing',
 })
 
 test('living-memory schema and Workbench client use one projection contract', () => {
-  for (const filename of ['0003_living_memory.sql', '0003_living_memory_pg.sql']) {
+  for (const filename of ['0003_living_memory.sql', '0003_living_memory_pg.sql', '0004_governed_execution.sql', '0004_governed_execution_pg.sql']) {
     const migration = read(`packages/database/migrations/${filename}`)
-    assert(migration.includes('organization_profiles'))
-    assert(migration.includes('organization_memory_events'))
+    if (filename.startsWith('0003')) {
+      assert(migration.includes('organization_profiles'))
+      assert(migration.includes('organization_memory_events'))
+    } else {
+      assert(migration.includes('tenant_connector_bindings'))
+      assert(migration.includes('governed_action_plans'))
+      assert(migration.includes('sync_journal_events'))
+    }
     assert(!/DROP TABLE|TRUNCATE TABLE|DELETE FROM/i.test(migration))
   }
   const client = read('apps/workbench/src/memory.ts')
@@ -52,6 +58,21 @@ test('living-memory schema and Workbench client use one projection contract', ()
   assert(auth.includes("template: 'spine-runtime'"))
   const service = read('apps/platform/api/services/organization-memory.ts')
   assert(service.includes("eventType: 'connector.proposed'"))
+  const execution = read('apps/platform/api/services/governed-execution.ts')
+  assert(execution.includes("stage: matched ? 'reconciled' : 'readback_failed'"))
   const routes = read('apps/platform/api/routes/organization-memory.ts')
   assert(routes.includes("process.env.REPLIT_DEPLOYMENT !== '1'"))
+})
+
+
+test('host ingestion and Twin Loop Flow reuse governed memory without duplicate cycles', () => {
+  const ingestion = read('apps/platform/api/services/ingestion.ts')
+  assert(ingestion.includes('normalizeHostRecord'))
+  assert(ingestion.includes('originEventId'))
+  assert(ingestion.includes("state: 'deduplicated'"))
+  assert(ingestion.includes("state: 'host_record_ingested'"))
+  const twin = read('apps/workbench/src/TwinActions.tsx')
+  for (const control of ['Store in Spine', 'Ask your Twin', 'Assign your Twin', "Approve Twin's Action"]) assert(twin.includes(control))
+  const execution = read('apps/platform/api/services/governed-execution.ts')
+  assert(execution.includes("stage: matched ? 'reconciled' : 'readback_failed'"))
 })

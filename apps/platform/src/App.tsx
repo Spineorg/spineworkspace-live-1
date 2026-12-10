@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import './App.css'
-import { FlowContext, type Connection, type Execution, type Proposal, type WorkspaceScope } from './flow/context'
+import { FlowContext, type Connection, type Execution, type GovernedProposalInput, type Proposal, type WorkspaceScope } from './flow/context'
 import type { GatewayObservation, RuntimeProfile } from '../contracts/platform'
 import { moduleRegistry } from './flow/data'
 import { FlowShell, ModuleIndexPage } from './flow/shell'
@@ -15,22 +15,8 @@ import { SdkManagerPage } from './flow/SdkManagerPage'
 import { SchemaRegistryPage } from './flow/SchemaRegistryPage'
 import { Entity360Page } from './flow/Entity360Page'
 import { DocumentationPage } from './flow/DocumentationPage'
+import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
-const initialConnections: Connection[] = [
-  { id: 'conn_sf_prod_01', name: 'Salesforce · Revenue', provider: 'Salesforce', scope: 'Organization', custody: 'Spine Broker', readback: 'Verified', health: 'Observed' },
-  { id: 'conn_hs_prod_02', name: 'HubSpot · GTM', provider: 'HubSpot', scope: 'Workspace', custody: 'Spine Broker', readback: 'Awaiting readback', health: 'Partial' },
-  { id: 'conn_slack_user_04', name: 'Slack · Nirmal', provider: 'Slack', scope: 'User', custody: 'AI Host', readback: 'Discovered, not granted', health: 'Required' },
-  { id: 'conn_notion_prod_01', name: 'Notion · Company KB', provider: 'Notion', scope: 'Organization', custody: 'Spine Broker', readback: 'Verified', health: 'Observed' },
-]
-const initialProposals: Proposal[] = [
-  { id: 'prop-184', title: 'Suspend stale HubSpot webhook binding', capability: 'connector.binding.suspend', planHash: '8f3a…91c2', correlation: 'corr_8f2a_184', status: 'Pending', reason: '', risk: 'High', summary: 'Disable one inactive production webhook binding after sample evidence confirmed no deliveries for 14 days.' },
-  { id: 'prop-183', title: 'Promote staging configuration to production', capability: 'configuration.promote', planHash: 'a71c…42bd', correlation: 'corr_a71c_183', status: 'Pending', reason: '', risk: 'Medium', summary: 'Apply two reviewed configuration changes with a frozen sample plan and verified rollback target.' },
-  { id: 'prop-179', title: 'Publish Q3 renewal synthesis', capability: 'knowledge.note.publish', planHash: '5bc0…113e', correlation: 'corr_5bc0_179', status: 'Approved', reason: 'Reviewed sources and audience.', risk: 'Standard', summary: 'Publish the approved synthesis to the shared renewal collection.' },
-]
-const initialExecutions: Execution[] = [
-  { id: 'exe_0179', planHash: '5bc0…113e', provider: 'Spine Fabric', stage: 'Reconciled', match: 'Receipt and readback match', version: 'spine.note.v14' },
-  { id: 'exe_0176', planHash: '0a42…d918', provider: 'Salesforce', stage: 'Verifying Readback', match: 'Independent readback pending', version: 'Not incremented' },
-]
 function routeFromHash() {
   if (window.location.hash.startsWith('#/onboarding')) return 'onboarding'
   if (window.location.hash.startsWith('#/login')) return 'login'
@@ -52,12 +38,12 @@ export default function App() {
   const [scope, setScope] = useState<WorkspaceScope>({ organization: 'Acme', workspace: 'Revenue', environment: 'Production' })
   const [profile, setProfile] = useState<RuntimeProfile>('development')
   const [gatewayObservation, setGatewayObservation] = useState<GatewayObservation | null>(null)
-  const [connections, setConnections] = useState<Connection[]>(() => readStored('spine-flow-connections', initialConnections))
-  const [selectedConnectionId, setSelectedConnectionId] = useState(initialConnections[0].id)
+  const [connections, setConnections] = useState<Connection[]>([])
+  const [selectedConnectionId, setSelectedConnectionId] = useState('conn_salesforce_revenue')
   const [activationStep, setActivationStep] = useState(() => readStored('spine-flow-activation', 2))
-  const [proposals, setProposals] = useState<Proposal[]>(() => readStored('spine-flow-proposals', initialProposals))
-  const [executions, setExecutions] = useState<Execution[]>(() => readStored('spine-flow-executions', initialExecutions))
-  const [selectedProposalId, setSelectedProposalId] = useState(initialProposals[0].id)
+  const [proposals, setProposals] = useState<Proposal[]>([])
+  const [executions, setExecutions] = useState<Execution[]>([])
+  const [selectedProposalId, setSelectedProposalId] = useState('')
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3400) }
   const navigate = (id: string) => {
@@ -72,36 +58,80 @@ export default function App() {
     if (!window.location.hash) window.history.replaceState(null, '', '#/welcome')
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  useEffect(() => { localStorage.setItem('spine-flow-connections', JSON.stringify(connections)) }, [connections])
+  useEffect(() => {
+    const load = async () => {
+      const [bindings, plans, receipts] = await Promise.allSettled([fetchConnections(), fetchProposals(), fetchExecutions()])
+      if (bindings.status === 'fulfilled') setConnections(bindings.value)
+      if (plans.status === 'fulfilled') {
+        setProposals(plans.value)
+        setSelectedProposalId(current => current || plans.value[0]?.id || '')
+      }
+      if (receipts.status === 'fulfilled') setExecutions(receipts.value)
+      const failure = [bindings, plans, receipts].find(result => result.status === 'rejected') as PromiseRejectedResult | undefined
+      if (failure) notify(`Governed backend unavailable · ${failure.reason instanceof Error ? failure.reason.message : 'configuration required'}`)
+    }
+    void load()
+  }, [])
   useEffect(() => { localStorage.setItem('spine-flow-activation', JSON.stringify(activationStep)) }, [activationStep])
-  useEffect(() => { localStorage.setItem('spine-flow-proposals', JSON.stringify(proposals)) }, [proposals])
-  useEffect(() => { localStorage.setItem('spine-flow-executions', JSON.stringify(executions)) }, [executions])
 
-  const createProposal = (input: Pick<Proposal, 'title' | 'capability' | 'risk' | 'summary'>) => {
-    const stamp = Date.now()
-    const proposal: Proposal = { id: `prop-local-${stamp}`, title: input.title, capability: input.capability, planHash: `${stamp.toString(16).slice(-4)}…preview`, correlation: `corr_local_${stamp}`, status: 'Pending', reason: '', risk: input.risk, summary: input.summary }
-    setProposals(current => [proposal, ...current])
-    setSelectedProposalId(proposal.id)
-    notify('Frozen sample proposal created · no action dispatched')
-    navigate('approvals')
+  const createProposal = async (input: GovernedProposalInput) => {
+    const operation = input.operation ?? (input.capability === 'connector.connection.suspend' ? 'connector.binding.suspend' : null)
+    if (!operation) {
+      notify(`No governed MCP operation is registered for ${input.capability || 'this action'}. No proposal was created.`)
+      return
+    }
+    const expectedState = input.expectedState ?? (operation === 'connector.binding.suspend' ? { state: 'suspended' } : null)
+    if (!expectedState) {
+      notify('Expected provider state is required before freezing the proposal. No action was proposed.')
+      return
+    }
+    try {
+      const proposal = await prepareProposal({
+        bindingId: input.bindingId || selectedConnectionId || 'conn_salesforce_revenue',
+        operation,
+        payload: { intent: input.title, summary: input.summary, risk: input.risk },
+        expectedState,
+        intent: input.title,
+      })
+      setProposals(current => [proposal, ...current.filter(item => item.id !== proposal.id)])
+      setSelectedProposalId(proposal.id)
+      notify('Governed proposal frozen · approval required, no action dispatched')
+      navigate('approvals')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Proposal creation failed')
+    }
   }
-  const approveProposal = (id: string, reason: string) => {
+  const approveProposal = async (id: string, reason: string) => {
     const proposal = proposals.find(item => item.id === id)
     if (!proposal || proposal.status !== 'Pending' || !reason.trim()) return
-    setProposals(current => current.map(item => item.id === id ? { ...item, status: 'Approved', reason: reason.trim() } : item))
-    const execution: Execution = { id: `exe_${id.replace(/\D/g, '').slice(-4) || 'local'}`, planHash: proposal.planHash, provider: proposal.capability.startsWith('memory') || proposal.capability.startsWith('knowledge') ? 'Spine Fabric' : 'Governed Provider', stage: 'Executing', match: 'Independent readback pending', version: 'Not incremented' }
-    setExecutions(current => current.some(item => item.planHash === execution.planHash) ? current : [execution, ...current])
-    notify('Approval bound to frozen planHash · sample dispatch receipt opened')
-    navigate('executions')
+    try {
+      const execution = await approveExecution(id, reason.trim())
+      setProposals(current => current.map(item => item.id === id ? { ...item, status: 'Approved', reason: reason.trim() } : item))
+      setExecutions(current => [execution, ...current.filter(item => item.planHash !== execution.planHash)])
+      notify(execution.stage === 'Reconciled' ? 'Provider readback matched · execution reconciled' : execution.match)
+      navigate('executions')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Approval or execution failed')
+    }
   }
-  const rejectProposal = (id: string, reason: string) => {
+  const rejectProposal = async (id: string, reason: string) => {
     if (!reason.trim()) return
-    setProposals(current => current.map(item => item.id === id ? { ...item, status: 'Rejected', reason: reason.trim() } : item))
-    notify('Proposal rejected with audit reason · no execution created')
+    try {
+      await rejectExecution(id, reason.trim())
+      setProposals(current => current.map(item => item.id === id ? { ...item, status: 'Rejected', reason: reason.trim() } : item))
+      notify('Proposal rejected with audit reason · no execution created')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Proposal rejection failed')
+    }
   }
-  const advanceExecution = (id: string) => {
-    setExecutions(current => current.map(item => item.id === id ? item.stage === 'Executing' ? { ...item, stage: 'Verifying Readback', match: 'Independent readback pending' } : item.stage === 'Verifying Readback' ? { ...item, stage: 'Reconciled', match: 'Sample receipt and readback match', version: 'spine.binding.v15' } : item : item))
-    notify('Sample verification advanced · execution and readback remain separate evidence')
+  const advanceExecution = async (id: string) => {
+    try {
+      const execution = await verifyExecution(id)
+      setExecutions(current => current.map(item => item.id === id ? execution : item))
+      notify(execution.stage === 'Reconciled' ? 'Independent provider readback matched · reconciled' : execution.match)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Independent readback failed')
+    }
   }
 
   const contextValue = { routeId, navigate, notify, scope, setScope, profile, setProfile, gatewayObservation, setGatewayObservation, connections, setConnections, selectedConnectionId, setSelectedConnectionId, activationStep, setActivationStep, proposals, setProposals, executions, setExecutions, selectedProposalId, setSelectedProposalId, createProposal, approveProposal, rejectProposal, advanceExecution }

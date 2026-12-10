@@ -251,6 +251,14 @@ Workbench reads `GET /api/organization-memory/projection`. Connector additions g
 
 The same schema and idempotent development seed exist for MySQL and Replit PostgreSQL. Replit setup uses `.replit`, `replit.nix`, `replit.md`, and `.agents/skills/spine-workspace/SKILL.md`. PostgreSQL migrations are generated through Drizzle and applied only through an approved migration command. Replit publishes one external Platform port and keeps Workbench and Marketing development-only. `replitManagedMigrations=false` prevents unapproved production schema changes.
 
+### Host ingestion, OODA, and governed Loop Flow
+
+Host-authorized connectors feed `POST /api/ingestion/sync`: host read → provenance-preserving normalization → deduplicated Fabric append → Workbench projection. The sync journal prevents duplicate ingestion and prevents an inbound change from automatically triggering another outbound write. The projection keeps the latest event per connection while preserving the complete event history.
+
+Twin interactions share those same contracts: Store in Spine captures user-authored context for governed review; Ask your Twin assembles authorized context and a next-action recommendation; Assign your Twin freezes an objective; Approve Twin's Action invokes the existing governed execution lifecycle. There is no unrestricted Execute or Automate control.
+
+Outbound actions use `prepare_action` → human approval → provider execution → independent `get_entity_detail` readback. The result reconciles only when every expected field matches. Approval replay is idempotent, readback mismatch leaves canonical memory unchanged, and a second tenant cannot resolve the binding or record. The standalone execution service proxies to this lifecycle rather than returning a fixed reconciliation result.
+
 ## 8. Models.dev and agent runtime
 
 ### models.dev

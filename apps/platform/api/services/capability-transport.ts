@@ -1,0 +1,85 @@
+import { createHash } from 'node:crypto'
+
+export type CapabilityTransport = {
+  prepare: (input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) => Promise<{ planHash: string; correlationId?: string }>
+  approve: (planHash: string, auditReason: string) => Promise<unknown>
+  read: (entityId: string) => Promise<unknown>
+}
+
+class McpGatewayTransport implements CapabilityTransport {
+  constructor(private readonly baseUrl: string, private readonly bearer: string | null) {}
+
+  private async call(tool: string, args: Record<string, unknown>) {
+    const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' }
+    if (this.bearer) headers.authorization = `Bearer ${this.bearer}`
+    const response = await fetch(`${this.baseUrl}/api/v1/spine-network/tools/${encodeURIComponent(tool)}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ arguments: args }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) throw new Error(`provider_${response.status}`)
+    return response.json()
+  }
+
+  async prepare(input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) {
+    const result = await this.call('prepare_action', { capability_id: input.capabilityId, intent: input.intent, input: { expectedState: input.expectedState } }) as { planHash?: string; execution_plan_ref?: string; correlationId?: string }
+    const planHash = result.planHash || result.execution_plan_ref
+    if (!planHash) throw new Error('provider_plan_hash_missing')
+    return { planHash, correlationId: result.correlationId }
+  }
+
+  approve(planHash: string, auditReason: string) {
+    return this.call('approve_action', { execution_plan_ref: planHash, review_notes: auditReason })
+  }
+
+  read(entityId: string) {
+    return this.call('get_entity_detail', { entity_id: entityId })
+  }
+}
+
+class PreviewTransport implements CapabilityTransport {
+  private state: Record<string, unknown> = { healthScore: 48, renewalRisk: 'high', state: 'active' }
+  private readonly plans = new Map<string, { intent: string; expectedState: Record<string, unknown> }>()
+
+  async prepare(input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) {
+    const planHash = `sha256:${createHash('sha256').update(JSON.stringify(input)).digest('hex')}`
+    this.plans.set(planHash, { intent: input.intent, expectedState: input.expectedState })
+    return { planHash, correlationId: `preview_${planHash.slice(7, 15)}` }
+  }
+
+  async approve(planHash: string) {
+    const plan = this.plans.get(planHash)
+    if (!plan) throw new Error('plan_not_found')
+    this.state = { ...this.state, ...plan.expectedState }
+    return { state: 'executed_unverified', planHash, dispatched: true, evidence: 'development_sample' }
+  }
+
+  async read(entityId: string) {
+    return { state: 'observed', entity: { id: entityId, ...this.state }, evidence: 'development_sample' }
+  }
+}
+
+const previewTransport = new PreviewTransport()
+
+export function createCapabilityTransport(request?: Request): CapabilityTransport {
+  if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1') return previewTransport
+  const baseUrl = process.env.SPINE_GATEWAY_URL?.replace(/\/$/, '')
+  if (!baseUrl) throw new Error('capability_transport_unavailable')
+  const bearer = request?.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null
+  return new McpGatewayTransport(baseUrl, bearer)
+}
+
+export function providerRecord(payload: unknown): Record<string, unknown> {
+  if (!payload || typeof payload !== 'object') return {}
+  const value = payload as Record<string, unknown>
+  if (value.entity && typeof value.entity === 'object') return value.entity as Record<string, unknown>
+  if (value.record && typeof value.record === 'object') return value.record as Record<string, unknown>
+  if (value.data && typeof value.data === 'object' && !Array.isArray(value.data)) {
+    const data = value.data as Record<string, unknown>
+    if (data.entity && typeof data.entity === 'object') return data.entity as Record<string, unknown>
+    if (data.record && typeof data.record === 'object') return data.record as Record<string, unknown>
+    return data
+  }
+  return value
+}

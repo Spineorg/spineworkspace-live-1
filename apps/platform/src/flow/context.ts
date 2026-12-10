@@ -3,8 +3,13 @@ import type { GatewayObservation, RuntimeProfile } from '../../contracts/platfor
 
 export type Connection = { id: string; name: string; provider: string; scope: string; custody: string; readback: string; health: string }
 export type Proposal = { id: string; title: string; capability: string; planHash: string; correlation: string; status: 'Pending' | 'Approved' | 'Rejected'; reason: string; risk: 'High' | 'Medium' | 'Standard'; summary: string }
-export type Execution = { id: string; planHash: string; provider: string; stage: 'Executing' | 'Verifying Readback' | 'Reconciled'; match: string; version: string }
+export type Execution = { id: string; planHash: string; provider: string; stage: 'Executing' | 'Verifying Readback' | 'Reconciled' | 'Readback Failed' | 'Execution Failed'; match: string; version: string }
 export type WorkspaceScope = { organization: string; workspace: string; environment: string }
+export type GovernedProposalInput = Pick<Proposal, 'title' | 'capability' | 'risk' | 'summary'> & {
+  bindingId?: string
+  operation?: 'connector.binding.suspend' | 'account.health.update'
+  expectedState?: Record<string, unknown>
+}
 
 export type FlowContextValue = {
   routeId: string
@@ -28,10 +33,10 @@ export type FlowContextValue = {
   setExecutions: Dispatch<SetStateAction<Execution[]>>
   selectedProposalId: string
   setSelectedProposalId: Dispatch<SetStateAction<string>>
-  createProposal: (input: Pick<Proposal, 'title' | 'capability' | 'risk' | 'summary'>) => void
-  approveProposal: (id: string, reason: string) => void
-  rejectProposal: (id: string, reason: string) => void
-  advanceExecution: (id: string) => void
+  createProposal: (input: GovernedProposalInput) => Promise<void>
+  approveProposal: (id: string, reason: string) => Promise<void>
+  rejectProposal: (id: string, reason: string) => Promise<void>
+  advanceExecution: (id: string) => Promise<void>
 }
 export const FlowContext = createContext<FlowContextValue | null>(null)
 export function useFlow() {

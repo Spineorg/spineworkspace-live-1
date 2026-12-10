@@ -54,3 +54,20 @@ test('Replit uses environment-specific PostgreSQL connections and guarded migrat
   assert(migrate.includes('RUN_DB_MIGRATE'))
   assert(seed.includes('onConflictDoNothing'))
 })
+
+
+const governedExecution = readFileSync(resolve(root, 'packages/database/migrations/0004_governed_execution.sql'), 'utf8')
+const replitGovernedExecution = readFileSync(resolve(root, 'packages/database/migrations/0004_governed_execution_pg.sql'), 'utf8')
+
+test('governed execution schema is tenant-scoped, idempotent, and non-destructive', () => {
+  for (const table of ['tenant_connector_bindings', 'governed_action_plans', 'sync_journal_events']) {
+    assert(governedExecution.includes(`CREATE TABLE IF NOT EXISTS ${table}`))
+    assert(replitGovernedExecution.includes(`CREATE TABLE IF NOT EXISTS ${table}`))
+  }
+  assert(governedExecution.includes('INSERT IGNORE INTO tenant_connector_bindings'))
+  assert(replitGovernedExecution.includes('ON CONFLICT (id) DO NOTHING'))
+  assert(governedExecution.includes('conn_salesforce_revenue'))
+  assert(replitGovernedExecution.includes('conn_salesforce_revenue'))
+  assert(!/DROP TABLE|TRUNCATE TABLE|DELETE FROM/i.test(governedExecution))
+  assert(!/DROP TABLE|TRUNCATE TABLE|DELETE FROM/i.test(replitGovernedExecution))
+})

@@ -7,6 +7,7 @@ import type { RuntimeProfile } from '@spineworkspace/runtime-profiles'
 export * from './schema'
 export * from './replit-schema'
 export * from './organization-memory'
+export * from './governed-execution'
 
 export function databaseConfig(profile: RuntimeProfile) {
   const environment = profile === 'development' ? 'DEV' : 'PROD'
@@ -14,7 +15,7 @@ export function databaseConfig(profile: RuntimeProfile) {
     profile,
     environment: environment.toLowerCase(),
     url: process.env[`${environment}_DATABASE_URL`] || process.env.DATABASE_URL || null,
-    migrations: ['0001_initial.sql', '0002_seed.sql', '0003_living_memory.sql'],
+    migrations: ['0001_initial.sql', '0002_seed.sql', '0003_living_memory.sql', '0004_governed_execution.sql'],
     destructiveOperations: false,
   }
 }
