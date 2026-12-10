@@ -1,11 +1,11 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight, Info, Search, X } from 'lucide-react'
 
 export function Mark() {
   return <span className="brand-lockup"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span><strong>Spine</strong><small>InnovTech</small></span></span>
 }
-export function Button({ variant = 'secondary', size = 'md', className = '', children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; size?: 'sm' | 'md' | 'icon'; className?: string }) {
-  return <button className={`f-button f-${variant} f-${size} ${className}`} {...props}>{children}</button>
+export function Button({ variant = 'secondary', size = 'md', className = '', children, type, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; size?: 'sm' | 'md' | 'icon'; className?: string }) {
+  return <button type={type ?? 'button'} className={`f-button f-${variant} f-${size} ${className}`} {...props}>{children}</button>
 }
 export function Pill({ children }: { children: ReactNode }) {
   const text = String(children).toLowerCase()
@@ -26,7 +26,12 @@ export function Metric({ label, value, note, source, onClick }: { label: string;
   return onClick ? <button className="f-metric metric-link" onClick={onClick}>{content}<ChevronRight size={14} /></button> : <div className="f-metric">{content}</div>
 }
 export function DataTable({ headers, rows, onRow }: { headers: string[]; rows: ReactNode[][]; onRow?: (index: number) => void }) {
-  return <div className="table-scroll"><table className="f-table"><thead><tr>{headers.map(item => <th key={item}>{item}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index} className={onRow ? 'clickable' : ''} onClick={() => onRow?.(index)}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
+  const activate = (event: ReactKeyboardEvent<HTMLTableRowElement>, index: number) => {
+    if (!onRow || event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return
+    event.preventDefault()
+    onRow(index)
+  }
+  return <div className="table-scroll"><table className="f-table"><thead><tr>{headers.map(item => <th key={item}>{item}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index} className={onRow ? 'clickable' : ''} tabIndex={onRow ? 0 : undefined} aria-label={onRow ? `Inspect row ${index + 1}` : undefined} onKeyDown={event => activate(event, index)} onClick={() => onRow?.(index)}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table></div>
 }
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return <label className="f-field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
@@ -35,7 +40,16 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
   return <label className="f-search"><Search size={14} /><input value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} aria-label={placeholder} /></label>
 }
 export function Tabs({ items, active, onChange }: { items: string[]; active: string; onChange: (item: string) => void }) {
-  return <div className="f-tabs" role="tablist">{items.map(item => <button key={item} role="tab" aria-selected={active === item} className={active === item ? 'active' : ''} onClick={() => onChange(item)}>{item}</button>)}</div>
+  const move = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End']
+    if (!keys.includes(event.key)) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowRight' ? (index + 1) % items.length : (index - 1 + items.length) % items.length
+    onChange(items[next])
+    const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button')
+    buttons?.[next]?.focus()
+  }
+  return <div className="f-tabs" role="tablist" aria-label="Page sections">{items.map((item, index) => <button type="button" key={item} role="tab" tabIndex={active === item ? 0 : -1} aria-selected={active === item} className={active === item ? 'active' : ''} onKeyDown={event => move(event, index)} onClick={() => onChange(item)}>{item}</button>)}</div>
 }
 export function Notice({ children, tone = 'info', title }: { children: ReactNode; tone?: 'info' | 'warning' | 'denied'; title?: string }) {
   return <div className={`f-notice notice-${tone}`}><Info size={16} /><div>{title && <strong>{title}</strong>}<p>{children}</p></div></div>

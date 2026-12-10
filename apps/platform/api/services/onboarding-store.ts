@@ -9,14 +9,16 @@ export type OnboardingStore = {
 
 class MemoryOnboardingStore implements OnboardingStore {
   readonly kind = 'memory' as const
-  constructor(private readonly plans = new Map<string, OnboardingPlan>()) {}
+  private readonly plans: Map<string, OnboardingPlan>
+  constructor(plans = new Map<string, OnboardingPlan>()) { this.plans = plans }
   async get(planHash: string) { return this.plans.get(planHash) ?? null }
   async put(plan: OnboardingPlan) { this.plans.set(plan.planHash, plan) }
 }
 
 class MysqlOnboardingStore implements OnboardingStore {
   readonly kind = 'mysql' as const
-  constructor(private readonly pool: Pool) {}
+  private readonly pool: Pool
+  constructor(pool: Pool) { this.pool = pool }
   async get(planHash: string) {
     const [rows] = await this.pool.query<RowDataPacket[]>('SELECT plan, provisioned FROM onboarding_plans WHERE plan_hash = ? LIMIT 1', [planHash])
     if (!rows[0]) return null

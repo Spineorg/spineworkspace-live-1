@@ -4,6 +4,7 @@ import { evaluateRuntimeBinding } from "../contracts/marketplace-bindings/runtim
 import { getCompiledIndex, getCompiledListing, getCompiledProfile, observeGateway, observeOneAuthDiscovery } from "./services/marketplace";
 import { oneAuthConfiguration, resolveOneAuthPrincipal } from "./services/one-auth";
 import { freezeOnboardingPlan, getOnboardingReadiness, provisionOnboarding } from "./services/onboarding";
+import { getSchemaVersions, listSchemas } from "./services/schema-registry";
 
 const profileSchema = z.enum(["development", "customer_zero", "external"]);
 const onboardingSchema = z.object({
@@ -37,6 +38,10 @@ export const platformRouter = createRouter({
     }),
   }),
   marketplace: createRouter({ gateway: publicQuery.query(() => observeGateway()) }),
+  schemaRegistry: createRouter({
+    list: publicQuery.input(z.object({ query: z.string().max(120).optional(), domain: z.string().max(80).optional() })).query(({ input }) => listSchemas(input)),
+    versions: publicQuery.input(z.object({ schemaId: z.string().min(1).max(160) })).query(({ input }) => getSchemaVersions(input.schemaId)),
+  }),
   identity: createRouter({ configuration: publicQuery.query(() => oneAuthConfiguration()), discovery: publicQuery.query(() => observeOneAuthDiscovery()) }),
   onboarding: createRouter({
     plan: publicQuery.input(onboardingSchema).mutation(({ ctx, input }) => freezeOnboardingPlan(input, ctx.req)),

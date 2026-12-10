@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createOnboardingStore } from "./services/onboarding-store.ts";
-import type { OnboardingPlan } from "../../contracts/platform";
+import type { OnboardingPlan } from "../contracts/platform";
 
 const plan: OnboardingPlan = {
   organization: "Acme Test", businessModel: "product", industry: "Technology", role: "Founder / Executive",

@@ -32,6 +32,8 @@ The Platform can be consumed without Human Workbench: headlessly, through the Pl
 - **Agentic Home** lives inside Platform. Twin is the single digital representative; it delegates to agents, tools, and software without making agents the product.
 - **Operator Console** is a separate internal staff experience and is not a customer surface.
 
+Platform sign-in uses a real Clerk session when `VITE_CLERK_PUBLISHABLE_KEY` is configured. The browser requests the `spine-runtime` JWT template and forwards it only as a tRPC bearer token. Backend One Auth still verifies issuer, audience, tenant/workspace membership, runtime profile, and profile membership. With no Clerk configuration, preview sign-in is disabled rather than simulated.
+
 ## 2. Connected customer lifecycle
 
 ### Entry journeys
@@ -86,7 +88,9 @@ The primary Platform journey is:
 14. Application Registry
 15. Usage & Metering
 
-Every core screen exposes its current step, previous/next actions, shared organization/workspace/environment scope, and the evidence required to continue. A searchable Module Index retains access to all 59 modules without turning navigation into a flat feature list.
+Every core screen exposes its current step, previous/next actions, shared organization/workspace/environment scope, and the evidence required to continue. A searchable Module Index retains access to all 63 modules without turning navigation into a flat feature list.
+
+Develop & Consume adds four customer modules: SDK Manager, Schema Registry, Entity360, and Documentation. SDK Manager distinguishes the published `iw-spine-network@1.1.0` MCP package from unpublished SDK contract previews. Schema Registry provides a typed tRPC read service with proposal-only changes. Entity360 combines records, relationships, source evidence, and a resizable inspector. Documentation is searchable, deep-linkable, and downloadable inside Platform. These surfaces use the same authorization and evidence contracts as the guided journey.
 
 ### Platform stage model
 
@@ -363,7 +367,7 @@ Current verification includes:
 - all 17 workspace package builds
 - all 19 runtime and infrastructure tests
 - review-specific tests for Docker, health, SPA fallback, secret binding, AWS, Cloudflare, and persistence
-- 60 browser destinations and guided workflows
+- 64 browser destinations and guided workflows
 - all four entry journeys
 - all six role-to-domain mappings
 - sandbox and cloud-sandbox checks

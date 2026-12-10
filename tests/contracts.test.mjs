@@ -51,3 +51,21 @@ test('MCP connector deployment requires authenticated HTTPS production wiring', 
   assert.equal(metadata.publicToolCount, 29)
   assert.equal(metadata.internalToolsExposed, false)
 })
+
+
+test('all four Develop and Consume modules are registered with real screens', () => {
+  const registry = readFileSync(join(root, 'apps/platform/src/flow/data.ts'), 'utf8')
+  const pages = {
+    'sdk-manager': 'SdkManagerPage.tsx',
+    'schema-registry': 'SchemaRegistryPage.tsx',
+    entity360: 'Entity360Page.tsx',
+    documentation: 'DocumentationPage.tsx',
+  }
+  for (const [id, page] of Object.entries(pages)) {
+    assert(registry.includes(`module('${id}'`), `${id} is missing from moduleRegistry`)
+    assert(existsSync(join(root, `apps/platform/src/flow/${page}`)), `${page} is missing`)
+  }
+  const count = (registry.match(/module\('/g) || []).length
+  assert.equal(count, 63)
+  assert(registry.includes("if (flow === 'develop') return ['sdk-manager', 'schema-registry', 'entity360', 'documentation']"))
+})

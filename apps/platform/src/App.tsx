@@ -11,6 +11,10 @@ import { ApprovalsPage, AuditPage, ExecutionsPage, ObservabilityPage } from './f
 import { AccessPage, AppsPage, GenericModulePage } from './flow/OperatePages'
 import { OnboardingPage } from './flow/OnboardingPage'
 import { InvitationPage, OneAuthPage, WelcomePage, WorkspaceHandoffPage } from './flow/EntryPages'
+import { SdkManagerPage } from './flow/SdkManagerPage'
+import { SchemaRegistryPage } from './flow/SchemaRegistryPage'
+import { Entity360Page } from './flow/Entity360Page'
+import { DocumentationPage } from './flow/DocumentationPage'
 
 const initialConnections: Connection[] = [
   { id: 'conn_sf_prod_01', name: 'Salesforce · Revenue', provider: 'Salesforce', scope: 'Organization', custody: 'Spine Broker', readback: 'Verified', health: 'Observed' },
@@ -119,6 +123,10 @@ export default function App() {
       case 'observability': return <ObservabilityPage />
       case 'access': return <AccessPage />
       case 'apps': return <AppsPage />
+      case 'sdk-manager': return <SdkManagerPage />
+      case 'schema-registry': return <SchemaRegistryPage />
+      case 'entity360': return <Entity360Page />
+      case 'documentation': return <DocumentationPage />
       case 'module-index': return <ModuleIndexPage />
       case 'onboarding': return <OnboardingPage />
       case 'welcome': return <WelcomePage />

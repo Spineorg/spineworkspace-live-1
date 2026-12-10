@@ -1,10 +1,10 @@
 import {
-  Activity, AppWindow, BookOpen, CheckCheck, CloudCog, GitBranch, Globe2,
+  Activity, AppWindow, BookOpen, CheckCheck, CloudCog, Code2, GitBranch, Globe2,
   HeartPulse, Home, Layers3, Library, PlugZap, Rocket, Settings2, Sparkles,
   type LucideIcon,
 } from 'lucide-react'
 
-export type FlowId = 'home' | 'connect' | 'context' | 'govern' | 'operate' | 'modules'
+export type FlowId = 'home' | 'connect' | 'context' | 'govern' | 'operate' | 'develop' | 'modules'
 export type ModuleDef = { id: string; label: string; section: string; flow: FlowId; description: string }
 
 export const flowMeta: Record<FlowId, { title: string; subtitle: string; icon: LucideIcon }> = {
@@ -13,6 +13,7 @@ export const flowMeta: Record<FlowId, { title: string; subtitle: string; icon: L
   context: { title: 'Context & Twin', subtitle: 'Knowledge → Bundle → Governed work', icon: Sparkles },
   govern: { title: 'Govern & Verify', subtitle: 'Approval → Execution → Readback → Evidence', icon: CheckCheck },
   operate: { title: 'Operate & Administer', subtitle: 'Access → Applications → Usage', icon: Settings2 },
+  develop: { title: 'Develop & Consume', subtitle: 'SDK → Schema → Entity → Docs', icon: Code2 },
   modules: { title: 'Module Index', subtitle: 'Every destination, organized by capability', icon: Layers3 },
 }
 
@@ -62,6 +63,10 @@ export const moduleRegistry: ModuleDef[] = [
   module('usage', 'Usage & Metering', 'Operate & Administer', 'operate', 'Measured operational work separated from plan limits.'),
   module('billing', 'Billing', 'Operate & Administer', 'operate', 'Plan, invoices, measured usage, and quota evidence.'),
   module('apps', 'Application Registry', 'Operate & Administer', 'operate', 'Client registration and entitlement-driven switching.'),
+  module('sdk-manager', 'SDK Manager', 'Develop & Consume', 'develop', 'Discover SDK contracts, quickstarts, MCP hosts, and safe client configuration.'),
+  module('schema-registry', 'Schema Registry', 'Develop & Consume', 'develop', 'Browse business schemas, versions, fields, compatibility, and evidence.'),
+  module('entity360', 'Entity360', 'Develop & Consume', 'develop', 'Inspect records, relationships, source evidence, and revision history together.'),
+  module('documentation', 'Documentation', 'Develop & Consume', 'develop', 'Search customer guides, SDK references, governance contracts, and troubleshooting.'),
   module('inbox', 'Unified Inbox', 'Workspace', 'home', 'Approvals, incidents, and system events in scope.'),
   module('settings', 'Settings & Help', 'Workspace', 'home', 'Profile, preferences, consent, support, and diagnostics.'),
   module('evidence', 'Compliance & Evidence Centre', 'Govern & Verify', 'govern', 'Scoped evidence by policy, correlation, and retention.'),
@@ -87,6 +92,7 @@ export const flowSteps = (flow: FlowId) => {
   if (flow === 'context') return journey.slice(5, 8)
   if (flow === 'govern') return journey.slice(8, 12)
   if (flow === 'operate') return journey.slice(12, 15)
+  if (flow === 'develop') return ['sdk-manager', 'schema-registry', 'entity360', 'documentation']
   return []
 }
 export const nextInJourney = (id: string, direction: 1 | -1 = 1) => {
