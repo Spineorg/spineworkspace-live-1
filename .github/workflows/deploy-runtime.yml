@@ -1,0 +1,61 @@
+name: Deploy runtime flow
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Runtime profile
+        required: true
+        type: choice
+        options: [development, customer_zero, external]
+      target:
+        description: Deployment target
+        required: true
+        type: choice
+        options: [docker, cloudflare, aws, digitalocean, selfhosted, composio]
+      execute:
+        description: Execute deployment after approval
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate flow
+        run: node tools/deploy.mjs --profile ${{ inputs.profile }} --target ${{ inputs.target }}
+      - name: Preinstall
+        run: /bin/sh infra/hooks/preinstall.sh
+      - name: Build
+        run: /bin/sh infra/hooks/build.sh
+      - name: Test
+        run: /bin/sh infra/hooks/test.sh
+      - name: Evidence
+        run: /bin/sh infra/hooks/evidence.sh
+      - name: Pre-deploy
+        run: /bin/sh infra/hooks/predeploy.sh
+      - name: Deploy (dry-run by default)
+        env:
+          RUN_DEPLOY: ${{ inputs.execute && '1' || '0' }}
+        run: /bin/sh infra/hooks/deploy.sh
+      - name: Verify
+        run: /bin/sh infra/hooks/verify.sh
+      - name: Post-deploy
+        run: /bin/sh infra/hooks/postdeploy.sh
+      - name: Independent readback
+        run: /bin/sh infra/hooks/readback.sh
+      - name: Audit
+        run: /bin/sh infra/hooks/audit.sh
+      - name: Notify
+        run: /bin/sh infra/hooks/notify.sh
+      - name: Upload deployment evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-${{ inputs.profile }}-${{ inputs.target }}
+          path: release/
