@@ -36,6 +36,8 @@ The migration creates tenant, workspace, principal, connection, binding, evidenc
    - `infra/composio/runtime.json` for Composio-managed integration and OAuth provisioning (not compute)
 7. Run `/health` and `/health/ready` checks, then verify independent provider readback before marking any deployment healthy.
 
+Platform exposes real JSON health contracts at `/health` and `/health/ready`; static HTML responses are never accepted as readiness evidence. The DigitalOcean source archive URL (`source_archive_url`) and administrator CIDR (`admin_cidr`) are required for Droplet bootstrap. Production database credentials are resolved through AWS Secrets Manager or Infisical, not committed to manifests.
+
 ## Infisical secret binding
 
 The `packages/secrets` resolver retrieves required runtime bindings from Infisical without storing them in the repository. `tools/bind-secrets.mjs` writes only local, gitignored environment files for Platform and production Docker.

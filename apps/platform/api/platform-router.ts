@@ -40,7 +40,7 @@ export const platformRouter = createRouter({
   identity: createRouter({ configuration: publicQuery.query(() => oneAuthConfiguration()), discovery: publicQuery.query(() => observeOneAuthDiscovery()) }),
   onboarding: createRouter({
     plan: publicQuery.input(onboardingSchema).mutation(({ ctx, input }) => freezeOnboardingPlan(input, ctx.req)),
-    readiness: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).query(({ input }) => getOnboardingReadiness(input.planHash)),
+    readiness: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).query(async ({ input }) => getOnboardingReadiness(input.planHash)),
     provision: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).mutation(({ ctx, input }) => provisionOnboarding(input.planHash, ctx.req)),
   }),
 });

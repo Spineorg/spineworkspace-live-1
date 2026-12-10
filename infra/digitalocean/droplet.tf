@@ -6,6 +6,8 @@ terraform {
 variable "do_token" { type = string, sensitive = true }
 variable "ssh_fingerprint" { type = string }
 variable "runtime_profile" { type = string, default = "external" }
+variable "source_archive_url" { type = string }
+variable "admin_cidr" { type = string, default = "127.0.0.1/32" }
 provider "digitalocean" { token = var.do_token }
 
 resource "digitalocean_vpc" "spine" {
@@ -29,7 +31,7 @@ resource "digitalocean_droplet" "spine" {
   size = "s-2vcpu-4gb"
   vpc_uuid = digitalocean_vpc.spine.id
   ssh_keys = [var.ssh_fingerprint]
-  user_data = templatefile("${path.module}/cloud-init.yaml", { runtime_profile = var.runtime_profile })
+  user_data = templatefile("${path.module}/cloud-init.yaml", { runtime_profile = var.runtime_profile, source_archive_url = var.source_archive_url })
 }
 resource "digitalocean_firewall" "spine" {
   name = "spine-${var.runtime_profile}"
@@ -37,7 +39,7 @@ resource "digitalocean_firewall" "spine" {
   inbound_rule {
     protocol = "tcp"
     port_range = "22"
-    source_addresses = ["0.0.0.0/0", "::/0"]
+    source_addresses = [var.admin_cidr]
   }
   inbound_rule {
     protocol = "tcp"

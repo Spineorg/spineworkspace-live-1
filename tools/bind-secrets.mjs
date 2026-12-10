@@ -25,7 +25,7 @@ function mysqlSettings(databaseUrl) {
 
 async function main() {
   if (!token) throw new Error('INFISICAL_TOKEN is required for local secret binding')
-  const secrets = await getSecrets({ token, projectId, environment: 'prod' })
+  const secrets = await getSecrets({ token, projectId, environment })
   const environment = {}
   for (const secret of secrets) environment[secret.secretKey] = secret.secretValue
   const databaseUrl = environment.DATABASE_URL

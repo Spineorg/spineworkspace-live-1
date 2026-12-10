@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
 import type { OnboardingInput, OnboardingPlan } from "../../contracts/platform";
 import { resolveOneAuthPrincipal } from "./one-auth";
+import { createOnboardingStore } from "./onboarding-store";
 
-const globalPlans = globalThis as typeof globalThis & { __spineFlowPlans?: Map<string, OnboardingPlan> };
-const plans = globalPlans.__spineFlowPlans ?? new Map<string, OnboardingPlan>();
-globalPlans.__spineFlowPlans = plans;
+const store = createOnboardingStore();
 
 export async function freezeOnboardingPlan(input: OnboardingInput, request: Request): Promise<OnboardingPlan> {
   const { principal } = await resolveOneAuthPrincipal(request);
@@ -15,13 +14,12 @@ export async function freezeOnboardingPlan(input: OnboardingInput, request: Requ
     runtimeProfileVerified: Boolean(principal), createdAt: new Date().toISOString(),
     note: principal ? "Verified scope is frozen. Platform execution and independent readback are still required." : "Preview plan only. Requested profile is not verified identity or authority. One Auth and Platform provisioning are required before workspace creation.",
   };
-  plans.set(planHash, plan);
-  if (plans.size > 100) { const oldest = plans.keys().next().value; if (oldest) plans.delete(oldest); }
+  await store.put(plan);
   return plan;
 }
 
-export function getOnboardingReadiness(planHash: string) {
-  const plan = plans.get(planHash);
+export async function getOnboardingReadiness(planHash: string) {
+  const plan = await store.get(planHash);
   if (!plan) return { state: "plan_not_found" as const, planHash, checks: [] };
   return {
     state: "readiness_required" as const, planHash, provisioned: false,
@@ -37,7 +35,7 @@ export function getOnboardingReadiness(planHash: string) {
 }
 
 export async function provisionOnboarding(planHash: string, request: Request) {
-  const plan = plans.get(planHash);
+  const plan = await store.get(planHash);
   if (!plan) return { state: "plan_not_found" as const, planHash, provisioned: false };
   const { principal, reason } = await resolveOneAuthPrincipal(request);
   if (!principal) return { state: "authentication_required" as const, planHash, provisioned: false, reason: reason ?? "one_auth_required" };

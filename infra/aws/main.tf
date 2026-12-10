@@ -44,6 +44,34 @@ resource "aws_ecr_repository" "spine" {
   name = "spine-${each.key}"
   image_scanning_configuration { scan_on_push = true }
 }
+resource "aws_secretsmanager_secret" "database_url" {
+  name = "spine-${var.runtime_profile}/database-url"
+  description = "RDS MySQL connection URL for the Spine runtime"
+}
+resource "aws_secretsmanager_secret_version" "database_url" {
+  secret_id = aws_secretsmanager_secret.database_url.id
+  secret_string = jsonencode({
+    username = var.database_username
+    password = var.database_password
+    engine = "mysql"
+    host = aws_db_instance.spine.address
+    port = 3306
+    dbname = "spine_${var.runtime_profile}"
+    url = "mysql://${var.database_username}:${var.database_password}@${aws_db_instance.spine.address}:3306/spine_${var.runtime_profile}"
+  })
+}
+data "aws_iam_policy_document" "secrets" {
+  statement {
+    effect = "Allow"
+    actions = ["secretsmanager:GetSecretValue"]
+    resources = [aws_secretsmanager_secret_version.database_url.arn]
+  }
+}
+resource "aws_iam_role_policy" "secrets" {
+  name = "spine-ecs-secrets-${var.runtime_profile}"
+  role = aws_iam_role.execution.id
+  policy = data.aws_iam_policy_document.secrets.json
+}
 resource "aws_ecs_task_definition" "spine" {
   for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
   family = "spine-${each.key}-${var.runtime_profile}"
@@ -61,8 +89,10 @@ resource "aws_ecs_task_definition" "spine" {
     environment = [
       { name = "NODE_ENV", value = "production" },
       { name = "RUNTIME_PROFILE", value = var.runtime_profile },
-      { name = "PORT", value = tostring(4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1) },
-      { name = "DATABASE_URL", value = "mysql://${var.database_username}:${var.database_password}@${aws_db_instance.spine.address}:3306/spine_${var.runtime_profile}" }
+      { name = "PORT", value = tostring(4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1) }
+    ]
+    secrets = [
+      { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret_version.database_url.arn }
     ]
     logConfiguration = {
       logDriver = "awslogs"

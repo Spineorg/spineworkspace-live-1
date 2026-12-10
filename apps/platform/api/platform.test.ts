@@ -48,7 +48,7 @@ describe("One Auth and onboarding", () => {
     expect(plan.planHash).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(plan.provisioned).toBe(false);
     expect(plan.runtimeProfileVerified).toBe(false);
-    expect(getOnboardingReadiness(plan.planHash).checks.some(check => check.id === "readback" && check.state === "not_observed")).toBe(true);
+    expect((await getOnboardingReadiness(plan.planHash)).checks.some(check => check.id === "readback" && check.state === "not_observed")).toBe(true);
   });
   it("refuses real provisioning without One Auth", async () => {
     const request = new Request("http://localhost/api/trpc/platform.onboarding.provision", { method: "POST" });

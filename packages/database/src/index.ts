@@ -1,5 +1,6 @@
 import { createPool, type Pool } from 'mysql2/promise'
 import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { RuntimeProfile } from '@spineworkspace/runtime-profiles'
 
@@ -23,5 +24,8 @@ export function getDatabasePool(profile: RuntimeProfile): Pool {
 }
 
 export async function migrationSql(filename: string) {
-  return readFile(resolve(process.cwd(), 'packages/database/migrations', filename), 'utf8')
+  const candidates = [process.env.SPINE_MONOREPO_ROOT, process.cwd(), resolve(process.cwd(), '../..'), '/app'].filter(Boolean) as string[]
+  const root = candidates.find(candidate => existsSync(resolve(candidate, 'packages/database/migrations', filename)))
+  if (!root) throw new Error(`Migration asset not found: ${filename}`)
+  return readFile(resolve(root, 'packages/database/migrations', filename), 'utf8')
 }

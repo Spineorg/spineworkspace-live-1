@@ -8,7 +8,7 @@ if [ "$RUN_DEPLOY" != "1" ]; then
 fi
 case "$DEPLOY_TARGET" in
   docker) docker compose -f infra/docker/docker-compose.prod.yml up -d --build ;;
-  cloudflare) npx --yes wrangler deploy ;;
+  cloudflare) RUN_CLOUDFLARE_DEPLOY=1 node tools/cloudflare-validate.mjs && npx --yes wrangler deploy ;;
   aws) terraform -chdir=infra/aws apply -auto-approve ;;
   digitalocean) doctl apps update --spec infra/digitalocean/app.yaml ;;
   selfhosted) docker compose -f infra/selfhosted/docker-compose.yml up -d --build ;;

@@ -57,6 +57,25 @@ app.use("*", async (c, next) => {
 // bodyless request (DELETE/PATCH on the app's own REST routes) 500s at dispatch.
 // /api/log keeps its own 64KB caps in lib/clientlog.ts, so it needs no middleware.
 app.use("/api/trpc/*", bodyLimit({ maxSize: 50 * 1024 * 1024 }));
+app.get("/health", (c) => {
+  const observedAt = process.env.SERVICE_OBSERVED_AT || null;
+  return c.json({
+    service: "platform",
+    status: "declared",
+    observed: Boolean(observedAt),
+    observedAt,
+    evidence: observedAt ? "observed" : "declaration_only",
+  });
+});
+app.get("/health/ready", (c) => {
+  const observedAt = process.env.SERVICE_OBSERVED_AT || null;
+  return c.json({
+    service: "platform",
+    status: observedAt ? "healthy" : "not_observed",
+    observedAt,
+    evidence: observedAt ? "observed" : "declaration_only",
+  });
+});
 app.use("/api/trpc/*", async (c) => {
   return fetchRequestHandler({
     endpoint: "/api/trpc",
