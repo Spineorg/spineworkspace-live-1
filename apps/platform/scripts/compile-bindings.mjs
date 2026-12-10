@@ -1,18 +1,20 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { createCatalogConsumer } from "/mnt/agents/spine-marketplace/lib/catalog-consumer.mjs";
-import { profileOrder, runtimeRequirements } from "/mnt/agents/spine-marketplace/lib/runtime-binding.mjs";
-
-const root = "/mnt/agents/spine-marketplace";
-const out = "/mnt/agents/output/websites/xvg2qbiejxuly/contracts/marketplace-bindings";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+const repoRoot = new URL('../../..', import.meta.url).pathname;
+const root = process.env.SPINE_MARKETPLACE_ROOT || resolve(repoRoot, '..', '..', 'spine-marketplace');
+const out = resolve(repoRoot, 'apps/platform/contracts/marketplace-bindings');
+const { createCatalogConsumer } = await import(join(root, 'lib/catalog-consumer.mjs'));
+const { profileOrder, runtimeRequirements } = await import(join(root, 'lib/runtime-binding.mjs'));
 const read = path => JSON.parse(readFileSync(join(root, path), "utf8"));
 const external = read("marketplace/external/marketplace.json");
 const internal = read("marketplace/internal/marketplace.json");
 const profiles = profileOrder.map(profile => read(`marketplace/profiles/${profile}.json`));
 const liveStatus = read("marketplace/live-status.json");
-const revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const revision = process.env.SPINE_MARKETPLACE_REVISION || (existsSync(join(root, '.git'))
+  ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim()
+  : JSON.parse(readFileSync(join(out, 'index.json'), 'utf8')).source.revision);
 const catalog = createCatalogConsumer({
   external, internal,
   domainPacks: read("marketplace/internal/domain-packs.json"),

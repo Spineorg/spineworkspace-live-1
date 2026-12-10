@@ -69,3 +69,19 @@ test('all four Develop and Consume modules are registered with real screens', ()
   assert.equal(count, 63)
   assert(registry.includes("if (flow === 'develop') return ['sdk-manager', 'schema-registry', 'entity360', 'documentation']"))
 })
+
+
+test('governed tool calling is wired across deployment targets', () => {
+  const digitalOcean = readFileSync(join(root, 'infra/digitalocean/app.yaml'), 'utf8')
+  const sandbox = readFileSync(join(root, 'infra/digitalocean/sandbox.yaml'), 'utf8')
+  const compose = readFileSync(join(root, 'infra/docker/docker-compose.prod.yml'), 'utf8')
+  const aws = readFileSync(join(root, 'infra/aws/main.tf'), 'utf8')
+  const variables = readFileSync(join(root, 'infra/aws/variables.tf'), 'utf8')
+  for (const setting of ['SPINE_GATEWAY_URL', 'GOVERNED_EXECUTION_PERSISTENCE', 'PLATFORM_EXECUTION_URL']) {
+    assert(digitalOcean.includes(setting), `DigitalOcean is missing ${setting}`)
+    assert(sandbox.includes(setting), `Sandbox is missing ${setting}`)
+    assert(compose.includes(setting), `Docker Compose is missing ${setting}`)
+    assert(aws.includes(setting), `AWS is missing ${setting}`)
+  }
+  assert(variables.includes('variable "platform_execution_url"'))
+})

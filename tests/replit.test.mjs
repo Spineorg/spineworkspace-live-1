@@ -76,3 +76,18 @@ test('host ingestion and Twin Loop Flow reuse governed memory without duplicate 
   const execution = read('apps/platform/api/services/governed-execution.ts')
   assert(execution.includes("stage: matched ? 'reconciled' : 'readback_failed'"))
 })
+
+
+test('compile-time projections stay deterministic and runtime tool calling uses persisted bindings', () => {
+  const compiler = read('apps/platform/scripts/compile-bindings.mjs')
+  assert(!compiler.includes('/mnt/agents/output/websites/'))
+  assert(compiler.includes('SPINE_MARKETPLACE_REVISION'))
+  const compiled = spawnSync(process.execPath, ['apps/platform/scripts/compile-bindings.mjs'], { cwd: root, encoding: 'utf8' })
+  assert.equal(compiled.status, 0, compiled.stderr)
+  const index = JSON.parse(read('apps/platform/contracts/marketplace-bindings/index.json'))
+  assert.equal(index.source.revision, 'f280b53e8f77b9182da70d585d5a7b2fe9825506')
+  const resolver = read('apps/platform/api/services/governed-execution.ts')
+  assert(resolver.includes('resolvePersistedBinding'))
+  assert(resolver.includes("state: 'eligible_for_governed_dispatch'") === false)
+  assert(resolver.includes("execution: { eligible: executionEligible }") === false)
+})

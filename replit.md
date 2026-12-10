@@ -74,6 +74,9 @@ Use **Tools → Secrets** for development. Use **Publishing → Adjust settings 
 | `APP_ID` / `APP_SECRET` | Backend JWT infrastructure | Keep values server-side |
 | `PLATFORM_PROVISIONING_URL` | Real tenant provisioning | No provisioning claim without readback |
 | `VITE_PLATFORM_API_URL` | Workbench deployment | Platform origin only, no credentials |
+| `SPINE_GATEWAY_URL` | MCP tool invocation | HTTPS Gateway endpoint for authorized provider operations |
+| `GOVERNED_EXECUTION_PERSISTENCE` | Execution store selection | `auto`, `memory`, or `postgres`; production requires a durable store |
+| `PLATFORM_EXECUTION_URL` | Execution service proxy | HTTPS Platform origin used by the standalone execution service |
 | `WORKBENCH_ORIGINS` | Cross-origin Workbench | Comma-separated exact origins, no wildcard in production |
 | `ORGANIZATION_MEMORY_PREVIEW` | Local preview only | Set to `1`; ignored when `REPLIT_DEPLOYMENT=1` |
 | `ORGANIZATION_MEMORY_PERSISTENCE` | Adapter selection | `auto`, `memory`, or `postgres` |

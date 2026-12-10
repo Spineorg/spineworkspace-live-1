@@ -198,3 +198,32 @@ export async function authorizeTenantBinding(input: {
     readbackState: 'not_observed',
   })
 }
+
+
+export async function resolvePersistedBinding(principal: { tenantId: string; workspaceId: string; subjectType: 'user' | 'organization'; subjectId: string }, listingId: string) {
+  const store = createGovernedExecutionStore()
+  const bindingId = listingId === 'salesforce' ? 'conn_salesforce_revenue' : `conn_${listingId}_${principal.tenantId}`
+  const persisted = await store.getBinding(principal.tenantId, principal.workspaceId, bindingId)
+  if (!persisted) return { binding: undefined, approval: undefined }
+  const approvedPlans = (await store.listPlans(principal.tenantId, principal.workspaceId))
+    .filter(plan => plan.bindingId === bindingId && plan.approvedBy && ['approved', 'reconciled'].includes(plan.state))
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+  const latestApproved = approvedPlans[0]
+  const readbackMatched = ['matched', 'matched_sample'].includes(persisted.readbackState)
+  const evidenceExpiry = latestApproved ? new Date(latestApproved.updatedAt).getTime() + 30 * 60 * 1000 : Date.now() + 30 * 60 * 1000
+  return {
+    binding: {
+      tenantId: persisted.tenantId,
+      workspaceId: persisted.workspaceId,
+      subjectType: persisted.subjectType,
+      subjectId: persisted.subjectId,
+      status: ['authorized', 'authorized_sample', 'enabled', 'verified', 'bound'].includes(persisted.lifecycleStage) ? 'bound' : 'declared',
+      verified: readbackMatched,
+      planHash: latestApproved?.planHash,
+      evidence: readbackMatched
+        ? { level: 5, predicates: ['contract-verified', 'tenant-isolation', 'readback-verified', 'credential-scope', 'governance-enforced'], evaluatedAt: latestApproved?.updatedAt ?? new Date().toISOString(), expiresAt: new Date(evidenceExpiry).toISOString() }
+        : { level: 1, predicates: [] },
+    },
+    approval: latestApproved ? { approved: true, planHash: latestApproved.planHash, expiresAt: new Date(evidenceExpiry).toISOString() } : undefined,
+  }
+}

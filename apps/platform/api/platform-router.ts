@@ -5,6 +5,7 @@ import { getCompiledIndex, getCompiledListing, getCompiledProfile, observeGatewa
 import { oneAuthConfiguration, resolveOneAuthPrincipal } from "./services/one-auth";
 import { freezeOnboardingPlan, getOnboardingReadiness, provisionOnboarding } from "./services/onboarding";
 import { getSchemaVersions, listSchemas } from "./services/schema-registry";
+import { resolvePersistedBinding } from "./services/governed-execution";
 
 const profileSchema = z.enum(["development", "customer_zero", "external"]);
 const onboardingSchema = z.object({
@@ -34,7 +35,8 @@ export const platformRouter = createRouter({
       if (!principal) return { simulated: false, state: reason === "one_auth_not_configured" ? "unavailable" : "authentication_required", reason, installationEligible: false, bound: false, execution: { eligible: false, state: "not_permitted" } };
       const listing = getCompiledListing(principal.profile, input.listingId);
       if (!listing) return { simulated: false, state: "not_discoverable", reason: "listing_outside_profile", installationEligible: false, bound: false, execution: { eligible: false, state: "not_permitted" } };
-      return { simulated: false, state: "resolved", evaluation: evaluateRuntimeBinding({ listing, principal }) };
+      const { binding, approval } = await resolvePersistedBinding(principal, input.listingId);
+      return { simulated: false, state: "resolved", evaluation: evaluateRuntimeBinding({ listing, principal, binding, approval }) };
     }),
   }),
   marketplace: createRouter({ gateway: publicQuery.query(() => observeGateway()) }),

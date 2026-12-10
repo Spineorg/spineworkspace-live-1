@@ -65,7 +65,7 @@ const previewTransport = new PreviewTransport()
 export function createCapabilityTransport(request?: Request): CapabilityTransport {
   if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1') return previewTransport
   const baseUrl = process.env.SPINE_GATEWAY_URL?.replace(/\/$/, '')
-  if (!baseUrl) throw new Error('capability_transport_unavailable')
+  if (!baseUrl || (process.env.NODE_ENV === 'production' && !baseUrl.startsWith('https://'))) throw new Error('capability_transport_unavailable')
   const bearer = request?.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null
   return new McpGatewayTransport(baseUrl, bearer)
 }

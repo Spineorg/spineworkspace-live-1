@@ -98,6 +98,11 @@ resource "aws_ecs_task_definition" "spine" {
       { name = "ONE_AUTH_ISSUER", value = var.one_auth_issuer },
       { name = "ONE_AUTH_AUDIENCE", value = var.one_auth_audience },
       { name = "SPINE_GATEWAY_URL", value = var.spine_gateway_url }
+    ] : [], each.key == "platform" ? [
+      { name = "SPINE_GATEWAY_URL", value = var.spine_gateway_url },
+      { name = "GOVERNED_EXECUTION_PERSISTENCE", value = "auto" }
+    ] : [], each.key == "execution" ? [
+      { name = "PLATFORM_EXECUTION_URL", value = var.platform_execution_url }
     ] : [])
     secrets = [
       { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret_version.database_url.arn }
