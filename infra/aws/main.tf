@@ -1,0 +1,107 @@
+terraform {
+  required_version = ">= 1.7"
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 5.80" }
+  }
+}
+provider "aws" { region = var.aws_region }
+
+resource "aws_ecs_cluster" "spine" { name = "spine-${var.runtime_profile}" }
+resource "aws_ecs_cluster_capacity_providers" "spine" {
+  cluster_name = aws_ecs_cluster.spine.name
+  capacity_providers = ["FARGATE"]
+  default_capacity_provider_strategy { capacity_provider = "FARGATE", weight = 1 }
+}
+resource "aws_service_discovery_private_dns_namespace" "spine" {
+  name = "spine.local"
+  vpc = var.vpc_id
+}
+resource "aws_db_subnet_group" "spine" {
+  name = "spine-${var.runtime_profile}"
+  subnet_ids = var.private_subnet_ids
+}
+resource "aws_db_instance" "spine" {
+  identifier = "spine-${var.runtime_profile}"
+  engine = "mysql"
+  engine_version = "8.4"
+  instance_class = "db.t4g.micro"
+  allocated_storage = 20
+  db_subnet_group_name = aws_db_subnet_group.spine.name
+  username = var.database_username
+  password = var.database_password
+  db_name = "spine_${var.runtime_profile}"
+  publicly_accessible = false
+  skip_final_snapshot = true
+  backup_retention_period = 7
+  storage_encrypted = true
+}
+resource "aws_cloudwatch_log_group" "spine" {
+  name = "/ecs/spine-${var.runtime_profile}"
+  retention_in_days = 30
+}
+resource "aws_ecr_repository" "spine" {
+  for_each = toset(["marketing", "platform", "workbench", "gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  name = "spine-${each.key}"
+  image_scanning_configuration { scan_on_push = true }
+}
+resource "aws_ecs_task_definition" "spine" {
+  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  family = "spine-${each.key}-${var.runtime_profile}"
+  requires_compatibilities = ["FARGATE"]
+  network_mode = "awsvpc"
+  cpu = 256
+  memory = 512
+  execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn = aws_iam_role.task.arn
+  container_definitions = jsonencode([{
+    name = each.key
+    image = "${aws_ecr_repository.spine[each.key].repository_url}:${var.container_image_tag}"
+    essential = true
+    portMappings = [{ containerPort = 4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1, hostPort = 4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1 }]
+    environment = [
+      { name = "NODE_ENV", value = "production" },
+      { name = "RUNTIME_PROFILE", value = var.runtime_profile },
+      { name = "PORT", value = tostring(4100 + index(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"], each.key) + 1) },
+      { name = "DATABASE_URL", value = "mysql://${var.database_username}:${var.database_password}@${aws_db_instance.spine.address}:3306/spine_${var.runtime_profile}" }
+    ]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = { awslogs-group = aws_cloudwatch_log_group.spine.name, awslogs-region = var.aws_region, awslogs-stream-prefix = each.key }
+    }
+  }])
+}
+resource "aws_iam_role" "execution" {
+  name = "spine-ecs-execution-${var.runtime_profile}"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ecs-tasks.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+}
+resource "aws_iam_role_policy_attachment" "execution" {
+  role = aws_iam_role.execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+resource "aws_iam_role" "task" {
+  name = "spine-ecs-task-${var.runtime_profile}"
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ecs-tasks.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+}
+resource "aws_ecs_service" "spine" {
+  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  name = each.key
+  cluster = aws_ecs_cluster.spine.id
+  task_definition = each.key
+  desired_count = 1
+  launch_type = "FARGATE"
+  service_registries { registry_arn = aws_service_discovery_service.spine[each.key].arn }
+  network_configuration {
+    subnets = var.private_subnet_ids
+    assign_public_ip = false
+  }
+}
+resource "aws_service_discovery_service" "spine" {
+  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution"])
+  name = each.key
+  dns_config {
+    namespace_id = aws_service_discovery_private_dns_namespace.spine.id
+    dns_records { ttl = 10, type = "A" }
+    routing_policy = "MULTIVALUE"
+  }
+  health_config { failure_threshold = 1, resource_path = "/health/ready", type = "HTTP" }
+}

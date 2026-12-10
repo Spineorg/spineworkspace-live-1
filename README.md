@@ -10,6 +10,17 @@ Three independently releasable customer applications and their supporting micros
 
 The frontends do not share an application shell or own duplicate identity, integration, memory, MCP, or execution backends. Human Workbench is opened as a separate destination. Platform can be consumed independently, headlessly, through Workspace, supported AI hosts, or customer-built clients.
 
+## Runtime and infrastructure packages
+
+- `packages/runtime-profiles` — Development, Customer Zero, and External Customer runtime contracts, release channels, evidence requirements, and deployment manifests.
+- `packages/database` — Development and production MySQL schemas, idempotent migration and seed scripts, tenant/workspace/principal/binding/evidence/onboarding/execution/audit/model-route/agent-run records.
+- `packages/models.dev` — Admitted provider catalog, model routing, budgets, fallbacks, and explicit unconfigured states.
+- `packages/agents` — Twin coordinator and scoped agent registry, read-only runs, traces, and frozen proposals for consequential actions.
+- `packages/integrations` — Connector registry and independent installation, binding, health, authorization, and readback lifecycle gates.
+- `packages/observability` — Declared, observed, executed, reconciled, unavailable, and stale evidence states with correlation traces.
+
+Deployment and release infrastructure is included for Docker development, production Docker, Cloudflare, AWS Fargate/RDS, and self-hosted Caddy routing. CI verifies the stack, runtime contracts, and release drift. `release/` contains profile-specific release manifests and a CycloneDX SBOM. See `DEPLOYMENT.md` for runtime setup and publication steps.
+
 ## Microservices
 
 - `services/gateway` — Public catalog observation and service readiness.

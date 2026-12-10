@@ -1,0 +1,32 @@
+name: Verify SpineWorkspace
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npx --yes pnpm@9.15.9 install --ignore-scripts
+      - name: Contract tests
+        run: node --test tests/contracts.test.mjs
+      - name: Build applications and services
+        run: npx --yes pnpm@9.15.9 build
+      - name: Runtime package tests
+        run: npx --yes pnpm@9.15.9 test
+      - name: Release evidence drift check
+        run: node tools/release.mjs --check
+      - name: Generate SBOM
+        run: node tools/sbom.mjs
+      - name: Upload release evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: spine-release-evidence
+          path: release/

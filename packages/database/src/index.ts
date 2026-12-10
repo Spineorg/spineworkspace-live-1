@@ -1,0 +1,27 @@
+import { createPool, type Pool } from 'mysql2/promise'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import type { RuntimeProfile } from '@spineworkspace/runtime-profiles'
+
+export * from './schema'
+
+export function databaseConfig(profile: RuntimeProfile) {
+  const environment = profile === 'development' ? 'DEV' : 'PROD'
+  return {
+    profile,
+    environment: environment.toLowerCase(),
+    url: process.env[`${environment}_DATABASE_URL`] || process.env.DATABASE_URL || null,
+    migrations: ['0001_initial.sql', '0002_seed.sql'],
+    destructiveOperations: false,
+  }
+}
+
+export function getDatabasePool(profile: RuntimeProfile): Pool {
+  const config = databaseConfig(profile)
+  if (!config.url) throw new Error(`${profile.toUpperCase()}_DATABASE_URL is not configured`)
+  return createPool({ uri: config.url, connectionLimit: 5, enableKeepAlive: true })
+}
+
+export async function migrationSql(filename: string) {
+  return readFile(resolve(process.cwd(), 'packages/database/migrations', filename), 'utf8')
+}

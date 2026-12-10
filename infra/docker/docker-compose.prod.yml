@@ -1,0 +1,111 @@
+name: spineworkspace-prod
+x-service-defaults: &serviceDefaults
+  restart: unless-stopped
+  env_file: .env.production
+  depends_on:
+    database:
+      condition: service_healthy
+services:
+  database:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-spine_external}
+      MYSQL_USER: ${MYSQL_USER:-spine}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?required}
+    volumes:
+      - spine_prod_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+  marketing:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.static
+      args:
+        APP_DIR: apps/marketing
+    ports: ["8080:80"]
+  workbench:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.static
+      args:
+        APP_DIR: apps/workbench
+    ports: ["8081:80"]
+  platform:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: apps/platform
+        START_COMMAND: npm start
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    ports: ["3000:3000"]
+  gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/gateway
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4101
+  one-auth:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/one-auth
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4102
+  marketplace:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/marketplace
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4103
+  mcp-pool:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/mcp-pool
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4104
+  spine-fabric:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/spine-fabric
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4105
+  execution:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/execution
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4106
+volumes:
+  spine_prod_mysql:

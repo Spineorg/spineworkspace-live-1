@@ -1,0 +1,50 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { runtimeManifest } from '../packages/runtime-profiles/dist/index.js'
+
+const root = new URL('..', import.meta.url).pathname
+const check = process.argv.includes('--check')
+const profiles = ['development', 'customer_zero', 'external']
+const packages = [
+  'apps/marketing', 'apps/platform', 'apps/workbench',
+  'packages/runtime-profiles', 'packages/database', 'packages/models.dev', 'packages/agents', 'packages/integrations', 'packages/observability',
+  'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution',
+]
+const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
+const fileDigest = path => digest(readFileSync(join(root, path), 'utf8'))
+const compiledIndex = JSON.parse(readFileSync(join(root, 'apps/platform/contracts/marketplace-bindings/index.json'), 'utf8'))
+const manifestFor = profile => {
+  const compiled = compiledIndex.profiles.find(item => item.profile === profile)
+  return {
+    version: 'spine-release.v1',
+    runtime: runtimeManifest(profile),
+    state: 'ready_for_review',
+    packages: packages.map(path => ({ path, manifest: `${path}/package.json`, checksum: fileDigest(`${path}/package.json`) })),
+    evidence: {
+      compiledBinding: compiled.checksum,
+      databaseMigration: fileDigest('packages/database/migrations/0001_initial.sql'),
+      databaseSeed: fileDigest('packages/database/migrations/0002_seed.sql'),
+      modelRoutes: fileDigest('packages/models.dev/src/catalog.ts'),
+      agentRegistry: fileDigest('packages/agents/src/registry.ts'),
+      roleDomains: fileDigest('contracts/role-domains.ts'),
+    },
+    publication: {
+      npm: { state: 'credentials_required', published: false },
+      containers: { state: 'credentials_required', published: false },
+      runtime: { state: 'configuration_required', provisioned: false, observed: false },
+    },
+  }
+}
+const index = { version: 'spine-release-index.v1', profiles: profiles.map(profile => ({ profile, document: `release/${profile}.json`, checksum: digest(JSON.stringify(manifestFor(profile))) })) }
+for (const profile of profiles) {
+  const path = join(root, `release/${profile}.json`)
+  const content = JSON.stringify(manifestFor(profile), null, 2) + '\n'
+  if (check && existsSync(path) && readFileSync(path, 'utf8') !== content) throw new Error(`Release manifest drift: ${profile}`)
+  if (!check) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content) }
+}
+const indexPath = join(root, 'release/index.json')
+const indexContent = JSON.stringify(index, null, 2) + '\n'
+if (check && existsSync(indexPath) && readFileSync(indexPath, 'utf8') !== indexContent) throw new Error('Release index drift')
+if (!check) writeFileSync(indexPath, indexContent)
+console.log(JSON.stringify({ checked: check, profiles: index.profiles }, null, 2))
