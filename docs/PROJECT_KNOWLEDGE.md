@@ -281,8 +281,21 @@ Registered agents:
 - Connector Audit Agent
 - Renewal Agent
 - Evidence Agent
+- ChurnShield
+- VaultGuard
+- DataSentinel
+- ArchitectIQ
+- TemplateForge
+- SuccessPilot
+- DealDesk
 
-Agent runs include tenant, workspace, context revision, autonomy mode, summary, and trace. Read-only runs complete without dispatch. Governed actions produce a frozen proposal with a planHash and remain `awaiting_human_approval` with `execution: not_dispatched`.
+Agent runs include tenant, workspace, context revision, autonomy mode, resolved skill bindings, summary, and trace. Read-only runs complete without dispatch. Governed actions produce a frozen proposal with a planHash that includes the skill set and remain `awaiting_human_approval` with `execution: not_dispatched`.
+
+### Repository skills
+
+`.agents/skills/index.json` is the deterministic discovery index for all repo-local skills. It records each skill checksum and its bound agents. The library covers workspace architecture, ingestion, context, governance, release, customer success, DealDesk, artifact authoring, payment analysis, and billing operations. `tools/sync-skills.mjs` validates frontmatter, local references, complete agent bindings, unknown skills, and index drift; run it after changing a skill or registry binding. Its `--check` mode is read-only.
+
+Payment analysis and billing operations are proposal and analysis capabilities, not payment-provider activation. The product-specific commercial recommendation and provider routes are in `docs/BILLING_ANALYSIS.md`.
 
 ## 9. Microservices and health evidence
 
@@ -400,6 +413,8 @@ apps/
   marketing/             Public static site
   platform/              Dynamic Platform Console and APIs
   workbench/             Independent role-aware Workbench
+.agents/
+  skills/                Repo-local skills, checksums, and deterministic agent bindings
 packages/
   runtime-profiles/      Profile and environment contracts
   database/              MySQL schema, migration, seed, and asset resolution
@@ -430,6 +445,7 @@ infra/
   deploy/                Runtime deployment profiles
   hooks/                 Build and deployment lifecycle hooks
 tools/
+  sync-skills.mjs        Skill discovery, binding validation, and index drift checks
   deploy.mjs             Deployment orchestrator
   release.mjs            Release manifest generation and drift checks
   sbom.mjs               CycloneDX SBOM generation

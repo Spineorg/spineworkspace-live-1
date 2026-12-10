@@ -20,9 +20,10 @@ export function runAgent(input: AgentRunInput) {
   if (autonomy === 'governed-act' && !input.prompt.trim()) throw new Error('Governed action requires an explicit prompt')
   if (!input.tenantId || !input.workspaceId || !input.contextRevision) throw new Error('Authorized tenant, workspace, and context revision are required')
   const evaluation = evaluateModelRoute(input.profile, input.prompt)
-  const planHash = `sha256:${createHash('sha256').update(JSON.stringify({ agent: agent.id, work: input.workId, contextRevision: input.contextRevision, autonomy, prompt: input.prompt })).digest('hex').slice(0, 16)}`
+  const planHash = `sha256:${createHash('sha256').update(JSON.stringify({ agent: agent.id, skills: agent.skills, work: input.workId, contextRevision: input.contextRevision, autonomy, prompt: input.prompt })).digest('hex').slice(0, 16)}`
   const trace = [
     { step: 'ContextAssembly', state: 'complete', revision: input.contextRevision },
+    { step: 'SkillBinding', state: 'resolved', skills: agent.skills },
     { step: 'OneAccessEvaluation', state: 'allowed_read_only' },
     { step: 'ModelRouteEvaluation', state: evaluation.state },
     { step: 'ProposalStaged', state: autonomy === 'read' ? 'not_required' : 'frozen' },
@@ -30,6 +31,7 @@ export function runAgent(input: AgentRunInput) {
   return {
     runId: `run_${createHash('sha1').update(`${agent.id}:${input.workId}:${Date.now()}`).digest('hex').slice(0, 12)}`,
     agentId: agent.id,
+    skills: [...agent.skills],
     workId: input.workId,
     autonomy,
     state: autonomy === 'read' ? 'completed_read_only' : 'awaiting_human_approval',
