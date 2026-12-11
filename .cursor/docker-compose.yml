@@ -1,0 +1,65 @@
+# Local development only. Run from the repository root, for example:
+#   docker compose -f .cursor/docker-compose.yml --profile agent up -d --build agent
+# The persistent-preview services start only when that profile is requested, and each one
+# needs a local development password supplied through the agent environment, never committed.
+name: spineworkspace-cursor
+
+services:
+  agent:
+    profiles: ["agent"]
+    build:
+      context: ..
+      dockerfile: .cursor/Dockerfile
+    container_name: spineworkspace-cursor-agent
+    user: node
+    working_dir: /app
+    command: ["sleep", "infinity"]
+    environment:
+      KIMI_CODE_HOME: /home/node/.kimi-code
+    volumes:
+      - ..:/app:rw
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  postgres:
+    profiles: ["persistent-preview"]
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: spine_development
+      POSTGRES_USER: spine
+      POSTGRES_PASSWORD: ${SPINE_CURSOR_POSTGRES_PASSWORD:?set a local development password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  mysql:
+    profiles: ["persistent-preview"]
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: spine_development
+      MYSQL_USER: spine
+      MYSQL_PASSWORD: ${SPINE_CURSOR_MYSQL_PASSWORD:?set a local development password}
+      MYSQL_ROOT_PASSWORD: ${SPINE_CURSOR_MYSQL_PASSWORD:?set a local development password}
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+
+  minio:
+    profiles: ["persistent-preview"]
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: spine-development
+      MINIO_ROOT_PASSWORD: ${SPINE_CURSOR_MINIO_PASSWORD:?set a local development password}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio-data:/data
+
+volumes:
+  postgres-data:
+  mysql-data:
+  minio-data:
