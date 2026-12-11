@@ -18,6 +18,7 @@ import { DocumentationPage } from './flow/DocumentationPage'
 import { MarketplacePage } from './flow/MarketplacePage'
 import { BillingPage } from './flow/BillingPage'
 import { MappingStudioPage } from './flow/MappingStudioPage'
+import { ServiceManagementPage } from './flow/ServiceManagementPage'
 import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 function routeFromHash() {
@@ -155,6 +156,7 @@ export default function App() {
       case 'executions': return <ExecutionsPage />
       case 'audit': return <AuditPage />
       case 'observability': return <ObservabilityPage />
+      case 'services': return <ServiceManagementPage />
       case 'access': return <AccessPage />
       case 'apps': return <AppsPage />
       case 'sdk-manager': return <SdkManagerPage />

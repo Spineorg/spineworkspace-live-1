@@ -1,7 +1,7 @@
 import type { OrganizationMemoryProjection } from './organization-memory'
 
 export type CapabilityTransport = 'mcp' | 'registered_connector' | 'managed_integration' | 'direct_adapter'
-export type GovernedOperation = 'connector.binding.suspend' | 'connector.binding.activate' | 'account.health.update' | 'marketplace.connection.publish'
+export type GovernedOperation = 'connector.binding.suspend' | 'connector.binding.activate' | 'account.health.update' | 'marketplace.connection.publish' | 'cloudflare.worker.subdomain.set' | 'cloudflare.pages.deployment.retry' | 'cloudflare.pages.deployment.rollback'
 
 export type MarketplaceListing = {
   id: string

@@ -19,9 +19,9 @@ export const providers: ProviderDefinition[] = [
 ]
 
 export const modelRoutes: Record<RuntimeProfile, { taskClass: string; primary: string; fallback: string; budgetMicros: number; maxTokens: number; temperature: number }> = {
-  development: { taskClass: 'governed_work', primary: 'claude-3-7-sonnet', fallback: 'gpt-5.2', budgetMicros: 250000000, maxTokens: 4096, temperature: 0.2 },
-  customer_zero: { taskClass: 'governed_work', primary: 'claude-3-7-sonnet', fallback: 'gpt-5.2', budgetMicros: 250000000, maxTokens: 4096, temperature: 0.2 },
-  external: { taskClass: 'governed_work', primary: 'claude-3-7-sonnet', fallback: 'gpt-5.2', budgetMicros: 250000000, maxTokens: 4096, temperature: 0.2 },
+  development: { taskClass: 'governed_work', primary: 'claude-3.7-sonnet', fallback: 'gpt-5.2', budgetMicros: 250000000, maxTokens: 4096, temperature: 0.2 },
+  customer_zero: { taskClass: 'governed_work', primary: 'claude-3.7-sonnet', fallback: 'gpt-5.2', budgetMicros: 250000000, maxTokens: 4096, temperature: 0.2 },
+  external: { taskClass: 'governed_work', primary: 'claude-3.7-sonnet', fallback: 'gpt-5.2', budgetMicros: 250000000, maxTokens: 4096, temperature: 0.2 },
 }
 
 export function providerForModel(modelId: string) {
@@ -30,11 +30,13 @@ export function providerForModel(modelId: string) {
 
 export function providerState(provider: ProviderDefinition) {
   const credentialConfigured = Boolean(provider.credentialEnv && process.env[provider.credentialEnv])
+  const endpointConfigured = Boolean(provider.endpointEnv && process.env[provider.endpointEnv])
   return {
     provider: provider.id,
     admitted: true,
     credentialConfigured,
-    state: credentialConfigured ? 'declared_runnable' : 'key_not_configured',
+    endpointConfigured,
+    state: credentialConfigured && endpointConfigured ? 'declared_runnable' : credentialConfigured ? 'endpoint_not_configured' : 'key_not_configured',
     observed: false,
     models: provider.models,
   }

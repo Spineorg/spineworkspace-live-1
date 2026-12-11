@@ -333,3 +333,19 @@ export const replitFabricProjectionIndexes = pgTable('fabric_projection_indexes'
   scopeProjection: uniqueIndex('fabric_projection_scope').on(table.tenantId, table.workspaceId, table.projectionType, table.projectionKey),
   scopeList: index('fabric_projection_scope_list').on(table.tenantId, table.workspaceId, table.updatedAt),
 }))
+
+
+export const replitAgentRuns = pgTable('agent_runs', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  workId: varchar('work_id', { length: 96 }).notNull(),
+  agentId: varchar('agent_id', { length: 96 }).notNull(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  modelRouteId: varchar('model_route_id', { length: 96 }),
+  contextRevision: integer('context_revision').notNull(),
+  autonomy: varchar('autonomy', { length: 24 }).notNull().default('read'),
+  state: varchar('state', { length: 32 }).notNull().default('queued'),
+  trace: jsonb('trace'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
