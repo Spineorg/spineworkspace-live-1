@@ -122,8 +122,15 @@ The skipped Pipeline tests require real PostgreSQL test configuration. They must
 - Loader telemetry is aligned to `@opentelemetry/api` `1.9.0`, satisfying the installed SDK peer range instead of leaving an unresolved peer warning.
 - Final production dependency audit: zero critical and zero high findings. One low `elliptic` advisory and one moderate `glob` advisory remain in the Coda SDK dependency chain. No compatible in-major patch is currently declared for those two paths, so this batch does not claim the repository is vulnerability-free or force a breaking major upgrade merely to improve the audit count.
 
+## Consolidation outcome and publication boundary
+
+- Local consolidation commit: `b320bc7f747d8849e106b04efa9e53e83c8fc98b`, created at 2026-12-12T01:27:22+08:00 with a clean worktree.
+- Authenticated GitHub read access independently observed target remote head `83bdd71045cd5136ba5711f166368efe2231240c` before the local commit.
+- Shell-based fetch/push could not authenticate to the private repository over HTTPS, and no usable SSH key or GitHub CLI session is available. Therefore the local commit is verified and ready, but remote publication is not claimed in this ledger.
+
 ## Evidence not established by this batch
 
+- No remote push or remote-tree match is established for `b320bc7f747d8849e106b04efa9e53e83c8fc98b`.
 - No Replit pull, conflict resolution, or Replit publication occurred; the Replit connection is unavailable.
 - No remote push is implied by a local commit or by authenticated read access to GitHub.
 - No Cloudflare token replacement, production mutation, new deployment, or canonical promotion occurred in this batch.
