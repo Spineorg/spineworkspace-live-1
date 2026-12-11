@@ -66,7 +66,7 @@ export const categoryContracts: CategoryContract[] = [
   category('customer-success', 'Customer Success', ['gainsight', 'churnzero', 'totango'], ['success_plan', 'health_assessment', 'renewal']),
   category('marketing', 'Marketing', ['hubspot', 'marketo', 'mailchimp'], ['campaign', 'audience', 'engagement', 'lead']),
   category('project-management', 'Project Management', ['jira', 'jira-product-discovery', 'linear', 'asana', 'clickup'], ['project', 'task', 'epic', 'story', 'defect', 'milestone', 'sprint', 'timesheet', 'idea', 'opportunity', 'priority', 'roadmap']),
-  category('engineering', 'Engineering', ['github', 'gitlab', 'bitbucket'], ['repository', 'branch', 'commit', 'pull_request', 'release']),
+  category('engineering', 'Engineering', ['github', 'gitlab', 'bitbucket', 'cursor-origin'], ['repository', 'branch', 'commit', 'pull_request', 'release']),
   category('ci-cd', 'CI/CD', ['bitbucket-pipelines', 'circleci', 'jenkins', 'github-actions'], ['pipeline', 'build', 'test', 'deployment', 'execution']),
   category('communication', 'Communication', ['gmail', 'outlook', 'slack', 'teams', 'hubspot'], ['message', 'thread', 'channel', 'conversation', 'email', 'activity']),
   category('calendar', 'Calendar & Meetings', ['google-calendar', 'zoom', 'teams'], ['event', 'meeting', 'participant', 'transcript']),
@@ -76,7 +76,7 @@ export const categoryContracts: CategoryContract[] = [
   category('product-analytics', 'Product Analytics', ['mixpanel', 'amplitude', 'posthog'], ['event', 'session', 'feature', 'cohort', 'usage']),
   category('identity', 'Identity & Access', ['clerk', 'okta', 'entra-id'], ['principal', 'group', 'membership', 'role']),
   category('observability', 'Observability', ['datadog', 'sentry', 'grafana'], ['alert', 'incident', 'trace', 'metric']),
-  category('ai-hosts', 'AI Hosts', ['chatgpt', 'claude', 'gemini', 'cursor', 'rovo'], ['host_binding', 'context_request', 'tool_invocation', 'agent_session', 'proposal', 'outcome']),
+  category('ai-hosts', 'AI Hosts', ['chatgpt', 'claude', 'gemini', 'cursor', 'cursor-origin', 'cursor-cloud-agents', 'rovo'], ['host_binding', 'context_request', 'tool_invocation', 'agent_session', 'proposal', 'outcome']),
 ]
 
 const accountBindings: Record<string, { id: string; name: string; industry: string; revenue: string; rating: string; modified: string }> = {

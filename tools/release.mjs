@@ -41,6 +41,8 @@ const manifestFor = profile => {
       mappingStudioDiscovery: fileDigest('packages/mapping-studio/src/discovery.ts'),
       atlassianBindings: fileDigest('packages/mapping-studio/src/atlassian-bindings.ts'),
       bitbucketPipelines: fileDigest('bitbucket-pipelines.yml'),
+      cursorCloudEnvironment: fileDigest('.cursor/environment.json'),
+      cursorCloudDockerfile: fileDigest('.cursor/Dockerfile'),
       digitalOceanRuntime: fileDigest('infra/digitalocean/app.yaml'),
       dockerProductionRuntime: fileDigest('infra/docker/docker-compose.prod.yml'),
       composioRuntime: fileDigest('infra/composio/runtime.json'),

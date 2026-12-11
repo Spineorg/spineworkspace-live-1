@@ -410,7 +410,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
-- 255 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian engineering setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- 261 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian and Cursor engineering setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
 - zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
 - cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
 - strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations
@@ -603,3 +603,10 @@ Platform tRPC exposes `mappingStudio.catalog` and `mappingStudio.preview`. Authe
 `docs/ATLASSIAN_ENGINEERING.md` defines the repository-side Atlassian operating model. Jira, Bitbucket, Bitbucket Pipelines, Confluence, Product Discovery, and Rovo are mapped into existing category/resource contracts without changing the 29-tool public MCP boundary. Rovo and Jira Coding Agent remain unbound until entitlement and invocation evidence exists.
 
 `bitbucket-pipelines.yml` runs parallel build/test and security/evidence gates. Its manual `mirror-github` flow preserves remote ancestry with `--allow-unrelated-histories -s ours` and uses an authorization header rather than credential-bearing repository URLs. No previous pipeline failure is treated as resolved without independent observation, and no deployment or production activation is implied.
+
+
+## 21. Cursor Cloud Agent setup
+
+`docs/CURSOR_CLOUD_AGENTS.md` defines Cursor Cloud Agent execution as an isolated implementation surface, not an authoritative repository or release authority. `.cursor/environment.json` follows Cursor's current environment schema and keeps snapshot updates disabled. `.cursor/Dockerfile` builds the Node.js 22 workspace and installs Playwright Chromium. Optional `.cursor/docker-compose.yml` persistence profiles provide PostgreSQL, MySQL, and S3-compatible MinIO only with locally supplied development passwords.
+
+Cursor Origin and Cursor Cloud Agents remain `metadata_required` with no provider binding, account entitlement, or active session assumed. Bitbucket stays authoritative; existing manual mirror reconciliation preserves remote ancestry and requires human approval.
