@@ -1,0 +1,56 @@
+image: node:22
+
+definitions:
+  steps:
+    - step: &validate-runtime
+        name: Build and test workspace
+        clone:
+          depth: full
+        caches:
+          - node
+        script:
+          - corepack enable
+          - npx --yes pnpm@9.15.9 install --ignore-scripts
+          - if [ "${RUN_SECRET_BIND:-0}" = "1" ]; then node tools/bind-secrets.mjs; fi
+          - npx --yes pnpm@9.15.9 build
+          - npx --yes pnpm@9.15.9 test
+        artifacts:
+          - release/**
+    - step: &validate-evidence
+        name: Security and release evidence
+        clone:
+          depth: full
+        script:
+          - corepack enable
+          - npx --yes pnpm@9.15.9 install --ignore-scripts
+          - npx --yes pnpm@9.15.9 audit --audit-level low
+          - node tools/sync-skills.mjs --check
+          - node tools/release.mjs --check
+          - node tools/sbom.mjs
+          - node tools/replit-config.mjs
+          - node tools/replit-deploy-check.mjs
+          - node tools/deploy.mjs --check
+        artifacts:
+          - release/**
+
+pipelines:
+  default:
+    - parallel:
+        - step: *validate-runtime
+        - step: *validate-evidence
+  custom:
+    mirror-github:
+      - step:
+          name: Reconcile and mirror verified source to GitHub
+          trigger: manual
+          clone:
+            depth: full
+          script:
+            - git config user.name "Spine Platform Team"
+            - git config user.email "platform@local"
+            - git remote remove github 2>/dev/null || true
+            - git remote add github https://github.com/SpineInnovTech/spineworkspace-live-1.git
+            - git fetch github main
+            - git merge --allow-unrelated-histories -s ours github/main -m "Reconcile GitHub mirror with verified Bitbucket tree"
+            - GIT_TERMINAL_PROMPT=0 git -c http.extraHeader="Authorization: Bearer ${GITHUB_TOKEN}" push https://github.com/SpineInnovTech/spineworkspace-live-1.git HEAD:main
+          # Manual trigger is the release approval. No deployment or production activation occurs here.

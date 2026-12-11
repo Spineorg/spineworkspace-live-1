@@ -57,7 +57,18 @@ export function discoverConnectorObjectModels(): ConnectorObjectModel[] {
     evidence: 'repository_declared_metadata' as const,
     providerSchemaReadback: 'not_observed' as const,
   })))
-  return [...boundObjects, ...declaredObjects]
+  const unboundObjects: ConnectorObjectModel[] = ['agent_session', 'proposal', 'outcome'].map(resourceType => ({
+    id: `rovo:${resourceType}`,
+    providerId: 'rovo',
+    resourceType,
+    version: 'entitlement-unverified',
+    fields: [],
+    capabilities: [],
+    state: 'metadata_required',
+    evidence: 'repository_declared_metadata',
+    providerSchemaReadback: 'not_observed',
+  }))
+  return [...boundObjects, ...declaredObjects, ...unboundObjects]
 }
 
 export function discoveryCoverage(): DiscoveryCoverage {

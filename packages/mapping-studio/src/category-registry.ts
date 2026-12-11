@@ -1,4 +1,5 @@
 import type { CategoryContract, ProviderBinding, ResourceTypeDefinition, TraitDefinition } from '../../../contracts/mapping-studio'
+import { atlassianProviderBindings } from './atlassian-bindings'
 
 export const mandatoryPolicies = ['tenantScoped', 'workspaceScoped', 'identifiable', 'provenanceTracked', 'auditable', 'versioned', 'approvalRequired', 'idempotent', 'readbackRequired', 'reconcilable']
 
@@ -64,18 +65,18 @@ export const categoryContracts: CategoryContract[] = [
   category('support', 'Customer Support', ['zendesk', 'freshdesk', 'servicenow'], ['ticket', 'case', 'sla', 'resolution', 'service_calendar']),
   category('customer-success', 'Customer Success', ['gainsight', 'churnzero', 'totango'], ['success_plan', 'health_assessment', 'renewal']),
   category('marketing', 'Marketing', ['hubspot', 'marketo', 'mailchimp'], ['campaign', 'audience', 'engagement', 'lead']),
-  category('project-management', 'Project Management', ['jira', 'linear', 'asana', 'clickup'], ['project', 'task', 'milestone', 'sprint', 'timesheet']),
-  category('engineering', 'Engineering', ['github', 'gitlab', 'bitbucket'], ['repository', 'commit', 'pull_request', 'release']),
-  category('ci-cd', 'CI/CD', ['circleci', 'jenkins', 'github-actions'], ['pipeline', 'build', 'deployment', 'execution']),
+  category('project-management', 'Project Management', ['jira', 'jira-product-discovery', 'linear', 'asana', 'clickup'], ['project', 'task', 'epic', 'story', 'defect', 'milestone', 'sprint', 'timesheet', 'idea', 'opportunity', 'priority', 'roadmap']),
+  category('engineering', 'Engineering', ['github', 'gitlab', 'bitbucket'], ['repository', 'branch', 'commit', 'pull_request', 'release']),
+  category('ci-cd', 'CI/CD', ['bitbucket-pipelines', 'circleci', 'jenkins', 'github-actions'], ['pipeline', 'build', 'test', 'deployment', 'execution']),
   category('communication', 'Communication', ['gmail', 'outlook', 'slack', 'teams', 'hubspot'], ['message', 'thread', 'channel', 'conversation', 'email', 'activity']),
   category('calendar', 'Calendar & Meetings', ['google-calendar', 'zoom', 'teams'], ['event', 'meeting', 'participant', 'transcript']),
-  category('knowledge', 'Knowledge Management', ['notion', 'confluence', 'coda'], ['page', 'document', 'database', 'article']),
+  category('knowledge', 'Knowledge Management', ['notion', 'confluence', 'coda'], ['page', 'document', 'decision', 'specification', 'database', 'article']),
   category('storage', 'Storage', ['google-drive', 'dropbox', 'onedrive', 's3'], ['file', 'folder', 'artifact', 'revision']),
   category('hrms', 'HRMS', ['workday', 'bamboohr', 'zoho-people'], ['employee', 'department', 'leave', 'position']),
   category('product-analytics', 'Product Analytics', ['mixpanel', 'amplitude', 'posthog'], ['event', 'session', 'feature', 'cohort', 'usage']),
   category('identity', 'Identity & Access', ['clerk', 'okta', 'entra-id'], ['principal', 'group', 'membership', 'role']),
   category('observability', 'Observability', ['datadog', 'sentry', 'grafana'], ['alert', 'incident', 'trace', 'metric']),
-  category('ai-hosts', 'AI Hosts', ['chatgpt', 'claude', 'gemini', 'cursor'], ['host_binding', 'context_request', 'tool_invocation']),
+  category('ai-hosts', 'AI Hosts', ['chatgpt', 'claude', 'gemini', 'cursor', 'rovo'], ['host_binding', 'context_request', 'tool_invocation', 'agent_session', 'proposal', 'outcome']),
 ]
 
 const accountBindings: Record<string, { id: string; name: string; industry: string; revenue: string; rating: string; modified: string }> = {
@@ -91,7 +92,7 @@ const providerSamples: Record<string, { id: string; name: string; industry: stri
 
 const binding = (providerId: string, resourceType: string, fields: ProviderBinding['fields']): ProviderBinding => ({ providerId, category: 'crm', resourceType, version: 'provider-binding.v1', fields })
 
-export const providerBindings: ProviderBinding[] = [
+const baseProviderBindings: ProviderBinding[] = [
   ...Object.entries(accountBindings).map(([providerId, names]) => binding(providerId, 'account', [
     { canonicalProperty: 'account_id', sourceField: names.id, type: 'Provider ID', sample: providerSamples[providerId].id, description: 'Provider record identity' },
     { canonicalProperty: 'name', sourceField: names.name, type: 'Text', sample: providerSamples[providerId].name, description: 'Account display name' },
@@ -125,3 +126,6 @@ export const mappingLayers = [
   { level: 'L3' as const, owner: 'Customer organization', contract: 'Tenant schemas, custom fields, identity and mapping overrides' },
   { level: 'L4' as const, owner: 'Shared templates and customer configuration', contract: 'Domain KPI definitions, goals, signals, and workflows' },
 ]
+
+
+export const providerBindings: ProviderBinding[] = [...baseProviderBindings, ...atlassianProviderBindings]

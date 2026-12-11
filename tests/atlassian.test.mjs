@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { connectorObjectFor, discoverConnectorObjectModels, providerBindings, validateProviderBindingFields } from '../packages/mapping-studio/dist/index.js'
+
+const root = new URL('..', import.meta.url).pathname
+const pipeline = readFileSync(join(root, 'bitbucket-pipelines.yml'), 'utf8')
+
+test('Bitbucket Pipelines is valid YAML with parallel runtime and evidence gates', () => {
+  const parsed = spawnSync('python3', ['-c', 'import yaml; yaml.safe_load(open("bitbucket-pipelines.yml", encoding="utf-8"))'], { cwd: root, encoding: 'utf8' })
+  assert.equal(parsed.status, 0, parsed.stderr)
+  assert(pipeline.includes('- parallel:'))
+  assert(pipeline.includes('pnpm@9.15.9 build'))
+  assert(pipeline.includes('pnpm@9.15.9 test'))
+  assert(pipeline.includes('audit --audit-level low'))
+  assert(pipeline.includes('tools/replit-config.mjs'))
+})
+
+test('GitHub mirroring is manual, history-preserving and credential-safe', () => {
+  assert(pipeline.includes('mirror-github:'))
+  assert(pipeline.includes('trigger: manual'))
+  assert(pipeline.includes('--allow-unrelated-histories -s ours'))
+  assert(pipeline.includes('http.extraHeader="Authorization: Bearer ${GITHUB_TOKEN}"'))
+  assert(!pipeline.includes('x-access-token'))
+  assert(!pipeline.includes('git@github.com'))
+  assert(!pipeline.includes('run:'))
+})
+
+test('Atlassian object metadata remains declared and binding-validated', () => {
+  assert(connectorObjectFor('jira', 'task').fields.some(field => field.id === 'key'))
+  assert(connectorObjectFor('bitbucket-pipelines', 'build').fields.some(field => field.id === 'state.result.name'))
+  assert(connectorObjectFor('confluence', 'page').fields.every(field => !field.id.includes('body')))
+  for (const binding of providerBindings) assert.deepEqual(validateProviderBindingFields(binding.providerId, binding.resourceType), [])
+})
+
+test('Rovo objects remain unbound and provider readback remains unobserved', () => {
+  const objects = discoverConnectorObjectModels().filter(object => object.providerId === 'rovo')
+  assert(objects.length > 0)
+  assert(objects.every(object => object.state === 'metadata_required' && object.providerSchemaReadback === 'not_observed' && object.fields.length === 0))
+  assert(!providerBindings.some(binding => binding.providerId === 'rovo'))
+})

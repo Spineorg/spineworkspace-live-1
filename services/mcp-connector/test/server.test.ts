@@ -273,5 +273,7 @@ test('existing business context tools expose the shared schema and KPI mapping r
   assert(context.mappingStudio.discoveryCoverage.canonicalObjects > 50)
   const hubspotAccount = context.mappingStudio.connectorObjects.find(object => object.providerId === 'hubspot' && object.resourceType === 'account')
   assert(hubspotAccount?.fields.some(field => field.id === 'hs_object_id' && field.bindingTarget === 'account_id'))
+  const jiraTask = context.mappingStudio.connectorObjects.find(object => object.providerId === 'jira' && object.resourceType === 'task')
+  assert(jiraTask?.fields.some(field => field.id === 'key' && field.bindingTarget === 'source_record_id'))
   assert.equal(context.mappingStudio.canonicalWrite, 'not_performed')
 })

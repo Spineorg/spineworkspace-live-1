@@ -410,7 +410,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
-- 248 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- 255 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian engineering setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
 - zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
 - cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
 - strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations
@@ -596,3 +596,10 @@ Connector Object Discovery uses `universalBaseSchema` to populate every existing
 The Console exposes eight first-class destinations: Metadata Discovery, Schema Builder, Relationship Builder, Auto Mapping Studio, KPI Catalog, KPI Mapper, Goal Mapper, and Loop Mapper. Category Contracts are available inside the shared studio. Metadata Discovery reports provider, object, field-ID, and canonical coverage with binding targets and filters. Draft schemas, mappings, relationships, and goals are browser-local and exportable; they are not persisted or published by the current UI. Deterministic suggestions are not AI invocations.
 
 Platform tRPC exposes `mappingStudio.catalog` and `mappingStudio.preview`. Authenticated Hono endpoints are `GET /api/v1/mapping-studio/catalog` and `POST /api/v1/mapping-studio/preview`. Existing authorized `get_business_context`, `get_kpis`, `get_goals`, and `get_entity_detail` MCP reads expose the same registry without expanding or breaking the independently published 29-tool MCP contract. Browser verification covers provider switching, schema extensions, KPI calculations, all primary interactions, zero console errors, and 375/768/1024/1440 layouts without horizontal overflow.
+
+
+## 20. Atlassian engineering setup
+
+`docs/ATLASSIAN_ENGINEERING.md` defines the repository-side Atlassian operating model. Jira, Bitbucket, Bitbucket Pipelines, Confluence, Product Discovery, and Rovo are mapped into existing category/resource contracts without changing the 29-tool public MCP boundary. Rovo and Jira Coding Agent remain unbound until entitlement and invocation evidence exists.
+
+`bitbucket-pipelines.yml` runs parallel build/test and security/evidence gates. Its manual `mirror-github` flow preserves remote ancestry with `--allow-unrelated-histories -s ours` and uses an authorization header rather than credential-bearing repository URLs. No previous pipeline failure is treated as resolved without independent observation, and no deployment or production activation is implied.
