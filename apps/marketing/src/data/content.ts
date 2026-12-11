@@ -3,9 +3,145 @@ export const contactHref =
 
 export const navigation = [
   { label: 'Platform', to: '/platform' },
+  { label: 'Services', to: '/services' },
   { label: 'Workbench', to: '/workbench' },
   { label: 'Solutions', to: '/solutions' },
   { label: 'Company', to: '/company' },
+]
+
+export type PlatformService = {
+  slug: string
+  label: string
+  title: string
+  summary: string
+  question: string
+  deliverables: string[]
+  outcomes: string[]
+}
+
+export const platformServices: PlatformService[] = [
+  {
+    slug: 'integration-architecture',
+    label: 'Integration architecture',
+    title: 'Start with the business question, then map the systems around it.',
+    summary:
+      'We map your applications, records, identity boundaries, data ownership, and operating decisions before choosing what to connect. The result is an implementation path tied to a useful business outcome—not a connector inventory.',
+    question: 'Which applications hold the signals we need, and what decision should they improve?',
+    deliverables: [
+      'Application and system-of-record map',
+      'Source-to-KPI and operational-decision map',
+      'Identity, access, and ownership boundaries',
+      'Phased implementation and rollout plan',
+    ],
+    outcomes: [
+      'A focused first integration scope',
+      'Clear accountability for every source and KPI',
+      'A practical path from existing tools to a connected operation',
+    ],
+  },
+  {
+    slug: 'connector-delivery',
+    label: 'Connector implementation',
+    title: 'Make the data move reliably between the tools you already use.',
+    summary:
+      'We implement and configure authorized connections, API and webhook flows, synchronization schedules, and operational monitoring. Source lineage and readiness evidence stay attached so your team can see where information came from and whether the flow is ready.',
+    question: 'Which records and events need to move, under what access, and at what freshness?',
+    deliverables: [
+      'Tenant-authorized connector configuration',
+      'Source-linked ingestion and event flows',
+      'Validation, retry, replay, and monitoring setup',
+      'Connection runbook and readiness evidence',
+    ],
+    outcomes: [
+      'Less manual copying between systems',
+      'Traceable operational data with visible freshness',
+      'A supportable integration instead of a one-off connection',
+    ],
+  },
+  {
+    slug: 'kpi-intelligence',
+    label: 'KPI intelligence',
+    title: 'Turn disconnected activity into measures your team can act on.',
+    summary:
+      'We work with your team to define each KPI, its owner, source systems, calculation, freshness, and next action. The same business context can power executive measures, role-specific operating views, and customer-specific analytics.',
+    question: 'What should the business know now, and what should someone do when the number changes?',
+    deliverables: [
+      'KPI definitions, formulas, and ownership',
+      'Cross-system source and freshness mapping',
+      'Role- and business-model-aware KPI views',
+      'Drill-down context and operational next actions',
+    ],
+    outcomes: [
+      'Renewal, adoption, pipeline, service, and delivery measures in context',
+      'One shared definition instead of competing spreadsheet versions',
+      'A KPI that leads to a decision, not just another chart',
+    ],
+  },
+  {
+    slug: 'experience-enablement',
+    label: 'Workbench & frontend enablement',
+    title: 'Put the result where your people already work.',
+    summary:
+      'Use the Human Workbench for role-aware operational views, embed the intelligence in your own frontend through Platform contracts, or give approved AI hosts scoped access through MCP. Adoption of a new interface is optional.',
+    question: 'Where should this intelligence appear: Workbench, your application, an AI host, or all three?',
+    deliverables: [
+      'Role-aware Workbench configuration',
+      'API, SDK, event, and frontend integration guidance',
+      'Scoped MCP and AI-host enablement',
+      'Administrator handover and team enablement',
+    ],
+    outcomes: [
+      'KPIs and context inside the experience your team prefers',
+      'No requirement to replace systems of record',
+      'One platform underneath every authorized consumption surface',
+    ],
+  },
+]
+
+export const serviceEngagement = [
+  {
+    label: 'Frame',
+    title: 'Choose one business question.',
+    description: 'Bring the current applications, the decision that needs improvement, and the KPI that would make progress visible.',
+  },
+  {
+    label: 'Connect',
+    title: 'Establish the smallest useful flow.',
+    description: 'Authorize only the required systems, preserve source context, and make readiness and freshness visible.',
+  },
+  {
+    label: 'Prove',
+    title: 'Validate the measure with its owner.',
+    description: 'Confirm the definition, source coverage, and operational action before expanding the scope.',
+  },
+  {
+    label: 'Extend',
+    title: 'Add surfaces and systems deliberately.',
+    description: 'Expand to more roles, KPIs, applications, AI hosts, or governed actions on the same Platform foundation.',
+  },
+]
+
+export const kpiExamples = [
+  {
+    domain: 'Customer success',
+    measures: 'Renewal coverage · Adoption · Time to value',
+    sources: 'CRM · Product usage · Support · Conversations',
+  },
+  {
+    domain: 'Revenue operations',
+    measures: 'Pipeline movement · Conversion · Expansion signals',
+    sources: 'CRM · Billing · Meetings · Email',
+  },
+  {
+    domain: 'Service operations',
+    measures: 'Cycle time · SLA attainment · Exception backlog',
+    sources: 'Tickets · Projects · Messaging · Operational records',
+  },
+  {
+    domain: 'Delivery leadership',
+    measures: 'Utilization · Milestone confidence · Delivery margin',
+    sources: 'Project delivery · Time tracking · Finance · Staffing',
+  },
 ]
 
 export type WorkflowStep = {

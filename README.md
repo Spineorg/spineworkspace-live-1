@@ -19,7 +19,7 @@ Spine is living memory: an organization profile plus append-only connector event
 - `packages/runtime-profiles` — Development, Customer Zero, and External Customer runtime contracts, release channels, evidence requirements, and deployment manifests.
 - `packages/database` — Development and production MySQL schemas, idempotent migration and seed scripts, tenant/workspace/principal/binding/evidence/onboarding/execution/audit/model-route/agent-run records.
 - `packages/models.dev` — Admitted provider catalog, model routing, budgets, fallbacks, and explicit unconfigured states.
-- `packages/agents` — Twin coordinator and scoped agent registry, read-only runs, traces, and frozen proposals for consequential actions.
+- `packages/agents` — Twelve scoped agents bound to the ratified 29-tool MCP contract, explicit Platform routes and governed operations, read-only runs, autonomy/tool-scope enforcement, and full-hash frozen proposals. No agent can self-approve.
 - `packages/integrations` — Connector registry and independent installation, binding, health, authorization, and readback lifecycle gates.
 - `packages/observability` — Declared, observed, executed, reconciled, unavailable, and stale evidence states with correlation traces.
 - `packages/secrets` — Least-privilege Infisical retrieval and runtime bindings for One Auth, database, GitHub, DigitalOcean, Composio, Cloudflare, and model providers. Secret values remain outside source control.
@@ -35,12 +35,14 @@ Deployment and release infrastructure is included for Docker development, produc
 - `services/mcp-connector` — Authenticated Spine Network JSON-RPC/HTTP runtime with the ratified 29 public tools, scoped receipts, cancellation, and governed action proposals. Internal skills and the Continuity Bridge are not publicly exposed.
 - `services/spine-fabric` — Canonical business records and provenance.
 - `services/execution` — Frozen-plan approval, execution, independent readback, and reconciliation.
+- `services/payment-gateway` — Provider-neutral billing proxy on port 4108, forwarding authenticated workspace operations and raw signed Razorpay/Stripe webhooks to Platform without local payment state.
 
 Every service distinguishes declared configuration from observed runtime health. No service treats a declaration, catalog listing, installation, approval, or provider response as a verified business outcome.
 
 ## Shared contracts
 
 - `contracts/role-domains.ts` — Existing domain views and role-to-domain authorization mapping used by Platform handoff and the independent Workbench.
+- `apps/platform/contracts/billing.ts` — Provider-neutral customer, subscription, invoice, collection, entitlement, event-evidence, and reconciliation contracts. Razorpay is the default hosted-subscription route; Stripe is optional. No public price is inferred.
 - `apps/platform/contracts/platform.ts` — Binding, observation, and onboarding types.
 - `apps/platform/contracts/marketplace-bindings/` — Revision-pinned compile-time artifacts and shared runtime evaluator.
 

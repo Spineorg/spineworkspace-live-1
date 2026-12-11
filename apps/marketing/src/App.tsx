@@ -4,6 +4,7 @@ import Company from './pages/Company'
 import Home from './pages/Home'
 import NotFound from './pages/NotFound'
 import Platform from './pages/Platform'
+import Services from './pages/Services'
 import Solutions from './pages/Solutions'
 import Workbench from './pages/Workbench'
 
@@ -13,6 +14,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/platform" element={<Platform />} />
+        <Route path="/services" element={<Services />} />
         <Route path="/workbench" element={<Workbench />} />
         <Route path="/solutions" element={<Solutions />} />
         <Route path="/company" element={<Company />} />

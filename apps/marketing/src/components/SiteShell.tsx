@@ -99,6 +99,7 @@ function AppearanceControl({
 const pageTitles: Record<string, string> = {
   '/': 'SpineWorkspace — Work moves. Context moves with it.',
   '/platform': 'Platform — SpineWorkspace',
+  '/services': 'Platform Services — SpineWorkspace',
   '/workbench': 'Human Workbench — SpineWorkspace',
   '/solutions': 'Solutions — SpineWorkspace',
   '/company': 'Company — SpineWorkspace',
@@ -209,11 +210,12 @@ function Footer() {
       <div className="footer-main site-container">
         <div className="footer-statement">
           <Brand />
-          <p>Context you own. AI you rent. Approval in between.</p>
+          <p>Connected applications. Meaningful KPIs. Work that keeps moving.</p>
         </div>
         <div className="footer-column">
           <h2>Product</h2>
           <Link to="/platform">Platform</Link>
+          <Link to="/services">Platform Services</Link>
           <Link to="/workbench">Human Workbench</Link>
           <Link to="/solutions">Solutions</Link>
         </div>
