@@ -1,4 +1,4 @@
-import { boolean, int, json, mysqlTable, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
+import { bigint, boolean, index, int, json, mysqlTable, primaryKey, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 
 export const tenants = mysqlTable('tenants', {
   id: varchar('id', { length: 64 }).primaryKey(),
@@ -218,4 +218,239 @@ export const syncJournalEvents = mysqlTable('sync_journal_events', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, table => ({
   originUnique: uniqueIndex('sync_journal_origin_unique').on(table.tenantId, table.workspaceId, table.providerId, table.connectionId, table.originEventId),
+}))
+
+
+export const marketplaceListings = mysqlTable('marketplace_listings', {
+  id: varchar('id', { length: 160 }).primaryKey(),
+  providerId: varchar('provider_id', { length: 80 }).notNull(),
+  version: varchar('version', { length: 32 }).notNull(),
+  manifest: json('manifest').notNull(),
+  checksum: varchar('checksum', { length: 96 }).notNull(),
+  state: varchar('state', { length: 32 }).notNull(),
+  evidence: varchar('evidence', { length: 32 }).notNull(),
+  publishedAt: timestamp('published_at').notNull(),
+})
+
+export const tenantInstallations = mysqlTable('tenant_installations', {
+  id: varchar('id', { length: 160 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  listingId: varchar('listing_id', { length: 160 }).notNull(),
+  bindingId: varchar('binding_id', { length: 96 }).notNull(),
+  state: varchar('state', { length: 32 }).notNull(),
+  planHash: varchar('plan_hash', { length: 96 }),
+  activatedAt: timestamp('activated_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  tenantListing: uniqueIndex('tenant_listing_unique').on(table.tenantId, table.workspaceId, table.listingId),
+}))
+
+
+export const billingCustomers = mysqlTable('billing_customers', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  provider: varchar('provider', { length: 32 }).notNull(),
+  externalCustomerId: varchar('external_customer_id', { length: 160 }).notNull(),
+  email: varchar('email', { length: 160 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  scopeExternal: uniqueIndex('billing_customer_scope_external').on(table.tenantId, table.workspaceId, table.provider, table.externalCustomerId),
+  providerExternal: uniqueIndex('billing_customer_provider_external').on(table.provider, table.externalCustomerId),
+}))
+
+export const billingSubscriptions = mysqlTable('billing_subscriptions', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  provider: varchar('provider', { length: 32 }).notNull(),
+  externalSubscriptionId: varchar('external_subscription_id', { length: 160 }).notNull(),
+  externalCustomerId: varchar('external_customer_id', { length: 160 }).notNull(),
+  status: varchar('status', { length: 32 }).notNull(),
+  planKey: varchar('plan_key', { length: 96 }),
+  priceId: varchar('price_id', { length: 160 }),
+  currentPeriodStart: timestamp('current_period_start'),
+  currentPeriodEnd: timestamp('current_period_end'),
+  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+  lastEventCreated: bigint('last_event_created', { mode: 'number' }).notNull().default(0),
+  lastEventId: varchar('last_event_id', { length: 160 }),
+  reconciliationState: varchar('reconciliation_state', { length: 32 }).notNull().default('pending'),
+  reconciledAt: timestamp('reconciled_at'),
+  readbackHash: varchar('readback_hash', { length: 80 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  providerExternal: uniqueIndex('billing_subscription_provider_external').on(table.provider, table.externalSubscriptionId),
+}))
+
+export const billingInvoices = mysqlTable('billing_invoices', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  provider: varchar('provider', { length: 32 }).notNull(),
+  externalInvoiceId: varchar('external_invoice_id', { length: 160 }).notNull(),
+  externalCustomerId: varchar('external_customer_id', { length: 160 }).notNull(),
+  externalSubscriptionId: varchar('external_subscription_id', { length: 160 }),
+  status: varchar('status', { length: 32 }).notNull(),
+  collectionState: varchar('collection_state', { length: 32 }).notNull(),
+  amountDue: int('amount_due').notNull(),
+  amountPaid: int('amount_paid').notNull(),
+  amountRemaining: int('amount_remaining').notNull(),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  hostedInvoiceUrl: text('hosted_invoice_url'),
+  invoicePdf: text('invoice_pdf'),
+  periodStart: timestamp('period_start'),
+  periodEnd: timestamp('period_end'),
+  lastEventCreated: bigint('last_event_created', { mode: 'number' }).notNull().default(0),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  providerExternal: uniqueIndex('billing_invoice_provider_external').on(table.provider, table.externalInvoiceId),
+}))
+
+export const billingEntitlements = mysqlTable('billing_entitlements', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  state: varchar('state', { length: 32 }).notNull(),
+  reason: varchar('reason', { length: 96 }).notNull(),
+  planKey: varchar('plan_key', { length: 96 }),
+  externalSubscriptionId: varchar('external_subscription_id', { length: 160 }),
+  sourceEventId: varchar('source_event_id', { length: 160 }),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  scope: uniqueIndex('billing_entitlement_scope').on(table.tenantId, table.workspaceId),
+}))
+
+export const billingProviderEvents = mysqlTable('billing_provider_events', {
+  id: varchar('id', { length: 192 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  provider: varchar('provider', { length: 32 }).notNull(),
+  externalEventId: varchar('external_event_id', { length: 160 }).notNull(),
+  eventType: varchar('event_type', { length: 96 }).notNull(),
+  eventCreated: bigint('event_created', { mode: 'number' }).notNull(),
+  payloadSha256: varchar('payload_sha256', { length: 80 }).notNull(),
+  processingState: varchar('processing_state', { length: 32 }).notNull(),
+  evidence: json('evidence').notNull(),
+  receivedAt: timestamp('received_at').notNull(),
+  processedAt: timestamp('processed_at'),
+}, table => ({
+  providerExternal: uniqueIndex('billing_event_provider_external').on(table.provider, table.externalEventId),
+}))
+
+export const billingAuditEvents = mysqlTable('billing_audit_events', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  action: varchar('action', { length: 96 }).notNull(),
+  actor: varchar('actor', { length: 96 }).notNull(),
+  correlationId: varchar('correlation_id', { length: 96 }).notNull(),
+  state: varchar('state', { length: 32 }).notNull(),
+  evidence: json('evidence').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const fabricRecords = mysqlTable('fabric_records', {
+  id: varchar('id', { length: 96 }).notNull(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  schemaVersion: varchar('schema_version', { length: 32 }).notNull(),
+  entityType: varchar('entity_type', { length: 80 }).notNull(),
+  canonicalId: varchar('canonical_id', { length: 96 }).notNull(),
+  accountId: varchar('account_id', { length: 96 }),
+  providerId: varchar('provider_id', { length: 80 }).notNull(),
+  connectionId: varchar('connection_id', { length: 96 }).notNull(),
+  externalRecordId: varchar('external_record_id', { length: 160 }).notNull(),
+  evidence: varchar('evidence', { length: 32 }).notNull(),
+  observedAt: timestamp('observed_at'),
+  version: int('version').notNull().default(1),
+  syncState: varchar('sync_state', { length: 32 }).notNull(),
+  classification: varchar('classification', { length: 32 }).notNull(),
+  payload: json('payload').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  pk: primaryKey({ columns: [table.tenantId, table.workspaceId, table.id] }),
+  scopeCanonical: uniqueIndex('fabric_records_scope_canonical').on(table.tenantId, table.workspaceId, table.canonicalId),
+  scopeExternal: uniqueIndex('fabric_records_scope_external').on(table.tenantId, table.workspaceId, table.providerId, table.externalRecordId),
+  scopeList: index('fabric_records_scope_list').on(table.tenantId, table.workspaceId, table.createdAt),
+  scopeEntity: index('fabric_records_scope_entity').on(table.tenantId, table.workspaceId, table.entityType),
+}))
+
+export const fabricArtifacts = mysqlTable('fabric_artifacts', {
+  artifactId: varchar('artifact_id', { length: 96 }).notNull(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  canonicalId: varchar('canonical_id', { length: 96 }).notNull(),
+  kind: varchar('kind', { length: 24 }).notNull(),
+  storageClass: varchar('storage_class', { length: 24 }).notNull(),
+  uri: text('uri').notNull(),
+  bucketName: varchar('bucket_name', { length: 160 }),
+  objectKey: varchar('object_key', { length: 512 }),
+  mimeType: varchar('mime_type', { length: 120 }).notNull(),
+  byteLength: bigint('byte_length', { mode: 'number' }).notNull().default(0),
+  checksum: varchar('checksum', { length: 96 }).notNull(),
+  checksumBasis: varchar('checksum_basis', { length: 32 }).notNull(),
+  version: int('version').notNull().default(1),
+  evidence: varchar('evidence', { length: 32 }).notNull(),
+  availability: varchar('availability', { length: 32 }).notNull(),
+  readback: varchar('readback', { length: 32 }).notNull().default('not_observed'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  pk: primaryKey({ columns: [table.tenantId, table.workspaceId, table.artifactId] }),
+  scopeArtifact: uniqueIndex('fabric_artifacts_scope_artifact').on(table.tenantId, table.workspaceId, table.artifactId),
+  scopeList: index('fabric_artifacts_scope_list').on(table.tenantId, table.workspaceId, table.createdAt),
+  scopeCanonical: index('fabric_artifacts_scope_canonical').on(table.tenantId, table.workspaceId, table.canonicalId),
+}))
+
+export const fabricRelationships = mysqlTable('fabric_relationships', {
+  id: varchar('id', { length: 96 }).notNull(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  fromCanonicalId: varchar('from_canonical_id', { length: 96 }).notNull(),
+  toCanonicalId: varchar('to_canonical_id', { length: 96 }).notNull(),
+  relationshipType: varchar('relationship_type', { length: 80 }).notNull(),
+  evidence: varchar('evidence', { length: 32 }).notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, table => ({
+  pk: primaryKey({ columns: [table.tenantId, table.workspaceId, table.id] }),
+  scopeRelation: uniqueIndex('fabric_relationships_scope_relation').on(table.tenantId, table.workspaceId, table.fromCanonicalId, table.toCanonicalId, table.relationshipType),
+  scopeFrom: index('fabric_relationships_scope_from').on(table.tenantId, table.workspaceId, table.fromCanonicalId),
+  scopeTo: index('fabric_relationships_scope_to').on(table.tenantId, table.workspaceId, table.toCanonicalId),
+}))
+
+export const fabricRevisions = mysqlTable('fabric_revisions', {
+  id: varchar('id', { length: 96 }).notNull(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  revision: int('revision').notNull(),
+  eventType: varchar('event_type', { length: 48 }).notNull(),
+  evidence: varchar('evidence', { length: 32 }).notNull(),
+  providerDispatched: boolean('provider_dispatched').notNull().default(false),
+  payload: json('payload'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, table => ({
+  pk: primaryKey({ columns: [table.tenantId, table.workspaceId, table.id] }),
+  scopeRevision: uniqueIndex('fabric_revisions_scope_revision').on(table.tenantId, table.workspaceId, table.revision),
+  scopeList: index('fabric_revisions_scope_list').on(table.tenantId, table.workspaceId, table.createdAt),
+}))
+
+export const fabricProjectionIndexes = mysqlTable('fabric_projection_indexes', {
+  id: varchar('id', { length: 96 }).notNull(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  projectionType: varchar('projection_type', { length: 120 }).notNull(),
+  projectionKey: varchar('projection_key', { length: 160 }).notNull(),
+  revision: int('revision').notNull(),
+  payload: json('payload').notNull(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  pk: primaryKey({ columns: [table.tenantId, table.workspaceId, table.id] }),
+  scopeProjection: uniqueIndex('fabric_projection_scope').on(table.tenantId, table.workspaceId, table.projectionType, table.projectionKey),
+  scopeList: index('fabric_projection_scope_list').on(table.tenantId, table.workspaceId, table.updatedAt),
 }))

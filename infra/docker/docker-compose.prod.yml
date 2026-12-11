@@ -100,6 +100,25 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4105
+      FABRIC_REQUIRE_OAUTH: 1
+      CUSTOMER_ZERO_PREVIEW: 0
+      SPINE_FABRIC_DATABASE_URL: ${SPINE_FABRIC_DATABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:?required}
+      SPINE_FABRIC_DATABASE_ENGINE: ${SPINE_FABRIC_DATABASE_ENGINE:-mysql}
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
+      ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
+      ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
+      SPINE_FABRIC_OBJECT_PROVIDER: ${SPINE_FABRIC_OBJECT_PROVIDER:-}
+      SPINE_FABRIC_OBJECT_BUCKET: ${SPINE_FABRIC_OBJECT_BUCKET:-}
+      SPINE_FABRIC_OBJECT_REGION: ${SPINE_FABRIC_OBJECT_REGION:-}
+      SPINE_FABRIC_OBJECT_ENDPOINT: ${SPINE_FABRIC_OBJECT_ENDPOINT:-}
+      SPINE_FABRIC_OBJECT_ACCESS_KEY_ID: ${SPINE_FABRIC_OBJECT_ACCESS_KEY_ID:-}
+      SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY: ${SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY:-}
+      SPINE_FABRIC_OBJECT_FORCE_PATH_STYLE: ${SPINE_FABRIC_OBJECT_FORCE_PATH_STYLE:-0}
+    depends_on:
+      database:
+        condition: service_healthy
+    ports: ["4105:4105"]
   execution:
     build:
       context: ../..
@@ -111,6 +130,17 @@ services:
       NODE_ENV: production
       PORT: 4106
       PLATFORM_EXECUTION_URL: ${PLATFORM_EXECUTION_URL:?required}
+  payment-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/payment-gateway
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4108
+      PLATFORM_BILLING_URL: ${PLATFORM_BILLING_URL:?required}
   mcp-connector:
     build:
       context: ../..
