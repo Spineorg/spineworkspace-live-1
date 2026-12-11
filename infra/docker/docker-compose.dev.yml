@@ -1,0 +1,22 @@
+name: spineworkspace-dev
+services:
+  database:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: development-only-password
+      MYSQL_DATABASE: spine_development
+      MYSQL_USER: spine
+      MYSQL_PASSWORD: development-only-password
+    ports:
+      - "3306:3306"
+    volumes:
+      - spine_dev_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-pdevelopment-only-password"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+volumes:
+  spine_dev_mysql:

@@ -1,0 +1,34 @@
+#cloud-config
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-plugin
+  - mysql-client
+  - curl
+  - ca-certificates
+runcmd:
+  - systemctl enable docker
+  - systemctl start docker
+  - mkdir -p /opt/spineworkspace/repo
+  - test -n '${source_archive_url}' || (echo 'SPINE_SOURCE_ARCHIVE_URL is required' >&2 && exit 1)
+  - curl -fsSL '${source_archive_url}' -o /tmp/spineworkspace.tar.gz
+  - tar -xzf /tmp/spineworkspace.tar.gz -C /opt/spineworkspace/repo --strip-components=1
+  - test -f /opt/spineworkspace/repo/package.json
+  - test -f /opt/spineworkspace/repo/infra/docker/docker-compose.prod.yml
+  - if [ -n "$${INFISICAL_TOKEN:-}" ]; then cd /opt/spineworkspace/repo && RUN_SECRET_BIND=1 node tools/bind-secrets.mjs; fi
+  - cd /opt/spineworkspace/repo && docker compose -f infra/docker/docker-compose.prod.yml up -d --build
+  - cd /opt/spineworkspace/repo && docker compose -f infra/selfhosted/docker-compose.yml up -d caddy
+write_files:
+  - path: /opt/spineworkspace/repo/infra/docker/.env.production
+    permissions: '0600'
+    content: |
+      NODE_ENV=production
+      RUNTIME_PROFILE=${runtime_profile}
+      DATABASE_URL=
+      ONE_AUTH_JWKS_URL=
+      ONE_AUTH_ISSUER=https://auth.spineworkspace.com
+      ONE_AUTH_AUDIENCE=spine-runtime
+      PLATFORM_PROVISIONING_URL=
+      INFISICAL_TOKEN=
+      INFISICAL_PROJECT_ID=
+      INFISICAL_ENVIRONMENT=prod

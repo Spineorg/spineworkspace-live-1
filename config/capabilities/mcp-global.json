@@ -1,0 +1,2242 @@
+{
+  "$schema": "./mcp-global.schema.json",
+  "version": "2026-09-18.freeze",
+  "description": "L1 Global MCP Capability Registry \u2014 every MCP server SpineWorkspace knows exists. Persisted does NOT mean loaded. Projections (config/profiles/*.json) decide what an agent actually sees.",
+  "lifecycle_states": [
+    "registered",
+    "configured",
+    "authenticated",
+    "available",
+    "degraded",
+    "disabled",
+    "revoked",
+    "unreachable",
+    "deprecated"
+  ],
+  "activation_states": [
+    "dormant",
+    "eligible",
+    "active"
+  ],
+  "owner_planes": [
+    "spine-capability",
+    "context",
+    "engineering",
+    "workflow",
+    "project",
+    "model-plane",
+    "observability"
+  ],
+  "servers": [
+    {
+      "id": "iw-spine",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.spineworkspace.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${DESCOPE_HOST_KEY_<HOST>}",
+        "X-Tenant-ID": "${SPINE_TENANT_ID:-dev}",
+        "X-Organization-ID": "${SPINE_ORGANIZATION_ID:-spineworkspace}"
+      },
+      "auth": {
+        "scheme": "descope-access-key",
+        "secret_ref_template": "DESCOPE_HOST_KEY_<HOST>",
+        "resolved_by": "host adapter requiredSecretRefs (shell-native, via mcp-env.sh --host) or iw-mcppool broker (X-IW-Host, JIT from Infisical)",
+        "canon": "docs/canonical/26-HOST-IDENTITY-FEDERATION.md + 27-SECRET-REFERENCE-HIERARCHY.md"
+      },
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "notes": "Canonical capability/trust gateway \u2014 the ONLY agent-facing public MCP surface. All capability resolution, governance, and execution routing happens behind this.",
+      "capabilities": [],
+      "binding_key": "spineworkspace",
+      "known_aliases": [
+        "spine-mcp"
+      ],
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "github",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://api.githubcopilot.com/mcp/",
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [],
+      "binding_key": "github",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "devin",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.devin.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${DEVIN_API_KEY}"
+      },
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [
+        "engineering.devin.delegate"
+      ],
+      "binding_key": "devin",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode"
+      ]
+    },
+    {
+      "id": "cloudflare-api",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.cloudflare.com/mcp",
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "notes": "Unified Cloudflare surface. The 13 specialist cloudflare-* servers remain persisted (on_demand) for operations the unified surface cannot perform.",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "context7",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp@1.0.31"
+      ],
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [
+        "context.library.resolve"
+      ],
+      "binding_key": "context7",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "deepwiki",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.deepwiki.com/mcp",
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "notes": "Repo/code context provider \u2014 comprehension, not architecture authority.",
+      "capabilities": [],
+      "binding_key": "deepwiki",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "filesystem",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${HOME}/Github"
+      ],
+      "env": {
+        "FILESYSTEM_PATHS": "${HOME}/Github"
+      },
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [],
+      "binding_key": "filesystem",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "infisical",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@infisical/mcp"
+      ],
+      "env": {
+        "INFISICAL_AUTH_METHOD": "access-token",
+        "INFISICAL_TOKEN": "${INFISICAL_TOKEN}"
+      },
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "notes": "Metadata/status surface only. Secret VALUES resolve server-side inside the trust boundary (iw-providers); never return raw secrets to tool callers.",
+      "capabilities": [],
+      "binding_key": "infisical",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "playwright",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ],
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [],
+      "binding_key": "playwright",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "terraform",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "terraform-mcp-server",
+      "args": [
+        "stdio"
+      ],
+      "state": "available",
+      "activation": "always",
+      "exposed_globally": true,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [],
+      "binding_key": "terraform",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "devin",
+        "opencode"
+      ]
+    },
+    {
+      "id": "Perplexity",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://perplexity-mcp.spineworkspace.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_TUNNEL_TOKEN}"
+      },
+      "state": "available",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "context",
+      "capabilities": [
+        "context.search",
+        "context.research",
+        "context.brain.read",
+        "context.computer"
+      ],
+      "notes": "FIRST CONTEXT PROVIDER \u2014 Brain/search/research/computer feed the Spine context assembler as evidence candidates. Also the local developer control plane (Command Center) that generates/syncs IDE projections from this registry.",
+      "binding_key": "perplexity",
+      "known_aliases": [
+        "perplexity"
+      ],
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "perplexity-ask",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "server-perplexity-ask"
+      ],
+      "env": {
+        "PERPLEXITY_API_KEY": "${PERPLEXITY_API_KEY}"
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "context",
+      "notes": "Lightweight stdio variant of the Perplexity context capability.",
+      "capabilities": [
+        "context.ask.deep"
+      ],
+      "binding_key": "perplexity",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "apollo",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.apollo.io/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "crm.contact.search",
+        "crm.company.enrich",
+        "sales.sequence.manage"
+      ],
+      "binding_key": "apollo",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode"
+      ]
+    },
+    {
+      "id": "attio",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.attio.com/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "state_reason": "tenant_not_enabled",
+      "capabilities": [
+        "crm.account.read",
+        "crm.account.update",
+        "crm.record.manage"
+      ],
+      "binding_key": "attio",
+      "connected_hosts": [
+        "codex",
+        "cursor"
+      ]
+    },
+    {
+      "id": "aws-mcp",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-proxy-for-aws@latest",
+        "https://aws-mcp.us-east-1.api.aws/mcp",
+        "--metadata",
+        "INSTALL_SOURCE=aws-cli"
+      ],
+      "env": {
+        "AWS_MCP_PROXY_PROFILES": "spineworkspace devin-aws hermes-aws default"
+      },
+      "state": "disabled",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "state_reason": "load only for AWS workflows",
+      "capabilities": [
+        "aws.resource.manage",
+        "aws.mcp.proxy"
+      ],
+      "binding_key": "aws-mcp",
+      "connected_hosts": [
+        "codex",
+        "cursor",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "brave-search",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-brave-search"
+      ],
+      "env": {
+        "BRAVE_API_KEY": "${BRAVE_API_KEY}"
+      },
+      "state": "deprecated",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "context",
+      "state_reason": "superseded by spine research capability (perplexity context plane)",
+      "capabilities": [],
+      "binding_key": "brave-search",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "clerk",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "/Users/nirmal/.local/share/devin/bin/clerk-mcp.sh",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "state_reason": "auth stack decision pending (Descope vs Clerk vs Cognito)",
+      "capabilities": [
+        "identity.user.manage"
+      ],
+      "binding_key": "clerk",
+      "connected_hosts": [
+        "codex",
+        "cursor",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-agents",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://agents.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "cloud.agent.manage"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-ai-gateway",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://ai-gateway.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "ai.gateway.route"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-audit-logs",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://auditlogs.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-bindings",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://bindings.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "cloud.resource.bind"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-browser",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://browser.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-builds",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://builds.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "cloud.build.inspect"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-casb",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://casb.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "security.casb.scan"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-containers",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://containers.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-dex",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://dex.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "observability.experience.monitor"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-dns-analytics",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://dns-analytics.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "network.dns.analytics"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-docs",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://docs.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "docs.cloudflare.search"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-logpush",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://logs.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "observability.logs.export"
+      ],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "cloudflare-observability",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://observability.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "customer-io",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.customer.io/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "messaging.campaign.manage",
+        "messaging.customer.manage"
+      ],
+      "binding_key": "customer-io",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "descope",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.descope.com/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "identity.project.manage",
+        "identity.user.manage"
+      ],
+      "notes": "Historical host MCP only. Neon Auth verifies product identity; a separate authorized connection route is required for actions.",
+      "binding_key": "descope",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "windsurf"
+      ],
+      "state_reason": "Retired as product identity after Neon Auth cutover; no authorization or invocation route."
+    },
+    {
+      "id": "exa-code",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.exa.ai/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "context.code.search"
+      ],
+      "binding_key": "exa-code",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "fetch",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch"
+      ],
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "internal.http.fetch"
+      ],
+      "binding_key": "fetch",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "figma",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.figma.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "state_reason": "load only for design/frontend workflows",
+      "capabilities": [
+        "design.read",
+        "design.generate",
+        "design.code_connect"
+      ],
+      "binding_key": "figma",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "filesystem-workspace",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${HOME}/Documents/kimi/workspace"
+      ],
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "project",
+      "state_reason": "project-specific, not global",
+      "capabilities": [
+        "workspace.files.read"
+      ],
+      "binding_key": "filesystem",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "firecrawl",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.firecrawl.dev/${FIRECRAWL_API_KEY}/v2/mcp",
+      "state": "disabled",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "context.web.crawl"
+      ],
+      "binding_key": "firecrawl",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "gmail",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://gmailmcp.googleapis.com/mcp/v1",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "email.read",
+        "email.search",
+        "email.send"
+      ],
+      "binding_key": "google-workspace",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "google-calendar",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://calendarmcp.googleapis.com/mcp/v1",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "calendar.events.read",
+        "calendar.events.write"
+      ],
+      "binding_key": "google-workspace",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "google-chat",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://chatmcp.googleapis.com/mcp/v1",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "chat.message.read",
+        "chat.message.send"
+      ],
+      "binding_key": "google-workspace",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "google-drive",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://drivemcp.googleapis.com/mcp/v1",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "docs.file.read",
+        "docs.file.search"
+      ],
+      "binding_key": "google-workspace",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "grafana",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-e",
+        "GRAFANA_URL",
+        "-e",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN",
+        "grafana/mcp-grafana",
+        "-t",
+        "stdio"
+      ],
+      "env": {
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_SERVICE_ACCOUNT_TOKEN}",
+        "GRAFANA_URL": "${GRAFANA_URL}"
+      },
+      "state": "disabled",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "observability",
+      "capabilities": [
+        "observability.dashboard.read",
+        "observability.query"
+      ],
+      "binding_key": "grafana"
+    },
+    {
+      "id": "hubspot",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.hubspot.com",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "state_reason": "tenant_not_enabled",
+      "capabilities": [
+        "crm.account.read",
+        "crm.account.update",
+        "crm.deal.manage"
+      ],
+      "binding_key": "hubspot",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "hugging-face",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://huggingface.co/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "models.search"
+      ],
+      "binding_key": "hugging-face",
+      "known_aliases": [
+        "hf-mcp-server"
+      ],
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "iw-mcp",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "node",
+      "args": [
+        "${HOME}/Github/spineworkspace-live/scripts/spineworkspace-mcp-bridge.mjs"
+      ],
+      "env": {
+        "SPINEWORKSPACE_CLIENT_ID": "iw-customer-zero",
+        "SPINEWORKSPACE_MCP_URL": "https://mcp.spineworkspace.com",
+        "SPINEWORKSPACE_ORGANIZATION_ID": "spineworkspace",
+        "SPINEWORKSPACE_TENANT_ID": "iw-customer-zero"
+      },
+      "state": "deprecated",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "spine-capability",
+      "state_reason": "retired \u2014 superseded by canonical gateway mcp.spineworkspace.com/mcp",
+      "capabilities": [],
+      "binding_key": "spineworkspace",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "linear",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.linear.app/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "state_reason": "tenant_not_enabled",
+      "capabilities": [
+        "work.issue.read",
+        "work.issue.write"
+      ],
+      "binding_key": "linear",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "lovable",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.lovable.dev",
+      "auth": {
+        "scheme": "oauth-public-client",
+        "client_id": "6d465f583e1e4ce5801b1616f735670c",
+        "notes": "Lovable's published public OAuth client id for MCP clients that cannot use dynamic client registration (Cursor, Windsurf, VS Code). Not a secret and not a client secret. Each user still signs in and authorizes projects:read, projects:write, workspaces:read, workspaces:write, and offline."
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "notes": "Lovable app-builder MCP (Streamable HTTP). Registered for discovery. The Cursor cloud surface loads it from .cursor/mcp.json. It is not on the engineering always_loaded projection.",
+      "capabilities": [],
+      "binding_key": "lovable",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "local-llama",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "/usr/bin/python3",
+      "state": "deprecated",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "model-plane",
+      "state_reason": "model plane is OmniRoute's job \u2014 no direct local model MCP",
+      "capabilities": [],
+      "binding_key": "local-llama"
+    },
+    {
+      "id": "mailchimp-transactional",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mandrillapp.com/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "messaging.transactional.send"
+      ],
+      "binding_key": "mailchimp-transactional",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "mailerlite",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.mailerlite.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "messaging.campaign.manage",
+        "messaging.subscriber.manage"
+      ],
+      "binding_key": "mailerlite",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "mcp-server-neon",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.neon.tech/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "state_reason": "backend/workflow-specific admin capability \u2014 Neon is the fortress (canonical authority), not an agent browsing surface",
+      "capabilities": [
+        "db.branch.manage",
+        "db.project.manage"
+      ],
+      "binding_key": "neon",
+      "known_aliases": [
+        "neon"
+      ],
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "mcpflare",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "node",
+      "args": [
+        "${HOME}/.antigravity-ide/extensions/forgedapps.mcpflare-1.3.7-universal/mcpflare-server/dist/server/index.js"
+      ],
+      "state": "deprecated",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "engineering",
+      "state_reason": "replaced by canonical registry + Spine gateway discovery",
+      "capabilities": [],
+      "binding_key": "spineworkspace",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "opencode"
+      ]
+    },
+    {
+      "id": "memory",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "env": {
+        "MEMORY_FILE_PATH": "${HOME}/.hermes/cus0-memory.jsonl"
+      },
+      "state": "deprecated",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "spine-capability",
+      "state_reason": "Spine owns memory \u2014 local memory MCP removed from all surfaces",
+      "capabilities": [],
+      "binding_key": "memory",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "mintlify",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.mintlify.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "docs.site.manage"
+      ],
+      "binding_key": "mintlify",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "mintlify-index",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://index.mintlify.com",
+      "state": "unreachable",
+      "state_reason": "index.mintlify.com does not resolve in DNS (probe 2026-11-26, scripts/mcp/render-agent-configs.mjs --probe)",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "docs.library.lookup"
+      ],
+      "binding_key": "mintlify",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "netlify",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@netlify/mcp"
+      ],
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "project",
+      "state_reason": "project-specific deploy target",
+      "capabilities": [
+        "cloud.deploy.manage"
+      ],
+      "binding_key": "netlify",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "notion",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.notion.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "knowledge.page.read",
+        "knowledge.page.write",
+        "knowledge.search"
+      ],
+      "binding_key": "notion",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "openaiDeveloperDocs",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://developers.openai.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "docs.library.lookup"
+      ],
+      "binding_key": "openai",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "openapi-spineworkspace",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "awslabs.openapi-mcp-server@latest"
+      ],
+      "env": {
+        "API_BASE_URL": "https://api.spineworkspace.com",
+        "CUS0_ORGANIZATION_ID": "spineworkspace",
+        "CUS0_TENANT_ID": "iw-customer-zero",
+        "OPENAPI_SPEC_URL": "https://api.spineworkspace.com/openapi.json"
+      },
+      "state": "deprecated",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "spine-capability",
+      "state_reason": "duplicates canonical gateway \u2014 api.spineworkspace.com remains the platform API, not an MCP surface",
+      "capabilities": [],
+      "binding_key": "spineworkspace",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode"
+      ]
+    },
+    {
+      "id": "pipedrive-openapi",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "awslabs.openapi-mcp-server@latest"
+      ],
+      "env": {
+        "API_BASE_URL": "https://api.pipedrive.com",
+        "CUS0_ORGANIZATION_ID": "spineworkspace",
+        "CUS0_TENANT_ID": "iw-customer-zero",
+        "OPENAPI_SPEC_URL": "${PIPEDRIVE_OPENAPI_SPEC_URL}",
+        "PIPEDRIVE_API_TOKEN": "${PIPEDRIVE_API_TOKEN}"
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "crm.deal.read",
+        "crm.deal.update",
+        "crm.contact.manage"
+      ],
+      "binding_key": "pipedrive-openapi",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode"
+      ]
+    },
+    {
+      "id": "posthog",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.posthog.com/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "observability",
+      "capabilities": [
+        "observability.analytics.query"
+      ],
+      "binding_key": "posthog",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "postman",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.postman.com/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "api.collection.test"
+      ],
+      "binding_key": "postman",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "postman-code",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.postman.com/code",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "api.code.generate"
+      ],
+      "binding_key": "postman",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "razorpay",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.razorpay.com/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "finance.payment.read",
+        "finance.refund.issue"
+      ],
+      "binding_key": "razorpay",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "sanity",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.sanity.io",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "content.manage"
+      ],
+      "binding_key": "sanity",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "sentry",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.sentry.dev/mcp",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "observability",
+      "capabilities": [
+        "observability.error.read"
+      ],
+      "binding_key": "sentry",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "sequential-thinking",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ],
+      "state": "deprecated",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "model-plane",
+      "state_reason": "reasoning is a model-plane concern \u2014 OmniRoute/iw-reasoning, not a tool",
+      "capabilities": [],
+      "binding_key": "sequential-thinking",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "stripe",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.stripe.com",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "finance.payment.read",
+        "finance.invoice.manage",
+        "finance.subscription.manage"
+      ],
+      "binding_key": "stripe",
+      "connected_hosts": [
+        "cursor"
+      ]
+    },
+    {
+      "id": "time",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-time",
+        "--local-timezone",
+        "Asia/Kolkata"
+      ],
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "time",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "unreal-engine",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "http://127.0.0.1:8000/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "project",
+      "state_reason": "project-specific, localhost only",
+      "capabilities": [
+        "design.3d.asset.inspect"
+      ],
+      "binding_key": "unreal-engine",
+      "connected_hosts": [
+        "codex",
+        "cursor"
+      ]
+    },
+    {
+      "id": "web-reader",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://api.z.ai/api/mcp/web_reader/mcp",
+      "headers": {
+        "Authorization": "Bearer ${ZAI_API_KEY}"
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "context.web.read"
+      ],
+      "binding_key": "zai",
+      "connected_hosts": [
+        "codex",
+        "cursor",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "web-search-prime",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://api.z.ai/api/mcp/web_search_prime/mcp",
+      "headers": {
+        "Authorization": "Bearer ${ZAI_API_KEY}"
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "context.web.search"
+      ],
+      "binding_key": "zai",
+      "connected_hosts": [
+        "codex",
+        "cursor",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "zai-mcp-server",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@z_ai/mcp-server"
+      ],
+      "env": {
+        "Z_AI_API_KEY": "${Z_AI_API_KEY}",
+        "Z_AI_MODE": "ZAI"
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "ai.reasoning.assist"
+      ],
+      "binding_key": "zai",
+      "connected_hosts": [
+        "codex",
+        "cursor",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "zoho-books",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "${ZOHO_BOOKS_MCP_URL}",
+      "state": "disabled",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "spine-capability",
+      "capabilities": [
+        "finance.ledger.read",
+        "finance.invoice.manage"
+      ],
+      "binding_key": "zoho-books"
+    },
+    {
+      "id": "zread",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://api.z.ai/api/mcp/zread/mcp",
+      "headers": {
+        "Authorization": "Bearer ${ZAI_API_KEY}"
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "context.web.read"
+      ],
+      "binding_key": "zai",
+      "connected_hosts": [
+        "codex",
+        "cursor",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "omniroute",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@omniroute/mcp-server"
+      ],
+      "env": {
+        "OMNIROUTE_API_KEY": "${OMNIROUTE_API_KEY}"
+      },
+      "state": "configured",
+      "activation": "dormant",
+      "exposed_globally": false,
+      "discoverable": false,
+      "owner_plane": "model-plane",
+      "state_reason": "model plane runs behind the Model Router \u2014 OmniRoute is not an agent-facing MCP surface",
+      "notes": "IntelligenceIntent \u2192 Model Router \u2192 iw-* combo \u2192 OmniRoute. Agents never see this directly.",
+      "capabilities": [
+        "network.route.optimize"
+      ],
+      "binding_key": "omniroute",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "opencode",
+        "zed"
+      ]
+    },
+    {
+      "id": "spineworkspace-docs",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://docs.spineworkspace.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [
+        "docs.spineworkspace.search"
+      ],
+      "binding_key": "spineworkspace",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ]
+    },
+    {
+      "id": "iw-mcppool",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "node",
+      "args": [
+        "${env:SPINE_WORKSPACE}/iw-mcppool/dist/index.js"
+      ],
+      "binding_key": "spineworkspace",
+      "owner_plane": "mcp-pool",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "opencode",
+        "windsurf"
+      ],
+      "notes": "First-party MCP pool (stdio). Shared local pool serving aggregated upstream MCPs.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": []
+    },
+    {
+      "id": "iw-mcppool-http",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "http://127.0.0.1:3456/mcp",
+      "binding_key": "spineworkspace",
+      "owner_plane": "mcp-pool",
+      "connected_hosts": [
+        "claude-code",
+        "codex",
+        "opencode",
+        "windsurf"
+      ],
+      "known_aliases": [
+        "iw-spine-local"
+      ],
+      "notes": "Local HTTP surface of the first-party MCP pool \u2014 several hosts alias iw-spine to this during development.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": []
+    },
+    {
+      "id": "genspark",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://www.genspark.ai/api/mcp",
+      "connected_hosts": [
+        "codex",
+        "cursor"
+      ],
+      "notes": "Genspark agent MCP \u2014 observed on codex and cursor.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": [],
+      "binding_key": "genspark",
+      "owner_plane": "context"
+    },
+    {
+      "id": "SuperhumanDocs",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://docs.superhuman.com/apis/mcp",
+      "known_aliases": [
+        "superhumandocs"
+      ],
+      "connected_hosts": [
+        "codex",
+        "cursor",
+        "windsurf"
+      ],
+      "notes": "Superhuman/Coda docs MCP \u2014 read/write Superhuman Docs surfaces.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": [],
+      "binding_key": "superhuman",
+      "owner_plane": "context"
+    },
+    {
+      "id": "supermemory",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "node",
+      "connected_hosts": [
+        "codex"
+      ],
+      "notes": "Supermemory memory MCP \u2014 observed on codex.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": [],
+      "binding_key": "supermemory",
+      "owner_plane": "context"
+    },
+    {
+      "id": "hermes",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "python3",
+      "binding_key": "spineworkspace",
+      "owner_plane": "twin-runtime",
+      "connected_hosts": [
+        "windsurf"
+      ],
+      "notes": "Local Hermes runtime MCP surface (Twin runtime, not Execution Engine).",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": []
+    },
+    {
+      "id": "claude-code-docs",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://code.claude.com/docs/mcp",
+      "connected_hosts": [
+        "claude-code"
+      ],
+      "notes": "Claude Code documentation MCP.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": [],
+      "binding_key": "claude-code-docs",
+      "owner_plane": "context"
+    },
+    {
+      "id": "node_repl",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "node",
+      "binding_key": "local-tooling",
+      "connected_hosts": [
+        "codex"
+      ],
+      "notes": "Local Node REPL MCP \u2014 codex host tooling.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": [],
+      "owner_plane": "engineering"
+    },
+    {
+      "id": "cua_repl",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT",
+      "binding_key": "openai",
+      "connected_hosts": [
+        "codex"
+      ],
+      "notes": "ChatGPT desktop computer-use bridge \u2014 evidence that the ChatGPT host is present on this machine.",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "capabilities": [],
+      "owner_plane": "engineering"
+    },
+    {
+      "id": "cloudflare-radar",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://radar.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ],
+      "unresolved_capability_hints": [
+        "network.telemetry.inspect"
+      ]
+    },
+    {
+      "id": "cloudflare-ai-search",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://autorag.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ],
+      "unresolved_capability_hints": [
+        "ai.search.query"
+      ]
+    },
+    {
+      "id": "cloudflare-graphql",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://graphql.mcp.cloudflare.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "workflow",
+      "capabilities": [],
+      "binding_key": "cloudflare",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ],
+      "unresolved_capability_hints": [
+        "cloud.analytics.query"
+      ]
+    },
+    {
+      "id": "vercel",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.vercel.com",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [],
+      "binding_key": "vercel",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ],
+      "unresolved_capability_hints": [
+        "deployment.inspect",
+        "deployment.manage"
+      ]
+    },
+    {
+      "id": "supabase",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://mcp.supabase.com/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "capabilities": [],
+      "binding_key": "supabase",
+      "connected_hosts": [
+        "claude-code",
+        "claude-desktop",
+        "codex",
+        "cursor",
+        "opencode",
+        "windsurf"
+      ],
+      "unresolved_capability_hints": [
+        "database.schema.inspect",
+        "database.query"
+      ]
+    },
+    {
+      "id": "dev-mcp",
+      "type": "mcp",
+      "transport": "http",
+      "auth": {
+        "scheme": "spine-ingress",
+        "resolved_by": "Gateway ingress: One Auth session and One Access dev:read / dev:write, reached through the MCP Pool binding DEV_MCP",
+        "canon": "SpineInnovTech/spineworkspace-live:services/dev-mcp"
+      },
+      "state": "registered",
+      "state_reason": "Worker spineworkspace-dev-mcp is deployed (8 deployments; latest 2026-11-28T09:38Z at 100% traffic) with DEV_MCP_INGRESS_SECRET, OPENROUTER_API_KEY, CLOUDFLARE_API_TOKEN and SERVICE_SECRET, and the MCP Pool declares the DEV_MCP binding. It is not callable: no runner is configured (DEV_RUNNER_URL empty, DEV_RUNNER_SECRET unset), so every runner-backed tool fails closed, and no ingress exists. The earlier 'not deployed' note was stale.",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "notes": "Spine Dev MCP \u2014 free-model development connector: repository discovery and reads, patches on isolated dev branches, sandboxed checks, pull requests for human review, deployment inspection and deployment-manifest preparation. Inference uses free models only through the AI Model Control Plane (OpenRouter :free, Ollama, declared-free endpoints) and never falls back to a paid model. Proposed ingress gateway.spineworkspace.com/api/v1/dev-mcp/mcp is not provisioned.",
+      "capabilities": [
+        "dev.repo.discover",
+        "dev.code.read",
+        "dev.code.edit",
+        "dev.git.action",
+        "dev.checks.run",
+        "dev.model.free_infer",
+        "dev.lovable.inspect",
+        "dev.deploy.inspect",
+        "dev.design.inspect",
+        "dev.manifest.prepare",
+        "dev.agent.discover",
+        "dev.agent.delegate",
+        "dev.task.status",
+        "dev.task.result",
+        "dev.contract.evidence"
+      ],
+      "binding_key": "spineworkspace-dev-mcp",
+      "known_aliases": [
+        "spine-dev-mcp"
+      ],
+      "connected_hosts": []
+    },
+    {
+      "id": "circleci",
+      "type": "mcp",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@circleci/mcp-server-circleci@0.20.0"
+      ],
+      "env": {
+        "CIRCLECI_TOKEN": "${CIRCLECI_TOKEN}"
+      },
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "engineering",
+      "notes": "CircleCI pipelines, jobs, logs and flaky tests for this repository's .circleci workflows. Personal API token from the developer's own CircleCI account.",
+      "capabilities": [],
+      "binding_key": "circleci",
+      "connected_hosts": []
+    },
+    {
+      "id": "supermemory-docs",
+      "type": "mcp",
+      "transport": "http",
+      "endpoint": "https://supermemory.ai/docs/mcp",
+      "state": "configured",
+      "activation": "on_demand",
+      "exposed_globally": false,
+      "discoverable": true,
+      "owner_plane": "context",
+      "notes": "Supermemory documentation search (public, no auth).",
+      "capabilities": [],
+      "binding_key": "supermemory-docs",
+      "connected_hosts": []
+    }
+  ]
+}

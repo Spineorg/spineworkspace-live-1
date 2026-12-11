@@ -1,0 +1,114 @@
+# Governance owns the authority records (execution plans, decisions, approval
+# replay and idempotency), so its D1 binding must be isolated per environment.
+# Secrets SERVICE_SECRET and APPROVAL_SIGNING_SECRET must be provisioned before
+# governed actions can run in production. Without APPROVAL_SIGNING_SECRET the
+# service refuses to issue approvals rather than issuing unsigned ones.
+name = "spineworkspace-govern"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/runtime.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[vars]
+ENVIRONMENT = "production"
+SERVICE_NAME = "govern"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-canonical-spine"
+database_id = "49434cc3-9378-40e5-85ba-f5d6be5d9352"
+
+# F-V18: single home of tenant_connections = connector/loader EDGE_DB.
+[[d1_databases]]
+binding = "CONNECTIONS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Durable Capability Fabric metadata authority. Service binding avoids public
+# HTTP routing and keeps Neon credentials out of Governance.
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[services]]
+binding = "INTEGRATION_MANAGEMENT"
+service = "spineworkspace-integration-management-mcp"
+
+[env.test]
+name = "govern-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+vars = { ENVIRONMENT = "test", SERVICE_NAME = "govern" }
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+# Bindings are non-inheritable in Wrangler environments. Match connector-test's
+# EDGE_DB so Governance resolves the same tenant_connections state.
+[[env.test.d1_databases]]
+binding = "CONNECTIONS_DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "SPINE"
+service = "spineworkspace-spine-test"
+
+[[env.test.services]]
+binding = "INTEGRATION_MANAGEMENT"
+service = "spineworkspace-integration-management-mcp-test"
+
+[env.prod]
+name = "spineworkspace-govern"
+vars = { ENVIRONMENT = "production", SERVICE_NAME = "govern" }
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-canonical-spine"
+database_id = "49434cc3-9378-40e5-85ba-f5d6be5d9352"
+
+[[env.prod.d1_databases]]
+binding = "CONNECTIONS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[env.prod.services]]
+binding = "INTEGRATION_MANAGEMENT"
+service = "spineworkspace-integration-management-mcp"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "SERVICE_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SERVICE_SECRET"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "APPROVAL_SIGNING_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "APPROVAL_SIGNING_SECRET"

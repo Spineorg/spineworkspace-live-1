@@ -1,0 +1,161 @@
+name: spineworkspace-prod
+x-service-defaults: &serviceDefaults
+  restart: unless-stopped
+  env_file: .env.production
+  depends_on:
+    database:
+      condition: service_healthy
+services:
+  database:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-spine_external}
+      MYSQL_USER: ${MYSQL_USER:-spine}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?required}
+    volumes:
+      - spine_prod_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+  marketing:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.static
+      args:
+        APP_DIR: apps/marketing
+    ports: ["8080:80"]
+  workbench:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.static
+      args:
+        APP_DIR: apps/workbench
+    ports: ["8081:80"]
+  platform:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: apps/platform
+        START_COMMAND: npm start
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SPINE_GATEWAY_URL: ${SPINE_GATEWAY_URL:?required}
+      GOVERNED_EXECUTION_PERSISTENCE: auto
+    ports: ["3000:3000"]
+  gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/gateway
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4101
+  one-auth:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/one-auth
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4102
+  marketplace:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/marketplace
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4103
+  mcp-pool:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/mcp-pool
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4104
+  spine-fabric:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/spine-fabric
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4105
+      FABRIC_REQUIRE_OAUTH: 1
+      CUSTOMER_ZERO_PREVIEW: 0
+      SPINE_FABRIC_DATABASE_URL: ${SPINE_FABRIC_DATABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:?required}
+      SPINE_FABRIC_DATABASE_ENGINE: ${SPINE_FABRIC_DATABASE_ENGINE:-mysql}
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
+      ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
+      ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
+      SPINE_FABRIC_OBJECT_PROVIDER: ${SPINE_FABRIC_OBJECT_PROVIDER:-}
+      SPINE_FABRIC_OBJECT_BUCKET: ${SPINE_FABRIC_OBJECT_BUCKET:-}
+      SPINE_FABRIC_OBJECT_REGION: ${SPINE_FABRIC_OBJECT_REGION:-}
+      SPINE_FABRIC_OBJECT_ENDPOINT: ${SPINE_FABRIC_OBJECT_ENDPOINT:-}
+      SPINE_FABRIC_OBJECT_ACCESS_KEY_ID: ${SPINE_FABRIC_OBJECT_ACCESS_KEY_ID:-}
+      SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY: ${SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY:-}
+      SPINE_FABRIC_OBJECT_FORCE_PATH_STYLE: ${SPINE_FABRIC_OBJECT_FORCE_PATH_STYLE:-0}
+    depends_on:
+      database:
+        condition: service_healthy
+    ports: ["4105:4105"]
+  execution:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/execution
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4106
+      PLATFORM_EXECUTION_URL: ${PLATFORM_EXECUTION_URL:?required}
+  payment-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/payment-gateway
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4108
+      PLATFORM_BILLING_URL: ${PLATFORM_BILLING_URL:?required}
+  mcp-connector:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PACKAGE_DIR: services/mcp-connector
+        START_COMMAND: node dist/index.js
+    environment:
+      NODE_ENV: production
+      PORT: 4107
+      MCP_REQUIRE_OAUTH: 1
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
+      ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
+      ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
+      SPINE_GATEWAY_URL: ${SPINE_GATEWAY_URL:?required}
+      MCP_SAMPLE_DATA: 0
+volumes:
+  spine_prod_mysql:

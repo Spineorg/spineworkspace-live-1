@@ -1,0 +1,255 @@
+name: spineworkspace-sandbox
+region: nyc3
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /
+      component:
+        name: marketing
+    - match:
+        path:
+          prefix: /platform
+      component:
+        name: platform
+    - match:
+        path:
+          prefix: /workbench
+      component:
+        name: workbench
+    - match:
+        path:
+          prefix: /api/v1/billing
+      component:
+        name: payment-gateway
+    - match:
+        path:
+          prefix: /api/v1/fabric
+      component:
+        name: spine-fabric
+    - match:
+        path:
+          prefix: /api/v1/records
+      component:
+        name: spine-fabric
+    - match:
+        path:
+          prefix: /mcp
+      component:
+        name: mcp-connector
+services:
+  - name: marketing
+    source_dir: apps/marketing
+    build_command: npx --yes pnpm@9.15.9 install --ignore-scripts && npx --yes pnpm@9.15.9 --filter @spineworkspace/marketing build
+    run_command: nginx -g 'daemon off;'
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 80
+    health_check:
+      http_path: /
+  - name: workbench
+    source_dir: apps/workbench
+    build_command: npx --yes pnpm@9.15.9 install --ignore-scripts && npx --yes pnpm@9.15.9 --filter @spineworkspace/workbench build
+    run_command: nginx -g 'daemon off;'
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 80
+    health_check:
+      http_path: /
+  - name: platform
+    source_dir: apps/platform
+    build_command: npx --yes pnpm@9.15.9 install --ignore-scripts && npx --yes pnpm@9.15.9 --filter @spineworkspace/platform build
+    run_command: npm start
+    instance_size_slug: basic-xs
+    instance_count: 1
+    http_port: 3000
+    health_check:
+      http_path: /health/ready
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: RUNTIME_PROFILE
+        value: development
+      - key: DATABASE_URL
+        type: SECRET
+      - key: DEV_DATABASE_URL
+        type: SECRET
+      - key: ONE_AUTH_JWKS_URL
+        type: SECRET
+      - key: ONE_AUTH_ISSUER
+        value: https://auth.spineworkspace.com
+      - key: ONE_AUTH_AUDIENCE
+        value: spine-sandbox
+      - key: VITE_CLERK_PUBLISHABLE_KEY
+        type: SECRET
+      - key: PLATFORM_PROVISIONING_URL
+        type: SECRET
+      - key: SPINE_GATEWAY_URL
+        value: https://gateway.spineworkspace.com
+      - key: GOVERNED_EXECUTION_PERSISTENCE
+        value: auto
+      - key: BILLING_PROVIDER
+        value: razorpay
+      - key: BILLING_PERSISTENCE
+        value: auto
+      - key: BILLING_PREVIEW
+        value: "0"
+      - key: BILLING_PLAN_PRICE_MAP
+        type: SECRET
+      - key: RAZORPAY_KEY_ID
+        type: SECRET
+      - key: RAZORPAY_KEY_SECRET
+        type: SECRET
+      - key: RAZORPAY_WEBHOOK_SECRET
+        type: SECRET
+  - name: payment-gateway
+    source_dir: services/payment-gateway
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/payment-gateway build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 4108
+    health_check:
+      http_path: /health/ready
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4108"
+      - key: PLATFORM_BILLING_URL
+        value: https://platform.spineworkspace.com
+  - name: mcp-connector
+    source_dir: services/mcp-connector
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/mcp-connector-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 4107
+    health_check:
+      http_path: /health/ready
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4107"
+      - key: MCP_REQUIRE_OAUTH
+        value: "1"
+      - key: ONE_AUTH_JWKS_URL
+        type: SECRET
+      - key: ONE_AUTH_ISSUER
+        value: https://auth.spineworkspace.com
+      - key: ONE_AUTH_AUDIENCE
+        value: spine-sandbox
+      - key: SPINE_GATEWAY_URL
+        value: https://gateway.spineworkspace.com
+      - key: MCP_SAMPLE_DATA
+        value: "0"
+  - name: spine-fabric
+    source_dir: services/spine-fabric
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/spine-fabric-service... build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 4105
+    health_check:
+      http_path: /health/ready
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4105"
+      - key: FABRIC_REQUIRE_OAUTH
+        value: "1"
+      - key: CUSTOMER_ZERO_PREVIEW
+        value: "0"
+      - key: SPINE_FABRIC_DATABASE_URL
+        type: SECRET
+      - key: DATABASE_URL
+        type: SECRET
+      - key: SPINE_FABRIC_DATABASE_ENGINE
+        value: mysql
+      - key: ONE_AUTH_JWKS_URL
+        type: SECRET
+      - key: ONE_AUTH_ISSUER
+        value: https://auth.spineworkspace.com
+      - key: ONE_AUTH_AUDIENCE
+        value: spine-sandbox
+      - key: SPINE_FABRIC_OBJECT_PROVIDER
+        value: spaces
+      - key: SPINE_FABRIC_OBJECT_BUCKET
+        value: ""
+      - key: SPINE_FABRIC_OBJECT_REGION
+        value: nyc3
+      - key: SPINE_FABRIC_OBJECT_ENDPOINT
+        value: https://nyc3.digitaloceanspaces.com
+      - key: SPINE_FABRIC_OBJECT_ACCESS_KEY_ID
+        type: SECRET
+      - key: SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY
+        type: SECRET
+      - key: SPINE_FABRIC_OBJECT_FORCE_PATH_STYLE
+        value: "0"
+workers:
+  - name: gateway
+    source_dir: services/gateway
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/gateway-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4101"
+  - name: one-auth
+    source_dir: services/one-auth
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/one-auth-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4102"
+  - name: marketplace
+    source_dir: services/marketplace
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/marketplace-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4103"
+  - name: mcp-pool
+    source_dir: services/mcp-pool
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/mcp-pool-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4104"
+  - name: execution
+    source_dir: services/execution
+    build_command: npx --yes pnpm@9.15.9 --filter @spineworkspace/execution-service build
+    run_command: node dist/index.js
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    envs:
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "4106"
+      - key: PLATFORM_EXECUTION_URL
+        value: https://platform.spineworkspace.com
+databases:
+  - name: spine-sandbox
+    engine: MYSQL
+    version: "8"
+    size: db-s-1vcpu-1gb
+    num_nodes: 1
+    production: false

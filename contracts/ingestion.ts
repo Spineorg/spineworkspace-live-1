@@ -1,0 +1,52 @@
+import type { OrganizationMemoryProjection } from './organization-memory'
+
+export type HostRecordInput = {
+  bindingId: string
+  accountId?: string
+}
+
+export type NormalizedHostRecord = {
+  id: string
+  type: 'Account' | 'Knowledge' | 'Commitment'
+  name: string
+  owner: string
+  industry: string
+  region: string
+  contextRevision: number
+  classification: 'Workspace confidential'
+  provenance: {
+    providerId: string
+    connectionId: string
+    sourceRecordId: string
+    observedAt: string
+    evidence: 'development_sample' | 'observed'
+  }
+  attributes: Record<string, unknown>
+}
+
+export type IngestionResult = {
+  state: 'ingested' | 'deduplicated'
+  normalized: NormalizedHostRecord
+  projection: OrganizationMemoryProjection
+  journal: {
+    duplicatePrevented: boolean
+    outboundWriteTriggered: false
+  }
+}
+
+export type TwinContextResult = {
+  state: 'oriented'
+  context: {
+    organization: string
+    role: string
+    revision: number
+    activeObjectives: { id: string; label: string; target: string }[]
+    sources: { providerId: string; state: string; readback: string }[]
+    evidence: 'development_sample' | 'observed' | 'partial' | 'not_observed'
+  }
+  recommendation: {
+    title: string
+    detail: string
+    nextAction: 'review_pending_proposals' | 'ingest_provider_changes' | 'verify_readback'
+  }
+}

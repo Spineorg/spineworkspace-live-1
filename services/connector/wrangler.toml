@@ -1,0 +1,341 @@
+# Consolidated Connector Worker (v3.6 Architecture)
+# Merges: loader + mcp-connector + store
+name = "spineworkspace-connector"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+# Wrangler 4.76 versions upload reads this setting from config, not a CLI flag.
+keep_vars = true
+
+# Observability (see docs/WORKERS_OBSERVABILITY_OTLP.md)
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# Secrets from Cloudflare Secrets Store — replace 1fd83fc5881e4cd296ae3c2fbe80693c (see docs/SECRETS_STORE_SETUP.md)
+# NANGO for REAL user connections (OAuth to HubSpot, Jira, GitHub, etc.)
+# 1. Sign up / log in at https://app.nango.dev
+# 2. For each app you want users to connect (from the expanded NANGO_INTEGRATION_MAP):
+#    - Create OAuth app in the provider (HubSpot App, Jira OAuth, GitHub OAuth App, etc.)
+#    - In Nango → Integrations, add the integration and paste the client ID/secret.
+#    - Copy the redirect URI Nango gives you into the provider's OAuth settings.
+# 3. In Nango dashboard, copy your "Secret Key" (for the environment: Prod or Dev).
+# 4. Also set Webhook secret if using /webhooks/nango.
+# 5. Put into CF Secrets Store (or wrangler secret put):
+#    NANGO_SECRET_KEY=your-nango-secret
+#    NANGO_WEBHOOK_SECRET=your-webhook-secret (optional)
+#
+# For nango dev (local testing): NANGO_BASE_URL=http://localhost:3003
+# In wrangler dev: use .dev.vars with NANGO_BASE_URL=...
+# vars:
+# NANGO_BASE_URL = "http://localhost:3003"  # for dev only
+# Set in .dev.vars for local wrangler dev.
+
+# [[secrets_store_secrets]]
+# binding = "NANGO_SECRET_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "NANGO_SECRET_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# [[secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+
+# [[secrets_store_secrets]]
+# binding = "TOKEN_ENCRYPTION_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "TOKEN_ENCRYPTION_KEY"
+
+
+# --- Queue Producers ---
+
+# From loader: data → pipeline
+
+# [[secrets_store_secrets]]
+# binding = "GITHUB_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "GITHUB_TOKEN"
+
+# [[secrets_store_secrets]]
+# binding = "OPENAI_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENAI_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "GOOGLE_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "GOOGLE_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "VERCEL_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "VERCEL_TOKEN"
+
+# [[secrets_store_secrets]]
+# binding = "XAI_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "XAI_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "OPENCODE_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENCODE_API_KEY"
+
+# [[services]]
+# binding = "MCP"
+# service = "mcp-connector"
+
+
+[[queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+# From mcp-connector: sessions → knowledge
+[[queues.producers]]
+queue = "knowledge-ingest"
+binding = "KNOWLEDGE_QUEUE"
+
+# --- KV Namespaces ---
+
+# From loader/mcp-connector: idempotency checks
+[[kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Optional: installation mappings + connector status (shared KV used by webhook-ingress)
+[[kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# --- D1 for connector cursors + dedup ---
+
+[[d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# --- R2 for file storage (from store) ---
+
+# [[r2_buckets]]
+# binding = "FILES"
+# bucket_name = "integratewise-files-prod"
+
+# Optional MCP auth: wrangler secret put MCP_CONNECTOR_API_KEY
+# MCP_CONNECTOR_API_KEY = Bearer/X-MCP-Key for /tools and /invoke.
+
+
+# --- Service bindings (external) ---
+
+# Store triggers knowledge ingestion
+# [[services]]
+# binding = "KNOWLEDGE"
+# service = "knowledge"
+
+# Connector-Sync: used by Loader scheduled() to trigger creamy sync for unsynced connectors
+# [[services]]
+# binding = "CONNECTOR_SYNC"
+# service = "connector-sync"
+
+
+# Wave 1 decoupling: route to standalone Loader, MCP-Connector, and Store workers.
+[[services]]
+binding = "LOADER"
+service = "spineworkspace-loader"
+
+[[services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+[[services]]
+binding = "STORE"
+service = "spineworkspace-store"
+
+[[services]]
+binding = "INTEGRATION_MANAGEMENT"
+service = "spineworkspace-integration-management-mcp"
+
+[env.test]
+name = "connector-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+vars = { ENVIRONMENT = "test" }
+
+[[env.test.d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "19913b31b1c04e53bf009e521ed2d30c"
+
+[[env.test.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "ef7c584a2a354e94b840a8e1b72b58be"
+
+[[env.test.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "knowledge-ingest-test"
+binding = "KNOWLEDGE_QUEUE"
+
+# [[env.test.r2_buckets]] — R2 not enabled on account (10042)
+# binding = "FILES"
+# bucket_name = "spineworkspace-files-staging"
+
+[[env.test.services]]
+binding = "MCP"
+service = "mcp-connector-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "CONNECTOR_SYNC"
+service = "connector-sync-test"
+
+
+[[env.test.services]]
+binding = "LOADER"
+service = "loader-test"
+
+[[env.test.services]]
+binding = "INTEGRATION_MANAGEMENT"
+service = "spineworkspace-integration-management-mcp-test"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "NANGO_SECRET_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "NANGO_SECRET_KEY"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "TOKEN_ENCRYPTION_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "TOKEN_ENCRYPTION_KEY"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+[env.prod]
+name = "spineworkspace-connector"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.prod.vars]
+MANAGED_CONNECTION_ENVIRONMENT = "production"
+# Composio per-user connections (ADR-2026-11-15-01). COMPOSIO_API_KEY is a Worker secret.
+COMPOSIO_CALLBACK_URL = "https://platform.spineworkspace.com/integrate?view=apps"
+NANGO_BASE_URL = "https://api.nango.dev"
+# NANGO_SECRET_KEY and GATEWAY_CONNECTOR_AUTH_SECRET are vault-backed secret_text bindings.
+# Personal HubSpot intake remains disabled until its production data authority is verified.
+ENVIRONMENT = "production"
+
+[[env.prod.d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "knowledge-ingest"
+binding = "KNOWLEDGE_QUEUE"
+
+# [[env.prod.r2_buckets]] — R2 not enabled on this account (10042); FILES
+# degrades gracefully. Live connector-prod still lists a stale R2 binding.
+# binding = "FILES"
+# bucket_name = "integratewise-files-prod"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+# [[env.prod.secrets_store_secrets]]
+# binding = "NANGO_SECRET_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "NANGO_SECRET_KEY"
+# [[env.prod.secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+# [[env.prod.secrets_store_secrets]]
+# binding = "SUPABASE_SERVICE_ROLE_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SUPABASE_SERVICE_ROLE_KEY"
+# [[env.prod.secrets_store_secrets]]
+# binding = "SUPABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SUPABASE_URL"
+# [[env.prod.secrets_store_secrets]]
+# binding = "TOKEN_ENCRYPTION_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "TOKEN_ENCRYPTION_KEY"
+
+[[env.prod.services]]
+binding = "LOADER"
+service = "spineworkspace-loader"
+[[env.prod.services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+[[env.prod.services]]
+binding = "STORE"
+service = "spineworkspace-store"
+[[env.prod.services]]
+binding = "INTEGRATION_MANAGEMENT"
+service = "spineworkspace-integration-management-mcp"
+[[env.prod.services]]
+binding = "CONNECTOR_SYNC"
+service = "spineworkspace-connector-sync"
+
+[dev]
+inspector_port = 9245
+port = 8785
