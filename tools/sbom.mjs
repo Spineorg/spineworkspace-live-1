@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = new URL('..', import.meta.url).pathname
@@ -10,6 +10,9 @@ for (const group of groups) {
   for (const name of readdirSync(join(root, group), { withFileTypes: true })) {
     if (!name.isDirectory()) continue
     const path = `${group}/${name.name}/package.json`
+    // Like pnpm's workspace globs, only folders with a package.json are packages (services/conformance and
+    // services/tenants hold shared source fragments from the platform import).
+    if (!existsSync(join(root, path))) continue
     const source = readFileSync(join(root, path), 'utf8')
     const manifest = JSON.parse(source)
     packages.push({ name: manifest.name, version: manifest.version, path, private: manifest.private === true, checksum: `sha256:${createHash('sha256').update(source).digest('hex')}` })
