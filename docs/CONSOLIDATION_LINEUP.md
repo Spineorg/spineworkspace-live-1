@@ -37,10 +37,18 @@ Batch 1/12 published the `/services` route without its page, and batches 2–12 
 | 12a | 23:00–00:59 | Platform import from `spineworkspace-live@85430ae`: capability, connectors, workbenches, intelligence, pipeline, knowledge, loader, SQL migrations and more | 1,853 |
 | 12b | 23:48–01:29 | Wiring the import into this monorepo: package and tsconfig build settings, whitespace cleanup, code edits, root `package.json` and `pnpm-lock.yaml` | 171 |
 
-After the sessions, two fixes:
+After the sessions, these fixes:
 
 - **Continuity build:** `services/continuity` imports `@spineworkspace/types` through shared source but did not declare it, which broke the build.
 - **SBOM:** `tools/sbom.mjs` now skips `services/conformance` and `services/tenants`. These hold source fragments from the import, not packages. `release/sbom.json` is regenerated: 55 packages, matching the pnpm workspace.
+- **Hidden configuration rebuilt.** The Kimi exporter drops every hidden file, in every export. These files were rebuilt from the tests that check them, `docs/CURSOR_CLOUD_AGENTS.md`, `docs/KIMI_CODE_CLOUD.md`, `docs/PROJECT_KNOWLEDGE.md` §21–22, the billing code, and the production Compose file:
+  - `.cursor/environment.json`, `.cursor/Dockerfile`, `.cursor/docker-compose.yml`, `.cursor/cloud-build.sh`
+  - `.kimi-code/config.toml`
+  - the billing variables in `apps/platform/.env.example` and `infra/docker/.env.cloud-sandbox.example`
+  - `infra/docker/.env.production.example`
+
+  They are equivalent to Kimi's originals, not byte-identical. The pinned versions (`playwright@1.58.2`, `@moonshot-ai/kimi-code@2.10.0`) were confirmed on npm. The MinIO image tag was not verified. `.gitignore` now keeps `.env.*.example` templates tracked while still ignoring real `.env` files.
+- **Release manifests refreshed.** The exported `release/*.json` were generated in session 8. They predate later package, model-route and GCP changes, and they held digests of the original hidden files. `tools/release.mjs` regenerated them, and `--check` passes.
 
 ## Verification of the combined codebase
 
@@ -49,10 +57,8 @@ After the sessions, two fixes:
   - Platform 108/108; payment gateway 6/6; Spine Fabric 8/8.
   - MCP connector 202 + 19; execution 2/2; all package tests 101/101.
   - Workbench build.
-- **Repository tests:** deployment, sandbox, cloud sandbox, fixes, Atlassian, Buildx pipeline, GCP and security tests pass. The SBOM and deploy check also pass.
-- **Failing because inputs are missing, not because of code:**
-  - Cursor, Kimi Code and Buildx-cloud tests, the payment-gateway contract test, and the release drift check (`tools/release.mjs --check` hashes the `.cursor/` and `.kimi-code/` files): gap 1 below.
-  - The binding-compiler test: gap 2 below.
+- **Repository tests:** contracts, deployment, sandbox, cloud sandbox, fixes, Atlassian, Cursor, Kimi Code, Buildx cloud and pipeline, GCP and security tests pass. The release check, SBOM and deploy check also pass.
+- **Still failing:** the binding-compiler test in `tests/replit.test.mjs` (gap 1 below).
 
 ## Kept out of the codebase
 
@@ -67,12 +73,7 @@ These are in the export but are not part of this repository:
 
 ## Known gaps
 
-1. **Hidden files were not exported.** The zip has no dot-files, so these edits are missing and the tests that read them fail:
-   - `.cursor/` (`environment.json`, `Dockerfile`, `docker-compose.yml`, `cloud-build.sh`)
-   - `.kimi-code/config.toml`
-   - billing variables in `apps/platform/.env.example`, `infra/docker/.env.cloud-sandbox.example`, and the new `infra/docker/.env.production.example`
-
-   The repository's existing dot-files (`.github/`, `.agents/`, `.gitignore`, `.replit`, other `.env.example` files) are kept as they were. Re-exporting the Kimi workspace with hidden files would recover the rest.
-2. **`lib/runtime-binding.mjs` is missing from `NirmalPrinceJ/spine-marketplace`.** The binding compiler test needs it.
-3. **The platform-repo agent work (`2ef4a4f`) was never pushed.** `task/agent-skill-billing` on `spineworkspace-live` has no commits beyond `main`.
-4. **`NirmalPrinceJ/spineworkspace-live-1` was not compared.** It could not be attached alongside this repository.
+1. **`lib/runtime-binding.mjs` is missing from `NirmalPrinceJ/spine-marketplace`.** The binding compiler test needs it.
+2. **The platform-repo agent work (`2ef4a4f`) was never pushed.** `task/agent-skill-billing` on `spineworkspace-live` has no commits beyond `main`.
+3. **`NirmalPrinceJ/spineworkspace-live-1` was not compared.** It could not be attached alongside this repository.
+4. **Other hidden-file edits from Kimi, if any, are unknown.** The repository's existing hidden files (`.github/`, `.agents/`, `.replit`, other `.env.example` files) are kept as they were. Any changes Kimi made to them, such as skill updates under `.agents/`, cannot be recovered from the export.
