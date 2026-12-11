@@ -45,6 +45,7 @@ const manifestFor = profile => {
       cursorCloudDockerfile: fileDigest('.cursor/Dockerfile'),
       kimiCodeEnvironment: fileDigest('.kimi-code/config.toml'),
       kimiCodeGuide: fileDigest('docs/KIMI_CODE_CLOUD.md'),
+      cursorCloudBuild: fileDigest('.cursor/cloud-build.sh'),
       digitalOceanRuntime: fileDigest('infra/digitalocean/app.yaml'),
       dockerProductionRuntime: fileDigest('infra/docker/docker-compose.prod.yml'),
       composioRuntime: fileDigest('infra/composio/runtime.json'),
