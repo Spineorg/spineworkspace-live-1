@@ -10,13 +10,21 @@
 
 This document describes the repository as it exists at the knowledge commit. It is not a production health claim, a customer-count claim, or a statement that every deployment target is currently live.
 
+### Local working-tree update — integration-led Platform Services, 2026-12-11
+
+The marketing application now leads with connecting the applications customers already use and turning their signals into source-linked, meaningful KPIs. Customers are not required to adopt another product destination: the same Platform context and KPI definitions can serve Human Workbench, customer-owned frontends through APIs, SDKs, and events, approved AI hosts through authenticated MCP, and headless workflows.
+
+A dedicated `#/services` route presents four practitioner-led Platform Services: integration architecture, connector implementation, KPI intelligence, and Workbench and frontend enablement. Its engagement model is Frame → Connect → Prove → Extend. Homepage, Platform, Company, navigation, footer, metadata, and working-session CTAs connect to this offer. The public copy describes the founder's enterprise customer-success and integration-architecture background without adding customer results, certifications, partnerships, or performance claims.
+
+This is a marketing and service-offer update, not a new runtime service or a live-provider execution claim. The marketing production build and browser route, service-selection, CTA, mobile-navigation, appearance, responsive-overflow, and console checks pass in the local working tree. The marketing lint command remains blocked by the repository's missing ESLint 9 flat configuration. These changes are local and uncommitted; no deployment or publication occurred.
+
 ## 1. Product architecture
 
 Spine is an independently consumable intelligence Platform with three optional customer-facing applications and a supporting service layer.
 
 | Surface | Responsibility | Independent release boundary |
 |---|---|---|
-| `apps/marketing` | Public product narrative, platform, workbench, solutions, and company pages | Static frontend |
+| `apps/marketing` | Public product narrative, platform, integration-led services, workbench, solutions, and company pages | Static frontend |
 | `apps/platform` | Onboarding, integrations, bindings, context, Twin, governance, execution, observability, and administration | Dynamic React + Hono/tRPC application |
 | `apps/workbench` | Role-aware operational work, domain views, Application and Canvas modes | Independent React frontend |
 | `services/*` | Identity, marketplace, MCP pool, MCP connector, Spine Fabric, execution, and gateway contracts | Independent service packages |
@@ -288,12 +296,17 @@ Registered agents:
 - TemplateForge
 - SuccessPilot
 - DealDesk
+- Marketplace Onboarding Agent
 
-Agent runs include tenant, workspace, context revision, autonomy mode, resolved skill bindings, summary, and trace. Read-only runs complete without dispatch. Governed actions produce a frozen proposal with a planHash that includes the skill set and remain `awaiting_human_approval` with `execution: not_dispatched`.
+The registry binds 12 agents through 31 explicit skill mappings. Each definition declares its default and maximum autonomy, ratified MCP tool allowlist, Platform route scope, governed operations, and skills. Tool names come directly from `services/mcp-connector/contracts/public-tools.json`; no agent receives `approve_action`, internal Continuity Bridge tools, or an unregistered operation.
+
+Agent runs include runtime profile, tenant, workspace, context revision, autonomy mode, requested tools, resolved skill bindings, summary, and trace. The runner rejects autonomy escalation, unknown or disallowed tools, and unauthorized operations. Read-only runs complete without dispatch. Proposals use a full SHA-256 plan hash binding profile, tenant/workspace, agent, skills, tool scope, operation, work, context revision, prompt, autonomy, and selected model route. They remain `awaiting_human_approval` with `execution: not_dispatched` and `readback: not_observed`.
+
+Marketplace Onboarding Agent owns proposal-only `marketplace.connection.publish` and `connector.binding.activate` operations across the marketplace listing, publication, activation, workspace-access, and tenant-binding routes. It cannot approve its own publication or activation.
 
 ### Repository skills
 
-`.agents/skills/index.json` is the deterministic discovery index for all repo-local skills. It records each skill checksum and its bound agents. The library covers workspace architecture, ingestion, context, governance, release, customer success, DealDesk, artifact authoring, payment analysis, and billing operations. `tools/sync-skills.mjs` validates frontmatter, local references, complete agent bindings, unknown skills, and index drift; run it after changing a skill or registry binding. Its `--check` mode is read-only.
+`.agents/skills/index.json` is the deterministic discovery index for 10 repo-local skills and 31 agent bindings. It records each skill checksum and its bound agents. The library covers workspace architecture, ingestion, context, governance, release, customer success, DealDesk, artifact authoring, payment analysis, and billing operations. `tools/sync-skills.mjs` validates frontmatter, local references, complete agent bindings, unknown skills, and index drift; run it after changing a skill or registry binding. Its `--check` mode is read-only.
 
 Payment analysis and billing operations are proposal and analysis capabilities, not payment-provider activation. The product-specific commercial recommendation and provider routes are in `docs/BILLING_ANALYSIS.md`.
 
@@ -306,14 +319,17 @@ Payment analysis and billing operations are proposal and analysis capabilities, 
 | marketplace | Compiled profile bindings | `spine-profile-bindings.v1` |
 | mcp-pool | Tenant MCP Pool lifecycle | `tenant-mcp-pool.v1` |
 | mcp-connector | Spine Network MCP connector and tool gateway | `spine-network-mcp.v1` |
-| spine-fabric | Canonical records and provenance | `spine-fabric-ledger.v1` |
+| spine-fabric | Multimodal records, artifacts, relationships, revisions, and projections | `spine-fabric-multimodal-context.v1` |
 | execution | Approval, execution, readback, and reconciliation | `governed-execution.v1` |
+| payment-gateway | Provider-neutral billing and signed-webhook forwarding | `provider-neutral-billing.v1` |
 
 Services expose `/health` and `/health/ready`. Platform exposes the same JSON health contract. Default state is `not_observed` until an observation is configured. HTML fallback responses are not accepted as readiness evidence.
 
 The `mcp-connector` implements `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, initialization notifications, and cancellation at `/mcp`. Its public surface is pinned to the 29 semantic tools in `iw-spine-network@1.1.0`; capability aliases, domain skills, candidate RAG tools, and the internal Continuity Bridge are excluded. One Auth verifies JWKS, issuer, audience, tenant/workspace membership, runtime profile, and `mcp.read`/`mcp.propose`/`mcp.approve` scopes. Receipt resources are restricted to the exact verified subject. Independent SDK-client/runtime parity is covered by automated tests, but this does not certify a live production Gateway or provider readback.
 
 Execution receipts distinguish provider execution receipt from independent provider readback. A missing or mismatched readback remains unresolved.
+
+The payment gateway listens on port 4108 and owns no payment state. It proxies authenticated billing operations and raw signed provider webhooks to Platform. Razorpay is the default hosted-subscription provider; Stripe is optional. Platform stores provider event identity and payload hashes, tenant-scoped subscription/invoice projections, collection state, entitlement, readback hashes, reconciliation, and audit evidence separately. Checkout and browser returns never grant entitlement. Razorpay's route does not declare a customer portal. Final prices, allowances, tax, proration, and dunning policy remain unresolved. No live merchant configuration or payment collection is implied.
 
 ## 10. Deployment architecture
 
@@ -362,6 +378,8 @@ Rollback is always a governed proposal, never an automatic action.
 - Composio
 - Cloudflare
 - model providers
+- Razorpay key ID, key secret, webhook secret, and controlled billing plan mapping
+- Stripe secret and webhook secret for the optional secondary route
 - Redis and R2
 
 `tools/bind-secrets.mjs` writes only local, gitignored environment files for Platform and production Docker. No token or secret value is embedded in deployment manifests or source control.
@@ -391,18 +409,18 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 
 Current verification includes:
 
-- all three frontend builds
-- all seven microservice builds
-- all 17 workspace package builds
-- all 19 runtime and infrastructure tests
+- all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
+- 277 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor, Kimi Code and Buildx Cloud setup, Google Cloud foundation, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
+- cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
+- strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations
+- browser verification of all six Customer Zero views, six Fabric storage planes, manifest-only artifact disclosure, and handover CSV download
+- browser verification of 10/10 fixture syncs, explicit 9/10 failure reporting with the failed operation ID, reduced motion, mobile overflow, and ordinary Workbench default routing
 - review-specific tests for Docker, health, SPA fallback, secret binding, AWS, Cloudflare, and persistence
-- 64 browser destinations and guided workflows
-- all four entry journeys
-- all six role-to-domain mappings
+- production PostgreSQL certificate verification, production Fabric MySQL/PostgreSQL TLS verification, and fail-closed durable stores for billing, organization memory, governed execution, marketplace registry, and onboarding
+- all four entry journeys and all six role-to-domain mappings
 - sandbox and cloud-sandbox checks
-- deployment-flow and release-drift checks
-- SBOM generation
-- dependency audit with zero vulnerabilities at the knowledge commit
+- deployment-flow, skill-index, release-drift, and SBOM checks
 
 Verification does not imply that production services, providers, or runtime profiles are live.
 
@@ -429,8 +447,9 @@ services/
   marketplace/           Compiled binding service
   mcp-pool/              Tenant MCP Pool
   mcp-connector/         Spine Network MCP connector
-  spine-fabric/          Canonical records
+  spine-fabric/          Multimodal infrastructure and artifact manifests
   execution/             Governed execution and readback
+  payment-gateway/       Provider-neutral billing and signed-webhook proxy
   shared/                Shared service health/start contracts
 contracts/
   platform.ts            Binding, observation, and onboarding types
@@ -526,3 +545,82 @@ node tools/deploy.mjs --profile development --target digitalocean-dev
 - Fetch counts from their source rather than hard-coding them; keep curated and registered totals separate.
 - Every metric names its time window and source; missing observation reads `not observed`.
 - The Application Registry alone supplies clients; registration alone never grants access. Enforcement lives in Platform, not in its clients.
+
+
+## 18. Customer Zero and multimodal Spine Fabric
+
+Customer Zero uses the existing `tenant-customer-zero` / `workspace-customer-zero` scope for Spine InnovTech Private Limited. The Founder / Executive role receives all 18 domain registries. Organization profiles and proposed connector events are isolated in the in-memory preview and explicit fixture activation path; shared MySQL and PostgreSQL migrations do not install these synthetic Customer Zero memory events.
+
+The Universal Base Schema in `contracts/customer-zero-blueprint.ts` contains 19 families. `contracts/customer-zero-fixtures.ts` generates one relationship-validated synthetic organization rather than unrelated screen fixtures. The connector registry and `packages/integrations/src/customer-zero.ts` expose explicit fixture adapters. Their reads return synthetic provenance; their mutation path is proposal-only and never contacts a provider.
+
+Spine Fabric is the complete multimodal infrastructure fabric, not a SQL database alias. `packages/spine-fabric` projects:
+
+- SQL for typed tenant, identity, binding, profile, plan, receipt, and operational records.
+- JSONB for versioned payloads, provenance, mappings, and evidence.
+- Object-storage references for documents, files, images, media, and exports. Demo artifacts are manifest-only; binary content is not embedded in SQL or activation JSON.
+- Canonical identity links and entity relationships.
+- Append-only revision history and sync/agentic-run evidence.
+- Role-authorized Workbench, KPI, search, and Account 360 projections.
+- User, Work, and Organization memory layers plus structured, context, and memory evidence planes.
+- Trust, adaptive-schema, drift, and canonical-promotion states. Missing live evidence remains `not_measured` or `not_observed`.
+
+`apps/platform/api/routes/customer-zero.ts` provides the guarded activation API. `apps/workbench` exposes the Founder Workspace and Agentic Home at `#/customer-zero`. Domain acceptance contains 108 fixture-verified checks and 18 unobserved live-provider proof checks. `demoReady` can be true while `productionReady` remains false.
+
+`services/spine-fabric` now separates the local synthetic preview from authenticated persistent reads. Production and Replit requests require One Auth `fabric.read`, verified tenant/workspace claims, and a configured MySQL or PostgreSQL store; query parameters cannot override token scope. Migration `0007` and the Replit PostgreSQL journal add scoped records, artifact manifests, relationships, revisions, and projection indexes with composite tenant/workspace keys. The service exposes no canonical write or promotion route.
+
+S3-compatible HEAD readback supports AWS S3 task roles and explicitly configured R2/DigitalOcean Spaces credentials. It checks declared byte length without conflating SHA-256 checksums with ETags. Object keys must match the authenticated tenant/workspace prefix. Configuration alone remains `manifest_only`; transport failures do not become observed evidence. Readback responses are observational and do not update persisted state. Docker, DigitalOcean, and AWS contain declared environment wiring, while the AWS Fabric task role is read-only and its bucket is private, encrypted, and versioned.
+
+Live OAuth, tenant-owned provider execution, independent provider readback, live object upload/readback, payment collection, production deployment, migration execution, and independent external-tenant validation remain separate evidence gates.
+
+
+## 19. Category-driven Mapping Studio
+
+`packages/mapping-studio` is the shared configuration and preview engine for Schema Builder, Auto Mapper, Relationship Builder, KPI Catalog, KPI Mapper, Goal Mapper, and Loop Flow. It does not create a separate Workbench implementation or a second normalization backend.
+
+The configuration hierarchy is explicit:
+
+- L0: global traits, foundational data types, and mandatory Platform policies.
+- L1: 18 integration category contracts with versioned business resource types.
+- L2: provider-specific adapters and capability bindings owned by Marketplace metadata.
+- L3: tenant schemas, custom fields, identity rules, and mapping overrides.
+- L4: domain KPI definitions, goals, signals, and workflows shared by authorized consumers.
+
+One connector can belong to multiple categories. CRM Account and Opportunity currently demonstrate reusable mappings across Salesforce, HubSpot, and Zoho bindings. Switching providers changes source metadata only; category-to-Fabric mappings and KPI semantics remain shared. Provider bindings remain illustrative until discovered capabilities and provider versions are validated.
+
+The catalog contains 12 protected canonical entities and 39 KPI templates across 13 business domains. NRR evaluates through the Billing revenue-movement resource contract and returns 107% for the synthetic example. Sales Win Rate evaluates through the CRM Opportunity contract and returns 80% for 40 won and 10 lost opportunities. Missing dependencies and zero denominators return incomplete or unavailable rather than zero. Other templates remain explicitly mapping-required.
+
+`compileMappingPlan` produces deterministic, tenant/workspace-scoped preview plan hashes with mandatory isolation, approval, idempotency, readback, and reconciliation policies. Omitting a trait from a provider or tenant template cannot remove those policies. Multiple CRM providers cannot merge records or aggregate KPI inputs without canonical identity resolution and an authoritative-source policy.
+
+Connector Object Discovery uses `universalBaseSchema` to populate every existing canonical object and required field ID directly. `discoverConnectorObjectModels()` creates provider object models from declared bindings, including field IDs and binding targets, and uses connector blueprint declarations to expose additional objects as `metadata_required`. Binding validation rejects source fields absent from the discovered model. The registry never presents these declarations as live provider schemas: every connector object has `providerSchemaReadback: not_observed`.
+
+The Console exposes eight first-class destinations: Metadata Discovery, Schema Builder, Relationship Builder, Auto Mapping Studio, KPI Catalog, KPI Mapper, Goal Mapper, and Loop Mapper. Category Contracts are available inside the shared studio. Metadata Discovery reports provider, object, field-ID, and canonical coverage with binding targets and filters. Draft schemas, mappings, relationships, and goals are browser-local and exportable; they are not persisted or published by the current UI. Deterministic suggestions are not AI invocations.
+
+Platform tRPC exposes `mappingStudio.catalog` and `mappingStudio.preview`. Authenticated Hono endpoints are `GET /api/v1/mapping-studio/catalog` and `POST /api/v1/mapping-studio/preview`. Existing authorized `get_business_context`, `get_kpis`, `get_goals`, and `get_entity_detail` MCP reads expose the same registry without expanding or breaking the independently published 29-tool MCP contract. Browser verification covers provider switching, schema extensions, KPI calculations, all primary interactions, zero console errors, and 375/768/1024/1440 layouts without horizontal overflow.
+
+
+## 20. Atlassian engineering setup
+
+`docs/ATLASSIAN_ENGINEERING.md` defines the repository-side Atlassian operating model. Jira, Bitbucket, Bitbucket Pipelines, Confluence, Product Discovery, and Rovo are mapped into existing category/resource contracts without changing the 29-tool public MCP boundary. Rovo and Jira Coding Agent remain unbound until entitlement and invocation evidence exists.
+
+`bitbucket-pipelines.yml` runs parallel build/test and security/evidence gates. The manual `buildx-cloud` pipeline authenticates through stdin, creates or selects the named cloud builder, and publishes `linux/amd64` and `linux/arm64` images with deployment variables only. Its manual `mirror-github` flow preserves remote ancestry with `--allow-unrelated-histories -s ours` and uses an authorization header rather than credential-bearing repository URLs. No previous pipeline failure is treated as resolved without independent observation, and no deployment or production activation is implied.
+
+
+## 21. Cursor Cloud Agent setup
+
+`docs/CURSOR_CLOUD_AGENTS.md` defines Cursor Cloud Agent execution as an isolated implementation surface, not an authoritative repository or release authority. `.cursor/environment.json` follows Cursor's current environment schema and keeps snapshot updates disabled. `.cursor/Dockerfile` builds the Node.js 22 workspace and installs Playwright Chromium. Optional `.cursor/docker-compose.yml` persistence profiles provide PostgreSQL, MySQL, and S3-compatible MinIO only with locally supplied development passwords.
+
+Cursor Origin and Cursor Cloud Agents remain `metadata_required` with no provider binding, account entitlement, or active session assumed. Bitbucket stays authoritative; existing manual mirror reconciliation preserves remote ancestry and requires human approval.
+
+
+## 22. Kimi Code in the Cursor environment
+
+`.kimi-code/config.toml` declares `cursor-dev` as an explicit Docker remote environment. `kimi --environment cursor-dev` targets `spineworkspace-cursor-agent` at `/app` with `/usr/local/bin/kimi` as the executor. The agent Compose profile builds the workspace, installs `@moonshot-ai/kimi-code@2.10.0`, and leaves production persistence disabled. No environment is selected by default.
+
+`docs/KIMI_CODE_CLOUD.md` documents container startup, executor verification, explicit session creation, and optional `kimi rc` remote control. `.cursor/cloud-build.sh` creates the named `cloud-spineinnovtech-spinebuild` builder only when missing and builds without registry push by default. Docker Build Cloud offloads image construction but does not supply a persistent runtime; persistent Kimi sessions use an approved SSH target instead of a local Docker daemon. Remote sessions still depend on the host/container and a persistent connection; no image build, remote session, or deployment is claimed by configuration alone.
+
+
+## 23. Google Cloud foundation
+
+`infra/gcp` declares the opt-in Google Cloud execution substrate: Artifact Registry, bounded runtime/deployer identities, secret references, optional Cloud Run services, and Bitbucket OIDC federation. `cloud_run_services` is empty by default, anonymous access is disabled, no service-account keys or secret versions are created, and no application service is invented.
+
+Runtime boundaries remain Cloudflare edge/control, Google Cloud execution, Neon PostgreSQL as canonical business truth, and Clerk plus One Auth / One Access for identity and authorization. No deployment, DNS change, database migration, Worker portability claim, or production activation is implied. `tools/gcp-validate.mjs` enforces these source contracts without Google credentials.
