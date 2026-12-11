@@ -89,3 +89,114 @@ export async function bindRuntimeSecrets(config: SecretClientConfig) {
     evidence: 'configured_not_observed',
   }
 }
+
+/** A Cloudflare Secrets Store binding, or any object that yields a secret on demand. */
+export type SecretStoreBinding = { get(): Promise<string> }
+
+/** Where and as whom to read Infisical. The token may be a plain value or a Secrets Store binding. */
+export type InfisicalAccess = {
+  token: string | SecretStoreBinding | null | undefined
+  projectId: string | null | undefined
+  environment: string
+  siteUrl?: string
+  secretPath?: string
+}
+
+export type SecretRefState = 'present' | 'missing' | 'denied' | 'unreadable' | 'not_checked'
+
+export type SecretRefCheck = {
+  source: 'infisical'
+  connection: 'not_configured' | 'verified' | 'authentication_failed' | 'unavailable'
+  environment: string
+  refs: { name: string; state: SecretRefState }[]
+  checkedAt: string | null
+}
+
+export type SecretRefResolution = {
+  values: Record<string, string>
+  resolved: string[]
+  missing: string[]
+  refused: string[]
+}
+
+async function accessToken(access: InfisicalAccess): Promise<string | null> {
+  const token = access.token
+  if (!token) return null
+  const value = typeof token === 'string' ? token : await token.get()
+  return value?.trim() || null
+}
+
+function secretUrl(access: InfisicalAccess, name: string, viewSecretValue: boolean): URL {
+  const site = (access.siteUrl || 'https://app.infisical.com').replace(/\/$/, '')
+  const url = new URL(`${site}/api/v4/secrets/${encodeURIComponent(name)}`)
+  url.searchParams.set('projectId', access.projectId ?? '')
+  url.searchParams.set('environment', access.environment)
+  url.searchParams.set('secretPath', access.secretPath || '/')
+  url.searchParams.set('viewSecretValue', String(viewSecretValue))
+  return url
+}
+
+function request(token: string): RequestInit {
+  return { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) }
+}
+
+/**
+ * Checks that each named secret exists, reading it with its value hidden, so no value leaves Infisical.
+ * Without a token or project nothing is requested and every name stays not_checked.
+ */
+export async function checkSecretRefs(access: InfisicalAccess, names: string[], fetchImpl: typeof fetch = fetch): Promise<SecretRefCheck> {
+  const token = await accessToken(access)
+  if (!token || !access.projectId) {
+    return { source: 'infisical', connection: 'not_configured', environment: access.environment, refs: names.map(name => ({ name, state: 'not_checked' as const })), checkedAt: null }
+  }
+  const results = await Promise.all(names.map(async name => {
+    try {
+      const response = await fetchImpl(secretUrl(access, name, false), request(token))
+      await response.body?.cancel()
+      const state: SecretRefState = response.ok ? 'present' : response.status === 404 ? 'missing' : response.status === 403 ? 'denied' : 'unreadable'
+      return { name, state, status: response.status as number | null }
+    } catch {
+      return { name, state: 'unreadable' as const, status: null }
+    }
+  }))
+  const rejected = results.some(result => result.status === 401)
+  const partial = results.some(result => result.state === 'denied' || result.state === 'unreadable')
+  return {
+    source: 'infisical',
+    connection: rejected ? 'authentication_failed' : partial ? 'unavailable' : 'verified',
+    environment: access.environment,
+    refs: results.map(({ name, state }) => ({ name, state })),
+    checkedAt: new Date().toISOString(),
+  }
+}
+
+/**
+ * Reads the values of declared secrets only. Undeclared names are refused before any request,
+ * and a secret that cannot be read is reported missing rather than guessed.
+ */
+export async function resolveSecretRefs(access: InfisicalAccess, names: string[], declared: ReadonlySet<string>, fetchImpl: typeof fetch = fetch): Promise<SecretRefResolution> {
+  const result: SecretRefResolution = { values: {}, resolved: [], missing: [], refused: names.filter(name => !declared.has(name)) }
+  const wanted = names.filter(name => declared.has(name))
+  if (!wanted.length) return result
+  const token = await accessToken(access)
+  if (!token || !access.projectId) {
+    result.missing = wanted
+    return result
+  }
+  const values = await Promise.all(wanted.map(async name => {
+    try {
+      const response = await fetchImpl(secretUrl(access, name, true), request(token))
+      if (!response.ok) { await response.body?.cancel(); return null }
+      const body = await response.json() as { secret?: { secretValue?: unknown } }
+      return typeof body.secret?.secretValue === 'string' ? body.secret.secretValue : null
+    } catch {
+      return null
+    }
+  }))
+  wanted.forEach((name, index) => {
+    const value = values[index]
+    if (value === null) result.missing.push(name)
+    else { result.values[name] = value; result.resolved.push(name) }
+  })
+  return result
+}

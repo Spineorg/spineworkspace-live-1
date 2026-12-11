@@ -43,3 +43,70 @@ test('Fabric database and object-storage bindings resolve without exposing value
   assert.equal(environment.SPINE_FABRIC_OBJECT_ACCESS_KEY_ID, 'example-access')
   assert.equal(environment.SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY, 'example-secret')
 })
+
+import { checkSecretRefs, resolveSecretRefs } from '../dist/index.js'
+
+const access = { token: 'test-only-token', projectId: 'project-1', environment: 'dev' }
+
+function infisical(handler) {
+  const calls = []
+  const fetchImpl = async (input, init) => {
+    const url = new URL(String(input))
+    calls.push({ url, init })
+    const { status = 200, body = {} } = handler(url)
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  }
+  return { fetchImpl, calls }
+}
+
+test('secret checks without a token or project send nothing and check nothing', async () => {
+  const { fetchImpl, calls } = infisical(() => ({}))
+  const result = await checkSecretRefs({ token: null, projectId: 'project-1', environment: 'dev' }, ['CLOUDFLARE_API_TOKEN'], fetchImpl)
+  assert.equal(result.connection, 'not_configured')
+  assert.deepEqual(result.refs, [{ name: 'CLOUDFLARE_API_TOKEN', state: 'not_checked' }])
+  assert.equal(calls.length, 0)
+})
+
+test('secret checks read each declared name with its value hidden, and return no values', async () => {
+  const { fetchImpl, calls } = infisical((url) => url.pathname.endsWith('/OPENAI_API_KEY')
+    ? { status: 404, body: { message: 'Secret not found' } }
+    : { body: { secret: { secretKey: 'CLOUDFLARE_API_TOKEN', secretValue: 'must-not-surface' } } })
+  const result = await checkSecretRefs(access, ['CLOUDFLARE_API_TOKEN', 'OPENAI_API_KEY'], fetchImpl)
+  assert.equal(result.connection, 'verified')
+  assert.deepEqual(result.refs, [{ name: 'CLOUDFLARE_API_TOKEN', state: 'present' }, { name: 'OPENAI_API_KEY', state: 'missing' }])
+  assert.equal(calls[0].url.pathname, '/api/v4/secrets/CLOUDFLARE_API_TOKEN')
+  assert.equal(calls[0].url.searchParams.get('viewSecretValue'), 'false')
+  assert.equal(calls[0].url.searchParams.get('projectId'), 'project-1')
+  assert.equal(calls[0].url.searchParams.get('environment'), 'dev')
+  assert.equal(calls[0].init.headers.authorization, 'Bearer test-only-token')
+  assert.ok(!JSON.stringify(result).includes('must-not-surface'))
+})
+
+test('a rejected token is reported as authentication_failed, and a forbidden secret as denied', async () => {
+  const rejected = await checkSecretRefs(access, ['CLOUDFLARE_API_TOKEN'], infisical(() => ({ status: 401, body: {} })).fetchImpl)
+  assert.equal(rejected.connection, 'authentication_failed')
+  const forbidden = await checkSecretRefs(access, ['CLOUDFLARE_API_TOKEN'], infisical(() => ({ status: 403, body: {} })).fetchImpl)
+  assert.equal(forbidden.connection, 'unavailable')
+  assert.deepEqual(forbidden.refs, [{ name: 'CLOUDFLARE_API_TOKEN', state: 'denied' }])
+})
+
+test('resolving refuses undeclared names before any request and resolves declared ones', async () => {
+  const { fetchImpl, calls } = infisical((url) => url.pathname.endsWith('/XAI_API_KEY')
+    ? { status: 404, body: {} }
+    : { body: { secret: { secretKey: 'OPENAI_API_KEY', secretValue: 'value-1' } } })
+  const declared = new Set(['OPENAI_API_KEY', 'XAI_API_KEY'])
+  const result = await resolveSecretRefs(access, ['OPENAI_API_KEY', 'XAI_API_KEY', 'DATABASE_URL'], declared, fetchImpl)
+  assert.deepEqual(result.refused, ['DATABASE_URL'])
+  assert.deepEqual(result.resolved, ['OPENAI_API_KEY'])
+  assert.deepEqual(result.missing, ['XAI_API_KEY'])
+  assert.equal(result.values.OPENAI_API_KEY, 'value-1')
+  assert.ok(calls.every(call => !call.url.pathname.endsWith('/DATABASE_URL')))
+  assert.ok(calls.every(call => call.url.searchParams.get('viewSecretValue') === 'true'))
+})
+
+test('a Secrets Store binding can supply the Infisical token', async () => {
+  const { fetchImpl, calls } = infisical(() => ({ body: { secret: { secretKey: 'CLOUDFLARE_API_TOKEN' } } }))
+  const result = await checkSecretRefs({ ...access, token: { get: async () => 'store-token' } }, ['CLOUDFLARE_API_TOKEN'], fetchImpl)
+  assert.equal(result.connection, 'verified')
+  assert.equal(calls[0].init.headers.authorization, 'Bearer store-token')
+})
