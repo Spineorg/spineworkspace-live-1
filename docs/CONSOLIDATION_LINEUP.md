@@ -2,6 +2,8 @@
 
 This repository is the combined codebase from every Kimi coding session plus the repository's own history. This document records what was merged, in what order, and from where. All times are IST (+05:30).
 
+For the same work arranged by architecture layer, bottom to top, see [`docs/LINEUP.md`](LINEUP.md).
+
 ## Sources
 
 | Source | What it gave |

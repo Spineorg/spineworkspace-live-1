@@ -2,6 +2,8 @@
 
 The combined codebase is organized along the **IntegrateWise Continuity Bridge — Platform Architecture v1.0**. Each layer of that architecture belongs to one **channel**. Channels are stacked from the foundation (contracts and data) to the surfaces.
 
+[`docs/LINEUP.md`](LINEUP.md) lines up, channel by channel, what was built on Dec 11, what is still only in `spineworkspace-live`, and the next work queue.
+
 **The rule:** a package may depend only on packages in its own channel or a lower one. No layer reaches up into a layer that sits on top of it, and no package reaches into another package's `src` by relative path.
 
 - `config/channels.json` assigns every workspace package to a channel.
