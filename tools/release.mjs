@@ -43,6 +43,8 @@ const manifestFor = profile => {
       bitbucketPipelines: fileDigest('bitbucket-pipelines.yml'),
       cursorCloudEnvironment: fileDigest('.cursor/environment.json'),
       cursorCloudDockerfile: fileDigest('.cursor/Dockerfile'),
+      kimiCodeEnvironment: fileDigest('.kimi-code/config.toml'),
+      kimiCodeGuide: fileDigest('docs/KIMI_CODE_CLOUD.md'),
       digitalOceanRuntime: fileDigest('infra/digitalocean/app.yaml'),
       dockerProductionRuntime: fileDigest('infra/docker/docker-compose.prod.yml'),
       composioRuntime: fileDigest('infra/composio/runtime.json'),

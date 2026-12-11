@@ -410,7 +410,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
-- 261 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian and Cursor engineering setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- 265 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor and Kimi Code engineering setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
 - zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
 - cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
 - strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations
@@ -610,3 +610,10 @@ Platform tRPC exposes `mappingStudio.catalog` and `mappingStudio.preview`. Authe
 `docs/CURSOR_CLOUD_AGENTS.md` defines Cursor Cloud Agent execution as an isolated implementation surface, not an authoritative repository or release authority. `.cursor/environment.json` follows Cursor's current environment schema and keeps snapshot updates disabled. `.cursor/Dockerfile` builds the Node.js 22 workspace and installs Playwright Chromium. Optional `.cursor/docker-compose.yml` persistence profiles provide PostgreSQL, MySQL, and S3-compatible MinIO only with locally supplied development passwords.
 
 Cursor Origin and Cursor Cloud Agents remain `metadata_required` with no provider binding, account entitlement, or active session assumed. Bitbucket stays authoritative; existing manual mirror reconciliation preserves remote ancestry and requires human approval.
+
+
+## 22. Kimi Code in the Cursor environment
+
+`.kimi-code/config.toml` declares `cursor-dev` as an explicit Docker remote environment. `kimi --environment cursor-dev` targets `spineworkspace-cursor-agent` at `/app` with `/usr/local/bin/kimi` as the executor. The agent Compose profile builds the workspace, installs `@moonshot-ai/kimi-code@2.10.0`, and leaves production persistence disabled. No environment is selected by default.
+
+`docs/KIMI_CODE_CLOUD.md` documents container startup, executor verification, explicit session creation, and optional `kimi rc` remote control. Remote sessions still depend on the host/container and a persistent connection; no image build, remote session, or deployment is claimed by configuration alone.
