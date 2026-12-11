@@ -14,7 +14,7 @@
  * Customer Zero is an ordinary tenant when it is a verified membership.
  */
 
-import type { GovernanceDecisionOutcome } from "@spineworkspace/capability";
+import type { GovernanceDecisionOutcome } from "./governance-outcomes";
 
 export const TENANT_HEADER_NAME = "x-tenant-id";
 export const PRINCIPAL_HEADER_NAME = "x-user-id";

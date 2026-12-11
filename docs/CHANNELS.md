@@ -14,7 +14,7 @@ The combined codebase is organized along the **IntegrateWise Continuity Bridge â
 
 | # | Channel | Architecture layers | Packages (lines of code) | State |
 |---|---|---|---|---|
-| 1 | Contracts and types | 16 Endpoint Registry, shared contracts | `types` 21.8k, `contracts` 13.8k, `context-contracts` 6.7k, `projection-contracts` 3.4k, `config-fabric` 3.2k, `lib` 2.9k, `config` 2.6k, `connector-contracts` 0.9k, `runtime-profiles`, `secrets`, `provider-base`, `observability`, root `contracts/`, `services/shared` | 2 upward dependencies, both to `capability`. Contracts live in five places. The Endpoint Registry itself (versioned API catalog) is not implemented. |
+| 1 | Contracts and types | 16 Endpoint Registry, shared contracts | `types` 21.8k, `contracts` 13.8k, `context-contracts` 6.7k, `projection-contracts` 3.4k, `config-fabric` 3.2k, `lib` 2.9k, `config` 2.6k, `connector-contracts` 0.9k, `runtime-profiles`, `secrets`, `provider-base`, `observability`, root `contracts/`, `services/shared` | **No upward dependencies.** Contracts live in five places. The Endpoint Registry itself (versioned API catalog) is not implemented. |
 | 2 | Data and infrastructure | 15 Data & Infrastructure | `database` 3.4k, `spine-fabric` 1.4k, `cloudflare-adapters` 0.5k | 3 upward dependencies. Two data stacks: about 100 service files use D1, R2, KV and Vectorize directly instead of through `cloudflare-adapters`, while the product app uses MySQL/PostgreSQL through `packages/database`. There are three migration sets. |
 | 3 | Spine schema and continuity engine | 14 Continuity Engine, 6 Adaptive Spine | `spine-schema` 45.2k, `pipeline` 36.4k, `normalizer` Ã—2, `services/spine-fabric`, `services/tenants` | 5 upward dependencies, all from `pipeline`. There are two normalizers. Promotion and confidence exist; Schema AI and memory decay are thin. |
 | 4 | Shared memory and context assembly | 8 Shared Memory, 7 Context Assembly | `knowledge` 24.3k, `continuity` 4.1k | 2 upward dependencies. |
@@ -27,11 +27,10 @@ The combined codebase is organized along the **IntegrateWise Continuity Bridge â
 
 The customer ecosystem (layer 1) is external. It is reached through the connectors in channel 5.
 
-## Upward dependencies still to remove (19)
+## Upward dependencies still to remove (17)
 
 | From (channel) | To (channel) | Likely fix |
 |---|---|---|
-| `types`, `contracts` (1) | `capability` (7) | Move the governance outcome vocabulary into channel 1. |
 | `cloudflare-adapters` (2) | `model-gateway` (7) | Move the model-runtime port into channel 1 contracts; the adapter implements the port. |
 | `database` (2) | `apps/platform` (10) | Move the shared platform contract types out of `apps/platform/contracts` into channel 1. |
 | `spine-fabric` (2) | `integrations` (5) | Move the shared fixture/provider types down, or move the import to the Fabric service. |
@@ -59,3 +58,7 @@ A channel is done when:
 4. `pnpm build` and `pnpm test` pass.
 
 Then work moves up to the next channel.
+
+## Progress
+
+- **Channel 1:** upward dependencies removed. The governance outcome vocabulary now lives in `@spineworkspace/types/governance-outcomes`, and `@spineworkspace/capability` re-exports it. `types` no longer depends on `capability`, and `contracts` no longer imports `capability/src` by relative path.

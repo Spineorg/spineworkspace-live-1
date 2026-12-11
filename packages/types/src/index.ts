@@ -55,6 +55,7 @@ export * from "./workbench-intelligence";
 export * from "./platform-stack";
 export * from "./host-connector-projection";
 export * from "./tenant-authority";
+export * from "./governance-outcomes";
 export * from "./tenant-membership";
 export * from "./neon-auth";
 export * from "./memory-planes";
