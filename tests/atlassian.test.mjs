@@ -41,3 +41,16 @@ test('Rovo objects remain unbound and provider readback remains unobserved', () 
   assert(objects.every(object => object.state === 'metadata_required' && object.providerSchemaReadback === 'not_observed' && object.fields.length === 0))
   assert(!providerBindings.some(binding => binding.providerId === 'rovo'))
 })
+
+
+test('Docker Build Cloud callback is allowlisted for the exact Atlassian site without claiming OAuth completion', () => {
+  const registry = JSON.parse(readFileSync(join(root, 'infra/atlassian/integrations.json'), 'utf8'))
+  const integration = registry.integrations.find(item => item.id === 'docker-build-cloud')
+  assert.equal(registry.site, 'https://spineworkspace.atlassian.net')
+  assert.equal(integration.callbackUrl, 'https://gateway.docker.com/callback')
+  assert.equal(integration.allowlisted, true)
+  assert.equal(integration.state, 'allowed_for_admin_configuration')
+  assert.equal(integration.connection.state, 'not_connected')
+  assert.equal(integration.connection.oauthCompleted, false)
+  assert.equal(integration.connection.readback, 'not_observed')
+})

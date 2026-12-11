@@ -410,7 +410,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
-- 271 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor, Kimi Code and Buildx Cloud setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- 272 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor, Kimi Code and Buildx Cloud setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
 - zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
 - cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
 - strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations

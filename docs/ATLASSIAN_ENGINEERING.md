@@ -57,6 +57,10 @@ The pipeline uses `BITBUCKET_REPO_SLUG` as the default image name. Set `DOCKER_I
 
 This is a registry publication step, not application deployment. It requires a manual trigger and does not start containers, activate production infrastructure, or establish provider reconciliation. Docker CLI and Buildx are unavailable in this sandbox, so no builder login, image build, or registry push was executed here.
 
+### Docker Build Cloud callback allowlist
+
+`infra/atlassian/integrations.json` allowlists `https://gateway.docker.com/callback` for `https://spineworkspace.atlassian.net` under the Docker Build Cloud integration. Use this exact callback URL in the corresponding Docker/Bitbucket OAuth configuration. The declaration allows admin configuration only: `oauthCompleted` is `false`, the connection state is `not_connected`, and readback remains `not_observed`. No OAuth session, token exchange, or successful callback was verified.
+
 ## Customer Zero — Engineering & Delivery
 
 The initial Engineering & Delivery discovery contract connects:
