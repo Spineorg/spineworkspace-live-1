@@ -47,6 +47,8 @@ const manifestFor = profile => {
       kimiCodeGuide: fileDigest('docs/KIMI_CODE_CLOUD.md'),
       cursorCloudBuild: fileDigest('.cursor/cloud-build.sh'),
       atlassianIntegrations: fileDigest('infra/atlassian/integrations.json'),
+      googleCloudRuntime: fileDigest('infra/gcp/main.tf'),
+      googleCloudValidator: fileDigest('tools/gcp-validate.mjs'),
       digitalOceanRuntime: fileDigest('infra/digitalocean/app.yaml'),
       dockerProductionRuntime: fileDigest('infra/docker/docker-compose.prod.yml'),
       composioRuntime: fileDigest('infra/composio/runtime.json'),

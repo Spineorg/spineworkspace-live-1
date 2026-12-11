@@ -410,7 +410,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
-- 272 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor, Kimi Code and Buildx Cloud setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- 277 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor, Kimi Code and Buildx Cloud setup, Google Cloud foundation, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
 - zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
 - cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
 - strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations
@@ -617,3 +617,10 @@ Cursor Origin and Cursor Cloud Agents remain `metadata_required` with no provide
 `.kimi-code/config.toml` declares `cursor-dev` as an explicit Docker remote environment. `kimi --environment cursor-dev` targets `spineworkspace-cursor-agent` at `/app` with `/usr/local/bin/kimi` as the executor. The agent Compose profile builds the workspace, installs `@moonshot-ai/kimi-code@2.10.0`, and leaves production persistence disabled. No environment is selected by default.
 
 `docs/KIMI_CODE_CLOUD.md` documents container startup, executor verification, explicit session creation, and optional `kimi rc` remote control. `.cursor/cloud-build.sh` creates the named `cloud-spineinnovtech-spinebuild` builder only when missing and builds without registry push by default. Docker Build Cloud offloads image construction but does not supply a persistent runtime; persistent Kimi sessions use an approved SSH target instead of a local Docker daemon. Remote sessions still depend on the host/container and a persistent connection; no image build, remote session, or deployment is claimed by configuration alone.
+
+
+## 23. Google Cloud foundation
+
+`infra/gcp` declares the opt-in Google Cloud execution substrate: Artifact Registry, bounded runtime/deployer identities, secret references, optional Cloud Run services, and Bitbucket OIDC federation. `cloud_run_services` is empty by default, anonymous access is disabled, no service-account keys or secret versions are created, and no application service is invented.
+
+Runtime boundaries remain Cloudflare edge/control, Google Cloud execution, Neon PostgreSQL as canonical business truth, and Clerk plus One Auth / One Access for identity and authorization. No deployment, DNS change, database migration, Worker portability claim, or production activation is implied. `tools/gcp-validate.mjs` enforces these source contracts without Google credentials.
