@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
-import { approveGovernedAction, authorizeTenantBinding, listExecutionReceipts, prepareGovernedAction, rejectGovernedAction } from './services/governed-execution'
+import { approveGovernedAction, authorizeTenantBinding, getExecutionReceipt, listExecutionReceipts, prepareGovernedAction, rejectGovernedAction, verifyGovernedReadback } from './services/governed-execution'
 import { resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 
@@ -48,7 +48,7 @@ describe('governed connector execution', () => {
     expect(prepared.dispatched).toBe(false)
     expect(prepared.plan.state).toBe('proposal')
 
-    const result = await approveGovernedAction(prepared.plan.planHash, 'Reviewed the binding and rollback plan', 'test-approver')
+    const result = await approveGovernedAction(scope, prepared.plan.planHash, 'Reviewed the binding and rollback plan', 'test-approver')
     expect(result.state).toBe('reconciled')
     expect(result.receipt.stage).toBe('reconciled')
     expect(result.receipt.independentReadback).toBeTruthy()
@@ -61,8 +61,8 @@ describe('governed connector execution', () => {
 
   it('does not dispatch or append another memory revision for an idempotent approval replay', async () => {
     const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: 'test-approver', intent: 'Suspend binding' })
-    const first = await approveGovernedAction(prepared.plan.planHash, 'Approved once', 'test-approver')
-    const second = await approveGovernedAction(prepared.plan.planHash, 'Approved once', 'test-approver')
+    const first = await approveGovernedAction(scope, prepared.plan.planHash, 'Approved once', 'test-approver')
+    const second = await approveGovernedAction(scope, prepared.plan.planHash, 'Approved once', 'test-approver')
     expect(second.receipt.id).toBe(first.receipt.id)
     expect(second.projection?.revision).toBe(5)
     expect((await listExecutionReceipts(scope.tenantId, scope.workspaceId)).length).toBe(1)
@@ -70,11 +70,27 @@ describe('governed connector execution', () => {
 
   it('records rejection without an execution receipt and refuses another tenant', async () => {
     const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: 'test-approver', intent: 'Suspend binding' })
-    const result = await rejectGovernedAction(prepared.plan.planHash, 'Rejected after impact review', 'test-approver')
+    const result = await rejectGovernedAction(scope, prepared.plan.planHash, 'Rejected after impact review', 'test-approver')
     expect(result.state).toBe('rejected')
     expect(result.dispatched).toBe(false)
     expect((await listExecutionReceipts(scope.tenantId, scope.workspaceId)).length).toBe(0)
     await expect(prepareGovernedAction({ ...scope, tenantId: 'tenant-other', bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Cross tenant attempt' }, expectedState: { state: 'suspended' }, createdBy: 'attacker', intent: 'Cross tenant attempt' })).rejects.toThrow('binding_not_found')
+  })
+
+  it('denies every planHash operation outside the authenticated tenant and workspace', async () => {
+    const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Tenant isolation check', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: 'test-approver', intent: 'Tenant isolation check' })
+    const other = { tenantId: 'tenant-other', workspaceId: 'workspace-other' }
+
+    await expect(approveGovernedAction(other, prepared.plan.planHash, 'Cross tenant approval', 'attacker')).rejects.toThrow('plan_not_found')
+    await expect(rejectGovernedAction(other, prepared.plan.planHash, 'Cross tenant rejection', 'attacker')).rejects.toThrow('plan_not_found')
+    await expect(verifyGovernedReadback(other, prepared.plan.planHash, 'attacker')).rejects.toThrow('plan_not_found')
+    await expect(getExecutionReceipt(other, prepared.plan.planHash)).rejects.toThrow('plan_not_found')
+
+    await approveGovernedAction(scope, prepared.plan.planHash, 'Approved by the owning workspace', 'test-approver')
+    expect((await getExecutionReceipt(scope, prepared.plan.planHash)).stage).toBe('reconciled')
+    await expect(getExecutionReceipt(other, prepared.plan.planHash)).rejects.toThrow('plan_not_found')
+    await expect(verifyGovernedReadback(other, prepared.plan.planHash, 'attacker')).rejects.toThrow('plan_not_found')
+    expect(await listExecutionReceipts(other.tenantId, other.workspaceId)).toHaveLength(0)
   })
 
   it('persists a fresh development binding without claiming provider OAuth', async () => {
@@ -113,7 +129,7 @@ describe('independent readback mismatch', () => {
     process.env.SPINE_GATEWAY_URL = `http://127.0.0.1:${address.port}`
 
     const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: 'test-approver', intent: 'Suspend binding' })
-    const result = await approveGovernedAction(prepared.plan.planHash, 'Reviewed and approved', 'test-approver')
+    const result = await approveGovernedAction(scope, prepared.plan.planHash, 'Reviewed and approved', 'test-approver')
     expect(result.state).toBe('readback_failed')
     expect(result.receipt.stage).toBe('readback_failed')
     expect(result.projection).toBeUndefined()

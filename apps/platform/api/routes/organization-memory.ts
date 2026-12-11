@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { developmentOrganizationProfile } from '../../../../contracts/organization-memory-seed'
 import { addOrganizationConnector, getOrganizationMemoryProjection } from '../services/organization-memory'
 import { resolveOneAuthPrincipal } from '../services/one-auth'
+import { workbenchCors } from '../lib/workbench-cors'
 
 const connectorSchema = z.object({
   providerId: z.enum(['salesforce', 'hubspot', 'slack', 'notion', 'google-drive', 'zendesk']),
@@ -14,7 +15,7 @@ const connectorSchema = z.object({
 type ResolvedScope = { tenantId: string; workspaceId: string } | { error: string }
 
 async function resolveScope(request: Request): Promise<ResolvedScope> {
-  if (process.env.ORGANIZATION_MEMORY_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1') {
+  if (process.env.ORGANIZATION_MEMORY_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1' && process.env.NODE_ENV !== 'production') {
     return { tenantId: developmentOrganizationProfile.tenantId, workspaceId: developmentOrganizationProfile.workspaceId }
   }
   const { principal, reason } = await resolveOneAuthPrincipal(request)
@@ -25,19 +26,7 @@ async function resolveScope(request: Request): Promise<ResolvedScope> {
 
 export const organizationMemoryRoutes = new Hono()
 
-organizationMemoryRoutes.use('*', async (c, next) => {
-  const origin = c.req.header('origin')
-  const configured = (process.env.WORKBENCH_ORIGINS || 'http://localhost:3001,http://localhost:5173,http://127.0.0.1:3001,http://127.0.0.1:5173').split(',').map(value => value.trim()).filter(Boolean)
-  if (origin && origin !== new URL(c.req.url).origin && !configured.includes(origin)) return c.json({ error: 'origin_forbidden' }, 403)
-  if (origin) {
-    c.header('access-control-allow-origin', origin)
-    c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID')
-    c.header('access-control-allow-methods', 'GET, POST, OPTIONS')
-    c.header('vary', 'Origin')
-  }
-  if (c.req.method === 'OPTIONS') return c.body(null, 204)
-  await next()
-})
+organizationMemoryRoutes.use('*', workbenchCors)
 
 organizationMemoryRoutes.get('/projection', async c => {
   const scope = await resolveScope(c.req.raw)

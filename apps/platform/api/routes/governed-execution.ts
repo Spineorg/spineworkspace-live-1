@@ -1,9 +1,9 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { createGovernedExecutionStore } from '../../../../packages/database/src/governed-execution'
-import { approveGovernedAction, authorizeTenantBinding, listExecutionReceipts, listGovernedPlans, listTenantBindings, prepareGovernedAction, rejectGovernedAction, verifyGovernedReadback } from '../services/governed-execution'
+import { approveGovernedAction, authorizeTenantBinding, getExecutionReceipt, listExecutionReceipts, listGovernedPlans, listTenantBindings, prepareGovernedAction, rejectGovernedAction, verifyGovernedReadback } from '../services/governed-execution'
 import { resolveOneAuthPrincipal } from '../services/one-auth'
+import { workbenchCors } from '../lib/workbench-cors'
 
 const proposalSchema = z.object({
   bindingId: z.string().min(1).max(96),
@@ -23,7 +23,7 @@ const bindingSchema = z.object({
 type Scope = { tenantId: string; workspaceId: string; actor: string }
 
 export async function scopeFor(request: Request): Promise<Scope | { error: string }> {
-  if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1') {
+  if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.NODE_ENV !== 'production' && process.env.REPLIT_DEPLOYMENT !== '1') {
     return { tenantId: 'tenant-development', workspaceId: 'workspace-development', actor: 'preview-user' }
   }
   const { principal, reason } = await resolveOneAuthPrincipal(request)
@@ -40,19 +40,7 @@ function failure(c: Context, error: unknown) {
 
 export const governedExecutionRoutes = new Hono()
 
-governedExecutionRoutes.use('*', async (c, next) => {
-  const origin = c.req.header('origin')
-  const allowed = (process.env.WORKBENCH_ORIGINS || 'http://localhost:3001,http://localhost:5173,http://127.0.0.1:3001,http://127.0.0.1:5173').split(',').map(value => value.trim())
-  if (origin && origin !== new URL(c.req.url).origin && !allowed.includes(origin)) return c.json({ error: 'origin_forbidden' }, 403)
-  if (origin) {
-    c.header('access-control-allow-origin', origin)
-    c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID')
-    c.header('access-control-allow-methods', 'GET, POST, OPTIONS')
-    c.header('vary', 'Origin')
-  }
-  if (c.req.method === 'OPTIONS') return c.body(null, 204)
-  await next()
-})
+governedExecutionRoutes.use('*', workbenchCors)
 
 governedExecutionRoutes.get('/bindings', async c => {
   const scope = await scopeFor(c.req.raw)
@@ -96,9 +84,7 @@ governedExecutionRoutes.get('/receipts/:planHash', async c => {
   const scope = await scopeFor(c.req.raw)
   if ('error' in scope) return c.json({ state: scope.error === 'one_auth_not_configured' ? 'configuration_required' : 'authentication_required', reason: scope.error }, scope.error === 'one_auth_not_configured' ? 503 : 401)
   try {
-    const store = createGovernedExecutionStore()
-    const receipt = await store.getReceipt(c.req.param('planHash'))
-    if (!receipt) return c.json({ state: 'not_found', reason: 'execution_receipt_not_found' }, 404)
+    const receipt = await getExecutionReceipt(scope, c.req.param('planHash'))
     return c.json({ state: receipt.stage, receipt })
   } catch (error) { return failure(c, error) }
 })
@@ -120,7 +106,7 @@ governedExecutionRoutes.post('/approvals/:planHash', bodyLimit({ maxSize: 64 * 1
   const input = approvalSchema.safeParse(await c.req.json().catch(() => null))
   if (!input.success) return c.json({ state: 'audit_reason_required' }, 400)
   try {
-    const result = await approveGovernedAction(c.req.param('planHash'), input.data.auditReason, scope.actor, c.req.raw)
+    const result = await approveGovernedAction(scope, c.req.param('planHash'), input.data.auditReason, scope.actor, c.req.raw)
     return c.json(result)
   } catch (error) { return failure(c, error) }
 })
@@ -131,7 +117,7 @@ governedExecutionRoutes.post('/approvals/:planHash/reject', bodyLimit({ maxSize:
   const input = approvalSchema.safeParse(await c.req.json().catch(() => null))
   if (!input.success) return c.json({ state: 'audit_reason_required' }, 400)
   try {
-    const result = await rejectGovernedAction(c.req.param('planHash'), input.data.auditReason, scope.actor)
+    const result = await rejectGovernedAction(scope, c.req.param('planHash'), input.data.auditReason, scope.actor)
     return c.json(result)
   } catch (error) { return failure(c, error) }
 })
@@ -140,7 +126,7 @@ governedExecutionRoutes.post('/receipts/:planHash/readback', async c => {
   const scope = await scopeFor(c.req.raw)
   if ('error' in scope) return c.json({ state: scope.error === 'one_auth_not_configured' ? 'configuration_required' : 'authentication_required', reason: scope.error }, scope.error === 'one_auth_not_configured' ? 503 : 401)
   try {
-    const result = await verifyGovernedReadback(c.req.param('planHash'), scope.actor, c.req.raw)
+    const result = await verifyGovernedReadback(scope, c.req.param('planHash'), scope.actor, c.req.raw)
     return c.json(result)
   } catch (error) { return failure(c, error) }
 })

@@ -1,7 +1,7 @@
 import type { AddOrganizationConnectorInput, OrganizationMemoryProjection } from '@contracts/organization-memory'
 import { getSessionToken } from './auth'
 
-const platformUrl = (import.meta.env.VITE_PLATFORM_API_URL || (import.meta.env.DEV ? 'http://localhost:3000' : 'https://platform.spineworkspace.com')).replace(/\/$/, '')
+const platformUrl = (import.meta.env.VITE_PLATFORM_API_URL || (import.meta.env.DEV ? 'http://localhost:3000' : '')).replace(/\/$/, '')
 
 async function headers(): Promise<Headers> {
   const result = new Headers({ accept: 'application/json', 'content-type': 'application/json' })

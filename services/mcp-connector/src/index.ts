@@ -55,7 +55,6 @@ function runtimeState() {
 function allowedOrigin(origin: string) {
   const configured = (process.env.MCP_ALLOWED_ORIGINS ?? '').split(',').map(value => value.trim()).filter(Boolean)
   if (configured.includes(origin)) return origin
-  if (configured.includes('*') && process.env.NODE_ENV !== 'production') return '*'
   return null
 }
 

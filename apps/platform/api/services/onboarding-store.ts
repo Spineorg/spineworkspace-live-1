@@ -38,5 +38,8 @@ export function createOnboardingStore(): OnboardingStore {
   if (process.env.ONBOARDING_PERSISTENCE === 'mysql' && process.env.DATABASE_URL) {
     return new MysqlOnboardingStore(createPool({ uri: process.env.DATABASE_URL, connectionLimit: 5, enableKeepAlive: true }))
   }
+  if (process.env.NODE_ENV === 'production' || process.env.REPLIT_DEPLOYMENT === '1') {
+    throw new Error('onboarding_persistent_store_required')
+  }
   return new MemoryOnboardingStore()
 }

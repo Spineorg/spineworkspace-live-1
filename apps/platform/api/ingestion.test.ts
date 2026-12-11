@@ -3,6 +3,8 @@ import { assignTwinObjective, getTwinContext, ingestHostRecord, storeUserContext
 import { resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 
+const scope = { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
+
 beforeEach(() => {
   resetGovernedExecutionPreview()
   resetOrganizationMemoryPreview()
@@ -23,7 +25,7 @@ afterEach(() => {
 
 describe('host ingestion and normalization', () => {
   it('normalizes a host record and projects it into Workbench without an outbound write', async () => {
-    const result = await ingestHostRecord({ bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })
+    const result = await ingestHostRecord(scope, { bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })
     expect(result.state).toBe('ingested')
     expect(result.normalized.provenance.providerId).toBe('salesforce')
     expect(result.normalized.provenance.evidence).toBe('development_sample')
@@ -34,28 +36,36 @@ describe('host ingestion and normalization', () => {
   })
 
   it('deduplicates repeated provider events and preserves revision history', async () => {
-    const first = await ingestHostRecord({ bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })
-    const second = await ingestHostRecord({ bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })
+    const first = await ingestHostRecord(scope, { bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })
+    const second = await ingestHostRecord(scope, { bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })
     expect(first.state).toBe('ingested')
     expect(second.state).toBe('deduplicated')
     expect(second.projection.revision).toBe(first.projection.revision)
     expect(second.journal.duplicatePrevented).toBe(true)
   })
+
+  it('refuses development bindings and memory for every other tenant scope', async () => {
+    const other = { tenantId: 'tenant-other', workspaceId: 'workspace-other' }
+    await expect(ingestHostRecord(other, { bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })).rejects.toThrow('binding_not_found')
+    await expect(storeUserContext({ ...other, title: 'Cross tenant context', body: 'This must not enter development memory.', actor: 'attacker' })).rejects.toThrow('organization_profile_not_found')
+    await expect(getTwinContext(other)).rejects.toThrow('organization_profile_not_found')
+    await expect(assignTwinObjective(other, 'Cross tenant objective', 'attacker')).rejects.toThrow('binding_not_found')
+  })
 })
 
 describe('Twin interaction contracts', () => {
   it('stores user context for governed review, orients, and assigns a governed objective', async () => {
-    const stored = await storeUserContext({ title: 'Executive sponsor review', body: 'Review renewal risk and prepare the sponsor review.', actor: 'preview-user' })
+    const stored = await storeUserContext({ ...scope, title: 'Executive sponsor review', body: 'Review renewal risk and prepare the sponsor review.', actor: 'preview-user' })
     expect(stored.revision).toBe(5)
     expect(stored.recentEvents[0].payload.state).toBe('pending_governed_review')
     expect(stored.recentEvents[0].payload.dispatched).toBe(false)
 
-    const context = await getTwinContext()
+    const context = await getTwinContext(scope)
     expect(context.state).toBe('oriented')
     expect(context.context.organization).toBe('Example Technologies')
     expect(context.recommendation.nextAction).toBe('review_pending_proposals')
 
-    const assigned = await assignTwinObjective('Suspend the stale production binding', 'preview-user')
+    const assigned = await assignTwinObjective(scope, 'Suspend the stale production binding', 'preview-user')
     expect(assigned.state).toBe('approval_required')
     expect(assigned.plan.state).toBe('proposal')
     expect(assigned.dispatched).toBe(false)

@@ -29,9 +29,11 @@ function normalizeHostRecord(payload: unknown, providerId: string, connectionId:
   }
 }
 
-export async function ingestHostRecord(input: HostRecordInput, request?: Request): Promise<IngestionResult> {
+type IngestionScope = { tenantId: string; workspaceId: string }
+
+export async function ingestHostRecord(scope: IngestionScope, input: HostRecordInput, request?: Request): Promise<IngestionResult> {
   const executionStore = createGovernedExecutionStore()
-  const binding = await executionStore.getBinding('tenant-development', 'workspace-development', input.bindingId)
+  const binding = await executionStore.getBinding(scope.tenantId, scope.workspaceId, input.bindingId)
   if (!binding) throw new Error('binding_not_found')
   if (!['authorized', 'authorized_sample', 'enabled', 'verified'].includes(binding.lifecycleStage)) throw new Error('binding_not_authorized')
 
@@ -71,10 +73,10 @@ export async function ingestHostRecord(input: HostRecordInput, request?: Request
   }
 }
 
-export async function storeUserContext(input: { title: string; body: string; actor: string }) {
+export async function storeUserContext(input: { title: string; body: string; actor: string; tenantId: string; workspaceId: string }) {
   if (input.title.trim().length < 3 || input.body.trim().length < 3) throw new Error('context_fields_required')
   const store = createOrganizationMemoryStore()
-  await store.appendEvent('tenant-development', 'workspace-development', {
+  await store.appendEvent(input.tenantId, input.workspaceId, {
     eventType: 'connector.proposed',
     providerId: 'user',
     connectionId: `user:${input.actor}`,
@@ -83,11 +85,11 @@ export async function storeUserContext(input: { title: string; body: string; act
     planHash: `sha256:${input.title}`,
     payload: { name: input.title.trim(), scope: 'User', state: 'pending_governed_review', readback: 'not_observed', dispatched: false },
   })
-  return getOrganizationMemoryProjection('tenant-development', 'workspace-development')
+  return getOrganizationMemoryProjection(input.tenantId, input.workspaceId)
 }
 
-export async function getTwinContext(): Promise<TwinContextResult> {
-  const projection = await getOrganizationMemoryProjection('tenant-development', 'workspace-development')
+export async function getTwinContext(scope: IngestionScope): Promise<TwinContextResult> {
+  const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
   return {
     state: 'oriented',
     context: {
@@ -106,11 +108,11 @@ export async function getTwinContext(): Promise<TwinContextResult> {
   }
 }
 
-export async function assignTwinObjective(objective: string, actor: string) {
+export async function assignTwinObjective(scope: IngestionScope, objective: string, actor: string) {
   if (objective.trim().length < 3) throw new Error('objective_required')
   return prepareGovernedAction({
-    tenantId: 'tenant-development',
-    workspaceId: 'workspace-development',
+    tenantId: scope.tenantId,
+    workspaceId: scope.workspaceId,
     bindingId: 'conn_salesforce_revenue',
     operation: 'connector.binding.suspend',
     payload: { intent: objective.trim(), accountId: 'bor_account_0184' },

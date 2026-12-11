@@ -40,6 +40,9 @@ export async function provisionOnboarding(planHash: string, request: Request) {
   const { principal, reason } = await resolveOneAuthPrincipal(request);
   if (!principal) return { state: "authentication_required" as const, planHash, provisioned: false, reason: reason ?? "one_auth_required" };
   if (principal.profile !== plan.requestedProfile) return { state: "profile_scope_mismatch" as const, planHash, provisioned: false, reason: "onboarding_profile_changed" };
+  if (principal.tenantId !== plan.organization || principal.workspaceId !== plan.workspace) {
+    return { state: "runtime_scope_mismatch" as const, planHash, provisioned: false, reason: "onboarding_scope_mismatch" };
+  }
   const provisioningUrl = process.env.PLATFORM_PROVISIONING_URL;
   if (!provisioningUrl) return { state: "unavailable" as const, planHash, provisioned: false, reason: "platform_provisioning_not_configured" };
   try {

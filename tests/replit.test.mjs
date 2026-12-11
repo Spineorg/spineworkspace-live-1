@@ -3,9 +3,18 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { validateReplitConfig } from '../tools/replit-config.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
+
+test('Replit configuration rejects HTML responses before deployment preflight', () => {
+  const config = read('.replit')
+  assert.deepEqual(validateReplitConfig(config), { externalPorts: 1 })
+  for (const html of ['<!doctype html><html><body>Bad gateway</body></html>', '<html><head></head><body>Login</body></html>']) {
+    assert.throws(() => validateReplitConfig(html), /expected TOML but received HTML/)
+  }
+})
 
 test('Replit configuration has one public port and governed migrations', () => {
   const config = read('.replit')

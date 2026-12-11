@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent, lazy, Suspense } from 'react'
 import { AppWindow, ArrowRight, FileText, LayoutDashboard, LockKeyhole, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import { SignInButton } from '@clerk/react'
 import { domainViews, objectives, roleDomains, roles, type BusinessModel } from './data'
@@ -7,9 +7,39 @@ import { TwinActions } from './TwinActions'
 import { fetchOrganizationMemory, platformModuleUrl, proposeOrganizationConnector } from './memory'
 import type { AddOrganizationConnectorInput, OrganizationMemoryProjection } from '@contracts/organization-memory'
 
+const CustomerZeroWorkspace = lazy(() => import('./CustomerZeroWorkspace'))
+
 type MemoryStatus = 'loading' | 'ready' | 'error' | 'authentication_required'
+type AppRoute = 'workbench' | 'customer-zero'
+
+function getHashRoute(): AppRoute {
+  const hash = window.location.hash
+  if (hash.startsWith('#/workbench')) return 'workbench'
+  if (hash.startsWith('#/customer-zero')) return 'customer-zero'
+  return 'workbench'
+}
 
 export default function App() {
+  const [route, setRoute] = useState<AppRoute>(getHashRoute)
+
+  useEffect(() => {
+    const onHashChange = () => setRoute(getHashRoute())
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  if (route === 'customer-zero') {
+    return (
+      <Suspense fallback={<div className="cz-state"><RefreshCw size={20} className="cz-spin" />Loading Customer Zero Workspace…</div>}>
+        <CustomerZeroWorkspace />
+      </Suspense>
+    )
+  }
+
+  return <WorkbenchApp />
+}
+
+function WorkbenchApp() {
   const [projection, setProjection] = useState<OrganizationMemoryProjection | null>(null)
   const [status, setStatus] = useState<MemoryStatus>('loading')
   const [error, setError] = useState('')
@@ -94,6 +124,7 @@ export default function App() {
       <div className="wb-scope"><LockKeyhole size={14} /><span>One Auth · shared Platform context</span></div>
       <label>Role<select aria-label="Onboarding role" value={role} onChange={event => selectRole(event.target.value)}>{roles.map(item => <option key={item}>{item}</option>)}</select></label>
       <label>Business model<select aria-label="Business model" value={businessModel} onChange={event => setBusinessModel(event.target.value as BusinessModel)}><option value="product">Product-based</option><option value="service">Service-based</option><option value="hybrid">Hybrid</option></select></label>
+      <button className="cz-legacy-link" style={{marginLeft:'auto'}} onClick={() => { window.location.hash = '#/customer-zero' }}>Customer Zero</button>
     </header>
 
     <div className="wb-context"><div><span>Organization</span><strong>{projection?.profile.organization || 'Projection loading'}</strong><small>{projection ? `${projection.profile.tenantId} · ${projection.profile.workspaceId} · ${role}` : 'Loading the organization memory projection'}</small></div><div className="wb-kpis">{kpis.map(item => <span key={item.id}><strong>{item.target}</strong><small>{item.label}</small></span>)}</div></div>
@@ -101,11 +132,11 @@ export default function App() {
     <MemoryPanel projection={projection} status={status} error={error} onRefresh={() => { void refresh() }} onAdd={() => setAddOpen(true)} />
     <TwinActions onProjection={setProjection} />
 
-    <nav className="wb-domain-tabs" aria-label="Authorized workbench domains">{domains.map(id => <button key={id} className={domainId === id ? 'active' : ''} onClick={() => selectDomain(id)}>{domainViews[id][0].domainLabel}</button>)}</nav>
+    <nav className="wb-domain-tabs" aria-label="Authorized workbench domains">{domains.map(id => <button key={id} className={domainId === id ? 'active' : ''} onClick={() => selectDomain(id)}>{domainViews[id]?.[0]?.domainLabel ?? id}</button>)}</nav>
     <div className="wb-modebar"><div><button className={mode === 'Application' ? 'active' : ''} onClick={() => setMode('Application')}><LayoutDashboard size={14} />Application Mode</button><button className={mode === 'Canvas' ? 'active' : ''} onClick={() => setMode('Canvas')}><FileText size={14} />Canvas Mode</button></div><span>{domains.length} authorized domains · same records in both modes</span></div>
 
     <main className="wb-main">
-      {mode === 'Application' ? <div className="wb-view-grid">{views.map((item, index) => <section key={`${item.domainId}-${item.title}`}><header><span>0{index + 1}</span><div><small>{item.domainLabel}</small><h2>{item.title}</h2><p>{item.description}</p></div></header><div className="wb-view-metric">{item.metric}</div><div className="wb-records">{item.sample.map((row, rowIndex) => <div key={`${row[0]}-${rowIndex}`}><strong>{row[0]}</strong><span>{row[1]}</span><small>{row[2]}</small></div>)}</div><button className="wb-preview" onClick={() => { setViewIndex(index); setMode('Canvas') }}>Preview {item.title}<ArrowRight size={14} /></button></section>)}</div> : <div className="wb-canvas"><aside>{views.map((item, index) => <button key={item.title} className={viewIndex === index ? 'active' : ''} onClick={() => setViewIndex(index)}><span>0{index + 1}</span><strong>{item.title}</strong><small>{item.metric}</small></button>)}</aside>{view && <section className="wb-document"><header><div><span>{view.domainLabel} · Living business context</span><h1>{view.title}</h1><p>{view.description}</p></div><span className="wb-pill">{view.metric}</span></header><div className="wb-document-kpis">{kpis.map(item => <div key={item.id}><strong>{item.target}</strong><span>{item.label}</span><small>Organization objective</small></div>)}</div><div className="wb-document-records"><span>Connected records</span>{view.sample.map((row, rowIndex) => <div key={`${row[0]}-${rowIndex}`}><strong>{row[0]}</strong><p>{row[1]} · {row[2]}</p></div>)}</div><label className="wb-editor"><span>Working note</span><textarea value={draft} onChange={event => setDraft(event.target.value)} rows={5} /></label><footer><button onClick={() => { localStorage.setItem('spine-workbench-draft', draft); notify('Draft saved locally. No canonical write occurred.') }}>Save local draft</button><button className="wb-primary" onClick={() => { window.open(platformModuleUrl(view.nextModule), '_blank', 'noopener,noreferrer') }}>Open related Platform evidence<ArrowRight size={14} /></button></footer></section>}</div>}
+      {mode === 'Application' ? <div className="wb-view-grid">{views.map((item, index) => <section key={`${item.domainId}-${item.title}`}><header><span>0{index + 1}</span><div><small>{item.domainLabel}</small><h2>{item.title}</h2><p>{item.description}</p></div></header><div className="wb-view-metric">{item.metric}</div><div className="wb-records">{item.sample.map((row, rowIndex) => <div key={`${row[0]}-${rowIndex}`}><strong>{row[0]}</strong><span>{row[1]}</span><small>{row[2]}</small></div>)}</div><button className="wb-preview" onClick={() => { setViewIndex(index); setMode('Canvas') }}>Preview {item.title}<ArrowRight size={14} /></button></section>)}</div> : <div className="wb-canvas"><aside>{views.map((item, index) => <button key={item.title} className={viewIndex === index ? 'active' : ''} onClick={() => setViewIndex(index)}><span>0{index + 1}</span><strong>{item.title}</strong><small>{item.metric}</small></button>)}</aside>{view && <section className="wb-document"><header><div><span>{view.domainLabel} · Living business context</span><h1>{view.title}</h1><p>{view.description}</p></div><span className="wb-pill">{view.metric}</span></header><div className="wb-document-kpis">{kpis.map(item => <div key={item.id}><strong>{item.target}</strong><span>{item.label}</span><small>Organization objective</small></div>)}</div><div className="wb-document-records"><span>Connected records</span>{view.sample.map((row, rowIndex) => <div key={`${row[0]}-${rowIndex}`}><strong>{row[0]}</strong><p>{row[1]} · {row[2]}</p></div>)}</div><label className="wb-editor"><span>Working note</span><textarea value={draft} onChange={event => setDraft(event.target.value)} rows={5} /></label><footer><button onClick={() => { localStorage.setItem('spine-workbench-draft', draft); notify('Draft saved locally. No canonical write occurred.') }}>Save local draft</button><button className="wb-primary" onClick={() => { window.open(platformModuleUrl(view.nextModule), '_blank', 'noopener,noreferrer') }}>Open related module<ArrowRight size={14} /></button></footer></section>}</div>}
     </main>
 
     <footer className="wb-boundary"><div><AppWindow size={16} /><span><strong>Separate Workbench application</strong><small>Shared identity, context, role configuration, and governance—not the Platform shell.</small></span></div><div><Sparkles size={16} /><span><strong>AI Workbench</strong><small>Role-aware Twin and governed proposals.</small></span></div><button onClick={() => { window.open(platformModuleUrl('overview'), '_blank', 'noopener,noreferrer') }}>Open Platform<ArrowRight size={14} /></button></footer>
