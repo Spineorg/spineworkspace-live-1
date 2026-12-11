@@ -58,7 +58,7 @@ After the sessions, these fixes:
   - MCP connector 202 + 19; execution 2/2; all package tests 101/101.
   - Workbench build.
 - **Repository tests:** contracts, deployment, sandbox, cloud sandbox, fixes, Atlassian, Cursor, Kimi Code, Buildx cloud and pipeline, GCP and security tests pass. The release check, SBOM and deploy check also pass.
-- **Still failing:** the binding-compiler test in `tests/replit.test.mjs` (gap 1 below).
+- **Binding compiler:** it now takes its runtime gates from the Platform's own vendored evaluator (`apps/platform/contracts/marketplace-bindings/runtime-binding.mjs`), not from the marketplace's missing `lib/runtime-binding.mjs`. The platform router already uses that evaluator. Against the marketplace at `f280b53`, the compiler regenerates all four committed binding files byte for byte. `tools/checkout-marketplace.sh` checks out that pinned catalog, and both GitHub Actions and Bitbucket Pipelines now run it before the tests.
 
 ## Kept out of the codebase
 
@@ -73,7 +73,6 @@ These are in the export but are not part of this repository:
 
 ## Known gaps
 
-1. **`lib/runtime-binding.mjs` is missing from `NirmalPrinceJ/spine-marketplace`.** The binding compiler test needs it.
-2. **The platform-repo agent work (`2ef4a4f`) was never pushed.** `task/agent-skill-billing` on `spineworkspace-live` has no commits beyond `main`.
-3. **`NirmalPrinceJ/spineworkspace-live-1` was not compared.** It could not be attached alongside this repository.
-4. **Other hidden-file edits from Kimi, if any, are unknown.** The repository's existing hidden files (`.github/`, `.agents/`, `.replit`, other `.env.example` files) are kept as they were. Any changes Kimi made to them, such as skill updates under `.agents/`, cannot be recovered from the export.
+1. **The platform-repo agent work (`2ef4a4f`) was never pushed.** `task/agent-skill-billing` on `spineworkspace-live` has no commits beyond `main`.
+2. **`NirmalPrinceJ/spineworkspace-live-1` was not compared.** It could not be attached alongside this repository.
+3. **Other hidden-file edits from Kimi, if any, are unknown.** The repository's existing hidden files (`.github/`, `.agents/`, `.replit`, other `.env.example` files) are kept as they were. Any changes Kimi made to them, such as skill updates under `.agents/`, cannot be recovered from the export.

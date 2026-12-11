@@ -6,7 +6,9 @@ const repoRoot = new URL('../../..', import.meta.url).pathname;
 const root = process.env.SPINE_MARKETPLACE_ROOT || resolve(repoRoot, '..', '..', 'spine-marketplace');
 const out = resolve(repoRoot, 'apps/platform/contracts/marketplace-bindings');
 const { createCatalogConsumer } = await import(join(root, 'lib/catalog-consumer.mjs'));
-const { profileOrder, runtimeRequirements } = await import(join(root, 'lib/runtime-binding.mjs'));
+// Runtime gates come from the Platform's revision-pinned evaluator (also used by platform-router at runtime),
+// so compile-time and runtime binding rules cannot drift. The marketplace supplies only the catalog.
+const { profileOrder, runtimeRequirements } = await import(join(out, 'runtime-binding.mjs'));
 const read = path => JSON.parse(readFileSync(join(root, path), "utf8"));
 const external = read("marketplace/external/marketplace.json");
 const internal = read("marketplace/internal/marketplace.json");
