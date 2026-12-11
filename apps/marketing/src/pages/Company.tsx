@@ -1,7 +1,7 @@
 import { ArrowUpRight } from 'lucide-react'
 import { contactHref } from '../data/content'
 import { companyPrinciples } from '../data/content'
-import { FinalCta, PageHero, SectionTitle } from '../components/Marketing'
+import { FinalCta, PageHero, SectionTitle, TextLink } from '../components/Marketing'
 
 export default function Company() {
   return (
@@ -26,6 +26,20 @@ export default function Company() {
           <div className="company-story-copy">
             <p>Teams gained a system for every function, a model for every task, and an interface for every workflow. The operational story still depends on people copying context between them.</p>
             <p>We are building the shared platform and human working surfaces that keep that story intact—from the source record to the AI proposal to the verified outcome.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="section company-practice-section">
+        <div className="site-container company-practice-grid">
+          <div>
+            <p className="mono-label">INTEGRATION-LED FROM EXPERIENCE</p>
+            <h2>The person mapping the business problem understands the integration behind it.</h2>
+          </div>
+          <div className="company-practice-copy">
+            <p>SpineWorkspace is founded by an enterprise customer-success and integration architect. That background shapes how we work: understand the operating decision, identify the systems of record, establish the API and access boundaries, and make the resulting KPI useful where people work.</p>
+            <p>The same team can provide the Platform and the implementation service, so integration architecture does not get handed off as somebody else’s problem.</p>
+            <TextLink to="/services">See Platform Services</TextLink>
           </div>
         </div>
       </section>

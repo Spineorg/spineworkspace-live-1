@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
-import { FinalCta, PageHero, SectionTitle } from '../components/Marketing'
+import { FinalCta, PageHero, SectionTitle, TextLink } from '../components/Marketing'
 import { EvidenceStates } from '../components/ProductVisuals'
 import { platformCapabilities } from '../data/content'
 
@@ -51,6 +51,25 @@ export default function Platform() {
         </div>
       </section>
 
+      <section className="section platform-services-bridge">
+        <div className="site-container platform-services-grid">
+          <div>
+            <p className="mono-label">PLATFORM + PRACTITIONER SERVICES</p>
+            <h2>Software alone does not finish the integration.</h2>
+          </div>
+          <div className="platform-services-copy">
+            <p>We help you map the application landscape, implement the connections, define meaningful KPIs, and deliver the result through Workbench or your own frontend. Your systems of record stay in place.</p>
+            <div className="platform-service-list">
+              <span>Integration architecture</span>
+              <span>Connector implementation</span>
+              <span>KPI intelligence</span>
+              <span>Workbench & frontend enablement</span>
+            </div>
+            <TextLink to="/services">Explore Platform Services</TextLink>
+          </div>
+        </div>
+      </section>
+
       <section className="section lifecycle-section">
         <div className="site-container lifecycle-grid">
           <div className="lifecycle-copy">
@@ -96,8 +115,8 @@ export default function Platform() {
       </section>
 
       <FinalCta
-        title="Map your first connected workflow."
-        copy="Start with one system boundary, one operational decision, and one outcome that needs proof. We’ll work through the flow with you."
+        title="Start with the applications you already have."
+        copy="Bring the business question, the source systems, and the KPI you need. We’ll map the integration work and the right place to use the result."
       />
     </>
   )
