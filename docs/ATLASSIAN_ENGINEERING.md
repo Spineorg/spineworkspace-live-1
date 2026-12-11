@@ -49,6 +49,14 @@ The `mirror-github` custom pipeline is manual and represents the release approva
 
 The manual mirror step does not deploy applications, activate production infrastructure, grant agent authority, or imply provider reconciliation. `GITHUB_TOKEN` must have Contents Read and Write for the target repository and must never be printed.
 
+## Multi-platform Buildx Cloud publication
+
+The manual `buildx-cloud` pipeline builds `linux/amd64` and `linux/arm64` images using Docker Build Cloud and pushes the resulting image tag. Required deployment variables are `DOCKER_ACCOUNT`, `CLOUD_BUILDER_NAME`, `DOCKER_ACCESS_TOKEN`, and the built-in `BITBUCKET_REPO_SLUG`. The access token is read through `--password-stdin` and is never printed or committed.
+
+The pipeline uses `BITBUCKET_REPO_SLUG` as the default image name. Set `DOCKER_IMAGE_NAME` when a fully qualified registry path is required. The cloud builder is created only when missing; an existing builder is selected with `docker buildx use`.
+
+This is a registry publication step, not application deployment. It requires a manual trigger and does not start containers, activate production infrastructure, or establish provider reconciliation. Docker CLI and Buildx are unavailable in this sandbox, so no builder login, image build, or registry push was executed here.
+
 ## Customer Zero — Engineering & Delivery
 
 The initial Engineering & Delivery discovery contract connects:

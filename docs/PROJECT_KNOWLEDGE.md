@@ -410,7 +410,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
-- 268 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor, Kimi Code and Buildx Cloud setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- 271 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, Atlassian, Cursor, Kimi Code and Buildx Cloud setup, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
 - zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
 - cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
 - strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations
@@ -602,7 +602,7 @@ Platform tRPC exposes `mappingStudio.catalog` and `mappingStudio.preview`. Authe
 
 `docs/ATLASSIAN_ENGINEERING.md` defines the repository-side Atlassian operating model. Jira, Bitbucket, Bitbucket Pipelines, Confluence, Product Discovery, and Rovo are mapped into existing category/resource contracts without changing the 29-tool public MCP boundary. Rovo and Jira Coding Agent remain unbound until entitlement and invocation evidence exists.
 
-`bitbucket-pipelines.yml` runs parallel build/test and security/evidence gates. Its manual `mirror-github` flow preserves remote ancestry with `--allow-unrelated-histories -s ours` and uses an authorization header rather than credential-bearing repository URLs. No previous pipeline failure is treated as resolved without independent observation, and no deployment or production activation is implied.
+`bitbucket-pipelines.yml` runs parallel build/test and security/evidence gates. The manual `buildx-cloud` pipeline authenticates through stdin, creates or selects the named cloud builder, and publishes `linux/amd64` and `linux/arm64` images with deployment variables only. Its manual `mirror-github` flow preserves remote ancestry with `--allow-unrelated-histories -s ours` and uses an authorization header rather than credential-bearing repository URLs. No previous pipeline failure is treated as resolved without independent observation, and no deployment or production activation is implied.
 
 
 ## 21. Cursor Cloud Agent setup

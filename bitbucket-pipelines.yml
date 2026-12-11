@@ -39,6 +39,25 @@ pipelines:
         - step: *validate-runtime
         - step: *validate-evidence
   custom:
+    buildx-cloud:
+      - step:
+          name: Build and publish multi-platform image
+          image: docker:cli
+          trigger: manual
+          services:
+            - docker
+          script:
+            - ': "${DOCKER_ACCOUNT:?DOCKER_ACCOUNT is required}"'
+            - ': "${CLOUD_BUILDER_NAME:?CLOUD_BUILDER_NAME is required}"'
+            - ': "${DOCKER_ACCESS_TOKEN:?DOCKER_ACCESS_TOKEN is required}"'
+            - ': "${BITBUCKET_REPO_SLUG:?BITBUCKET_REPO_SLUG is required}"'
+            - echo "$DOCKER_ACCESS_TOKEN" | docker login --username "$DOCKER_ACCOUNT" --password-stdin
+            - BUILDER_NAME="cloud-${DOCKER_ACCOUNT}-${CLOUD_BUILDER_NAME}"
+            - if ! docker buildx inspect "$BUILDER_NAME" >/dev/null 2>&1; then docker buildx create --use --driver cloud "${DOCKER_ACCOUNT}/${CLOUD_BUILDER_NAME}"; else docker buildx use "$BUILDER_NAME"; fi
+            - IMAGE_NAME="${DOCKER_IMAGE_NAME:-$BITBUCKET_REPO_SLUG}"
+            - docker buildx build --platform linux/amd64,linux/arm64 --push --tag "$IMAGE_NAME" .
+          # Manual trigger is the registry publication approval. No local Docker build or deployment is performed.
+
     mirror-github:
       - step:
           name: Reconcile and mirror verified source to GitHub

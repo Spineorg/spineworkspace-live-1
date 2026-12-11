@@ -19,6 +19,8 @@ bash .cursor/cloud-build.sh
 
 Set `SPINE_BUILDX_PUSH=1` only after registry authorization and an explicit publication decision. Cloud Build offloads image construction; it does not provide a persistent runtime, start a container, or activate a Kimi remote environment. Docker CLI and Buildx are unavailable in the current sandbox, so no cloud build was executed or claimed here.
 
+For multi-platform publication, use the manual `buildx-cloud` Bitbucket pipeline. It uses deployment variables for Docker account, cloud-builder name, and access token, builds `linux/amd64` and `linux/arm64`, and pushes only after the manual approval trigger. The default image name is `BITBUCKET_REPO_SLUG`; set `DOCKER_IMAGE_NAME` when a fully qualified registry path is required. No token, builder, image build, or registry push was performed in this sandbox.
+
 ## Start the agent container
 
 For local development only, start the Compose profile from the repository root:
