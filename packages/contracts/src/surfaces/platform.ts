@@ -1,0 +1,692 @@
+/**
+ * Platform Surface Contracts — Standardized Namespace
+ *
+ * All projection IDs use platform.* namespace
+ * Version: 1.0.0
+ */
+
+import { SurfaceBackendContract } from "./types";
+
+export const integrationManagerSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "integration-manager",
+  route: "/app/platform/integrations",
+  label: "Integration Manager",
+  projectionId: "platform.integrations",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_connection_instance",
+  primaryTable: "spine_connection_instances",
+  supportingTables: [
+    "spine_connectors",
+    "spine_discovery_runs",
+    "spine_webhook_endpoints",
+    "spine_poll_definitions",
+    "spine_sync_definitions",
+    "spine_connector_health",
+    "spine_connector_bindings",
+    "spine_secret_references",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "integration.create-connection",
+      commandVersion: "1.0.0",
+      capabilityId: "integration.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "integration.update-connection",
+      commandVersion: "1.0.0",
+      capabilityId: "integration.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "integration.delete-connection",
+      commandVersion: "1.0.0",
+      capabilityId: "integration.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "integration.test-connection",
+      commandVersion: "1.0.0",
+      capabilityId: "integration.test",
+      authority: "user",
+      governanceRequired: false,
+    },
+    {
+      commandId: "integration.sync-now",
+      commandVersion: "1.0.0",
+      capabilityId: "sync.execute",
+      authority: "user",
+      governanceRequired: false,
+    },
+  ],
+  runtime: {
+    queue: "connector-runtime",
+    publishEvents: [
+      { eventType: "integration.connection.created", version: "1.0.0" },
+      { eventType: "integration.connection.updated", version: "1.0.0" },
+      { eventType: "integration.connection.deleted", version: "1.0.0" },
+      { eventType: "integration.sync.completed", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "connector.discovery.completed", supportedVersions: ">=1.0.0 <2.0.0" },
+      { eventType: "capability.availability.changed", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    idempotencyScope: "tenant:integration:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const connectorMarketplaceSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "connector-marketplace",
+  route: "/app/platform/connector-marketplace",
+  label: "Connected Ecosystem",
+  projectionId: "platform.connector-marketplace",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_connector_catalog",
+  primaryTable: "spine_connector_catalog",
+  supportingTables: [
+    "spine_connector_versions",
+    "spine_connector_reviews",
+    "spine_connector_installations",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "marketplace.install-connector",
+      commandVersion: "1.0.0",
+      capabilityId: "marketplace.install",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "marketplace.uninstall-connector",
+      commandVersion: "1.0.0",
+      capabilityId: "marketplace.install",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "marketplace.review-connector",
+      commandVersion: "1.0.0",
+      capabilityId: "marketplace.review",
+      authority: "user",
+      governanceRequired: false,
+    },
+  ],
+  runtime: {
+    queue: "marketplace-operations",
+    publishEvents: [
+      { eventType: "marketplace.connector.installed", version: "1.0.0" },
+      { eventType: "marketplace.connector.uninstalled", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "connector.catalog.updated", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    idempotencyScope: "tenant:marketplace:command:idempotency-key",
+    reprocessingPolicy: "automatic",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const activationHubSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "activation-hub",
+  route: "/app/platform/activation",
+  label: "Activation Hub",
+  projectionId: "platform.activation",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_activation_definition",
+  primaryTable: "spine_activation_definitions",
+  supportingTables: [
+    "spine_activation_runs",
+    "spine_activation_steps",
+    "spine_activation_bindings",
+    "spine_activation_evidence",
+    "spine_discovery_runs",
+    "spine_projection_views",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "activation.create-definition",
+      commandVersion: "1.0.0",
+      capabilityId: "activation.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "activation.run",
+      commandVersion: "1.0.0",
+      capabilityId: "activation.execute",
+      authority: "user",
+      governanceRequired: false,
+    },
+    {
+      commandId: "activation.approve-step",
+      commandVersion: "1.0.0",
+      capabilityId: "activation.approve",
+      authority: "manager",
+      governanceRequired: true,
+    },
+  ],
+  runtime: {
+    queue: "activation-runtime",
+    publishEvents: [
+      { eventType: "activation.started", version: "1.0.0" },
+      { eventType: "activation.completed", version: "1.0.0" },
+      { eventType: "activation.step.approved", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "connector.connected", supportedVersions: ">=1.0.0 <2.0.0" },
+      { eventType: "discovery.completed", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    idempotencyScope: "tenant:activation:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const capabilityManagerSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "capability-manager",
+  route: "/app/platform/capabilities",
+  label: "Capability Manager",
+  projectionId: "platform.capabilities",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_capability",
+  primaryTable: "spine_capabilities",
+  supportingTables: [
+    "spine_capability_implementations",
+    "spine_capability_bindings",
+    "spine_capability_requirements",
+    "spine_capability_role_matrix",
+    "spine_capability_connector_matrix",
+    "spine_capability_policy_matrix",
+    "spine_capability_runs",
+    "spine_capability_run_steps",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "capability.register",
+      commandVersion: "1.0.0",
+      capabilityId: "capability.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "capability.bind-implementation",
+      commandVersion: "1.0.0",
+      capabilityId: "capability.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "capability.set-policy",
+      commandVersion: "1.0.0",
+      capabilityId: "capability.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+  ],
+  runtime: {
+    queue: "capability-runtime",
+    publishEvents: [
+      { eventType: "capability.registered", version: "1.0.0" },
+      { eventType: "capability.bound", version: "1.0.0" },
+      { eventType: "capability.policy.updated", version: "1.0.0" },
+    ],
+    consumeEvents: [{ eventType: "provider.registered", supportedVersions: ">=1.0.0 <2.0.0" }],
+    idempotencyScope: "tenant:capability:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const mcpPoolSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "mcp-pool",
+  route: "/app/platform/mcp-pool",
+  label: "MCP Pool",
+  projectionId: "platform.mcp-pool",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_mcp_server",
+  primaryTable: "spine_mcp_servers",
+  supportingTables: [
+    "spine_mcp_routes",
+    "spine_mcp_tools",
+    "spine_mcp_resources",
+    "spine_mcp_prompts",
+    "spine_mcp_bindings",
+    "spine_mcp_health",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "mcp.register-server",
+      commandVersion: "1.0.0",
+      capabilityId: "mcp.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "mcp.bind-tool",
+      commandVersion: "1.0.0",
+      capabilityId: "mcp.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+  ],
+  runtime: {
+    queue: "mcp-runtime",
+    publishEvents: [
+      { eventType: "mcp.server.registered", version: "1.0.0" },
+      { eventType: "mcp.tool.bound", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "capability.availability.changed", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    stream: "mcp-tool-invocations",
+    idempotencyScope: "tenant:mcp:command:idempotency-key",
+    reprocessingPolicy: "automatic",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const aiModelsSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "ai-models",
+  route: "/app/platform/ai-models",
+  label: "AI Models",
+  projectionId: "platform.ai-models",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_model_registry",
+  primaryTable: "spine_model_registry",
+  supportingTables: [
+    "spine_model_providers",
+    "spine_model_bindings",
+    "spine_model_policies",
+    "spine_model_usage",
+    "spine_model_quotas",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "ai-model.register",
+      commandVersion: "1.0.0",
+      capabilityId: "ai-model.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "ai-model.set-policy",
+      commandVersion: "1.0.0",
+      capabilityId: "ai-model.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+  ],
+  runtime: {
+    queue: "ai-model-runtime",
+    publishEvents: [
+      { eventType: "ai-model.registered", version: "1.0.0" },
+      { eventType: "ai-model.policy.updated", version: "1.0.0" },
+    ],
+    consumeEvents: [{ eventType: "provider.registered", supportedVersions: ">=1.0.0 <2.0.0" }],
+    idempotencyScope: "tenant:ai-model:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const knowledgeSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "knowledge",
+  route: "/app/platform/knowledge",
+  label: "Knowledge",
+  projectionId: "platform.knowledge",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_knowledge_item",
+  primaryTable: "spine_knowledge_items",
+  supportingTables: [
+    "spine_knowledge_chunks",
+    "spine_embeddings",
+    "spine_evidence",
+    "spine_entity_relationships",
+    "spine_blobs",
+    "spine_document_shares",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "knowledge.ingest",
+      commandVersion: "1.0.0",
+      capabilityId: "knowledge.ingest",
+      authority: "user",
+      governanceRequired: false,
+    },
+    {
+      commandId: "knowledge.share",
+      commandVersion: "1.0.0",
+      capabilityId: "knowledge.share",
+      authority: "user",
+      governanceRequired: false,
+    },
+  ],
+  runtime: {
+    queue: "knowledge-pipeline",
+    publishEvents: [
+      { eventType: "knowledge.ingested", version: "1.0.0" },
+      { eventType: "knowledge.shared", version: "1.0.0" },
+    ],
+    consumeEvents: [{ eventType: "document.updated", supportedVersions: ">=1.0.0 <2.0.0" }],
+    idempotencyScope: "tenant:knowledge:command:idempotency-key",
+    reprocessingPolicy: "automatic",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: true, role: true, department: true },
+};
+
+export const memoryContinuitySurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "memory-continuity",
+  route: "/app/platform/memory-continuity",
+  label: "Memory & Continuity",
+  projectionId: "platform.memory-continuity",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_memory_item",
+  primaryTable: "spine_memory_items",
+  supportingTables: [
+    "spine_memory_candidates",
+    "spine_memory_promotions",
+    "spine_continuity_runs",
+    "spine_continuity_checkpoints",
+    "spine_continuity_episodes",
+    "spine_reconciliation_records",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "memory.promote",
+      commandVersion: "1.0.0",
+      capabilityId: "memory.promote",
+      authority: "human_approval",
+      governanceRequired: true,
+    },
+    {
+      commandId: "continuity.checkpoint",
+      commandVersion: "1.0.0",
+      capabilityId: "continuity.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+  ],
+  runtime: {
+    queue: "continuity-runtime",
+    publishEvents: [
+      { eventType: "memory.promoted", version: "1.0.0" },
+      { eventType: "continuity.checkpoint.created", version: "1.0.0" },
+    ],
+    consumeEvents: [{ eventType: "entity.lifecycle.changed", supportedVersions: ">=1.0.0 <2.0.0" }],
+    idempotencyScope: "tenant:memory:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: true, role: false, department: false },
+};
+
+export const automationSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "automation",
+  route: "/app/platform/automation",
+  label: "Automation",
+  projectionId: "platform.automation",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_automation_definition",
+  primaryTable: "spine_automation_definitions",
+  supportingTables: [
+    "spine_automation_triggers",
+    "spine_automation_jobs",
+    "spine_automation_runs",
+    "spine_automation_steps",
+    "spine_capability_bindings",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "automation.create",
+      commandVersion: "1.0.0",
+      capabilityId: "automation.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "automation.trigger",
+      commandVersion: "1.0.0",
+      capabilityId: "automation.execute",
+      authority: "user",
+      governanceRequired: false,
+    },
+  ],
+  runtime: {
+    queue: "automation-runtime",
+    publishEvents: [
+      { eventType: "automation.created", version: "1.0.0" },
+      { eventType: "automation.triggered", version: "1.0.0" },
+      { eventType: "automation.completed", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "entity.lifecycle.changed", supportedVersions: ">=1.0.0 <2.0.0" },
+      { eventType: "capability.availability.changed", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    idempotencyScope: "tenant:automation:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const pipelinesSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "pipelines",
+  route: "/app/platform/pipelines",
+  label: "Pipelines",
+  projectionId: "platform.pipelines",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_pipeline_definition",
+  primaryTable: "spine_pipeline_definitions",
+  supportingTables: [
+    "spine_pipeline_stages",
+    "spine_pipeline_runs",
+    "spine_pipeline_run_steps",
+    "spine_pipeline_errors",
+    "spine_runtime_queues",
+    "spine_event_deliveries",
+    "spine_reprocess_runs",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "pipeline.create",
+      commandVersion: "1.0.0",
+      capabilityId: "pipeline.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "pipeline.run",
+      commandVersion: "1.0.0",
+      capabilityId: "pipeline.execute",
+      authority: "user",
+      governanceRequired: false,
+    },
+    {
+      commandId: "pipeline.reprocess",
+      commandVersion: "1.0.0",
+      capabilityId: "pipeline.reprocess",
+      authority: "admin",
+      governanceRequired: true,
+    },
+  ],
+  runtime: {
+    queue: "pipeline-runtime",
+    publishEvents: [
+      { eventType: "pipeline.started", version: "1.0.0" },
+      { eventType: "pipeline.stage.completed", version: "1.0.0" },
+      { eventType: "pipeline.completed", version: "1.0.0" },
+      { eventType: "pipeline.failed", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "event.delivered", supportedVersions: ">=1.0.0 <2.0.0" },
+      { eventType: "queue.message.processed", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    idempotencyScope: "tenant:pipeline:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const governanceSurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "governance",
+  route: "/app/platform/governance",
+  label: "Governance",
+  projectionId: "platform.governance",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_policy",
+  primaryTable: "spine_policies",
+  supportingTables: [
+    "spine_approvals",
+    "spine_governance_decisions",
+    "spine_policy_exceptions",
+    "spine_authority_grants",
+    "spine_audit_log",
+    "spine_reprocess_requests",
+  ],
+  readMode: "projection",
+  commands: [
+    {
+      commandId: "governance.create-policy",
+      commandVersion: "1.0.0",
+      capabilityId: "governance.manage",
+      authority: "admin",
+      governanceRequired: true,
+    },
+    {
+      commandId: "governance.approve",
+      commandVersion: "1.0.0",
+      capabilityId: "governance.approve",
+      authority: "manager",
+      governanceRequired: true,
+    },
+    {
+      commandId: "governance.exception",
+      commandVersion: "1.0.0",
+      capabilityId: "governance.exception",
+      authority: "admin",
+      governanceRequired: true,
+    },
+  ],
+  runtime: {
+    queue: "governance-runtime",
+    publishEvents: [
+      { eventType: "governance.policy.created", version: "1.0.0" },
+      { eventType: "governance.approval.requested", version: "1.0.0" },
+      { eventType: "governance.decision.recorded", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "command.requires.approval", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    idempotencyScope: "tenant:governance:command:idempotency-key",
+    reprocessingPolicy: "governed",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const observabilitySurface: SurfaceBackendContract = {
+  contractVersion: "1.0.0",
+  navId: "observability",
+  route: "/app/platform/observability",
+  label: "Observability",
+  projectionId: "platform.observability",
+  projectionVersion: "1.0.0",
+  primaryEntityType: "spine_observability_signal",
+  primaryTable: "spine_observability_signals",
+  supportingTables: [
+    "spine_service_health",
+    "spine_health_checks",
+    "spine_metrics",
+    "spine_slo_definitions",
+    "spine_slo_measurements",
+    "spine_incidents",
+    "spine_incident_events",
+    "spine_alert_rules",
+    "spine_alert_deliveries",
+    "spine_queue_depth",
+    "spine_stream_lag",
+  ],
+  readMode: "aggregate",
+  commands: [
+    {
+      commandId: "observability.acknowledge-incident",
+      commandVersion: "1.0.0",
+      capabilityId: "observability.manage",
+      authority: "admin",
+      governanceRequired: false,
+    },
+    {
+      commandId: "observability.resolve-incident",
+      commandVersion: "1.0.0",
+      capabilityId: "observability.manage",
+      authority: "admin",
+      governanceRequired: false,
+    },
+  ],
+  runtime: {
+    queue: "observability-runtime",
+    publishEvents: [
+      { eventType: "observability.incident.acknowledged", version: "1.0.0" },
+      { eventType: "observability.incident.resolved", version: "1.0.0" },
+    ],
+    consumeEvents: [
+      { eventType: "health.check.failed", supportedVersions: ">=1.0.0 <2.0.0" },
+      { eventType: "slo.breached", supportedVersions: ">=1.0.0 <2.0.0" },
+    ],
+    idempotencyScope: "tenant:observability:command:idempotency-key",
+    reprocessingPolicy: "automatic",
+  },
+  availability: "mandatory",
+  scope: { tenant: true, workspace: true, user: false, role: true, department: false },
+};
+
+export const platformSurfaces = [
+  integrationManagerSurface,
+  connectorMarketplaceSurface,
+  activationHubSurface,
+  capabilityManagerSurface,
+  mcpPoolSurface,
+  aiModelsSurface,
+  knowledgeSurface,
+  memoryContinuitySurface,
+  automationSurface,
+  pipelinesSurface,
+  governanceSurface,
+  observabilitySurface,
+];
+
+export type { SurfaceBackendContract } from "./types";

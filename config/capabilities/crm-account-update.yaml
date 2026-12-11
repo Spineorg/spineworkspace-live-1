@@ -1,0 +1,23 @@
+# Configuration Fabric candidate — canonical resourceType / trait contract.
+# DO NOT treat as an active route until the config compiler and S5 trusted
+# binding lookup are wired. Tenant state is NOT stored in this YAML.
+version: 1
+capability:
+  id: crm.account.update@3
+  capabilityId: crm.account.update
+  businessObject: account
+  resourceType: crm.account
+  action: update
+  providerRef: "${provider:crm:account}"
+  traits:
+    - tenantScoped
+    - approvalRequired
+    - sourceReadback
+    - reconciliationRequired
+route_binding:
+  selection: tenant_workspace_account_authority
+  requireConfirmedConnection: true
+  requireFreshRevocationCheck: true
+  requireDelegationProofForNonHuman: true
+  allowedTransports: [connector, mcp, plugin, agent, host_api]
+  denyFallbackOnAuthorizationFailure: true
