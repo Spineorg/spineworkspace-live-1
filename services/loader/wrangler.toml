@@ -1,0 +1,240 @@
+name = "spineworkspace-loader"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+# Internal service: entry is authenticated by Gateway/Connector.
+workers_dev = false
+preview_urls = false
+
+# Observability (see docs/WORKERS_OBSERVABILITY_OTLP.md)
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# Secrets from Cloudflare Secrets Store — replace 1fd83fc5881e4cd296ae3c2fbe80693c (see docs/SECRETS_STORE_SETUP.md)
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# Produces to pipeline queue
+
+# [[secrets_store_secrets]]
+# binding = "GITHUB_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "GITHUB_TOKEN"
+
+# [[secrets_store_secrets]]
+# binding = "OPENAI_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENAI_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "GOOGLE_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "GOOGLE_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "XAI_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "XAI_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "OPENCODE_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENCODE_API_KEY"
+
+[[services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+
+[[queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+# KV for idempotency checks
+[[kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Shared extraction/job status used by Connector Sync and the Gateway.
+[[kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# D1 for connector cursors + dedup
+[[d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Cron trigger for polling connectors. Not attached on this deploy: the
+# account is at the Workers cron-trigger limit, and this handoff is host-push.
+# [triggers]
+# crons = ["*/5 * * * *"]
+
+# Service binding to connector for provider dispatch
+[[services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[env.test]
+name = "loader-test"
+workers_dev = false
+preview_urls = false
+
+[env.test.vars]
+ENVIRONMENT = "test"
+
+[[env.test.services]]
+binding = "MCP"
+service = "mcp-connector-test"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.test.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+[[env.test.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "19913b31b1c04e53bf009e521ed2d30c"
+
+[[env.test.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "ef7c584a2a354e94b840a8e1b72b58be"
+
+[[env.test.d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[env.prod]
+name = "spineworkspace-loader"
+workers_dev = false
+preview_urls = false
+
+[env.prod.vars]
+ENVIRONMENT = "prod"
+
+[[env.prod.services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.prod.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[env.prod.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Preserve the verified production Loader binding inventory. The eight previously
+# declared Secrets Store entries were never bound; enabling them requires a separate review.
+# Nango callbacks remain unavailable until the actual webhook signing key is configured.
+
+# Legacy CLI aliases retain complete bindings; release scripts use test/prod.
+[env.staging]
+name = "spineworkspace-loader-staging"
+workers_dev = false
+preview_urls = false
+
+[env.staging.vars]
+ENVIRONMENT = "test"
+
+[[env.staging.services]]
+binding = "MCP"
+service = "mcp-connector-test"
+
+[[env.staging.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.staging.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+[[env.staging.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "19913b31b1c04e53bf009e521ed2d30c"
+
+[[env.staging.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "ef7c584a2a354e94b840a8e1b72b58be"
+
+[[env.staging.d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[env.production]
+name = "spineworkspace-loader"
+workers_dev = false
+preview_urls = false
+
+[env.production.vars]
+ENVIRONMENT = "prod"
+
+[[env.production.services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+[[env.production.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.production.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[env.production.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.production.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.production.d1_databases]]
+binding = "EDGE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Match the reviewed prod alias: preserve the live binding inventory and keep
+# unrelated Secrets Store capabilities unbound until separately verified.
+
+[dev]
+inspector_port = 9251
+port = 8791

@@ -1,0 +1,62 @@
+{
+  "version": "spine-agent-clients.v1",
+  "description": "Coding-agent MCP projection (engineering plane, not the product marketplace). Every client loads the engineering profile's always_loaded servers, plus the extra servers listed for it here. Connection details always come from config/capabilities/mcp-global.json. scripts/mcp/render-agent-configs.mjs writes each client file and --check fails on drift; do not edit the client files by hand.",
+  "profile": "config/profiles/engineering.json",
+  "registry": "config/capabilities/mcp-global.json",
+  "eligibleStates": ["available", "configured", "authenticated"],
+  "overrides": {
+    "iw-spine": {
+      "headers": null,
+      "reason": "One Auth OAuth for every host (ADR-2026-11-26-01): the client signs in through auth.spineworkspace.com when the server answers 401. Host access keys and tenant headers are not sent by coding agents; the Gateway resolves the tenant."
+    },
+    "filesystem": {
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "env": null,
+      "reason": "Scoped to this repository checkout, not the developer's whole source folder."
+    }
+  },
+  "clients": [
+    {
+      "id": "claude-code",
+      "file": ".mcp.json",
+      "format": "claude-code",
+      "extra": []
+    },
+    {
+      "id": "cursor",
+      "file": ".cursor/mcp.json",
+      "format": "cursor",
+      "extra": [
+        "cloudflare-docs",
+        "cloudflare-bindings",
+        "cloudflare-builds",
+        "cloudflare-observability",
+        "cloudflare-browser",
+        "cloudflare-containers",
+        "mcp-server-neon",
+        "lovable",
+        "vercel",
+        "mintlify",
+        "mintlify-index",
+        "spineworkspace-docs",
+        "openaiDeveloperDocs",
+        "exa-code",
+        "google-drive",
+        "iw-mcppool-http"
+      ]
+    },
+    {
+      "id": "vscode",
+      "file": ".vscode/mcp.json",
+      "format": "vscode",
+      "extra": ["mcp-server-neon", "mintlify-index", "spineworkspace-docs", "supermemory-docs"]
+    },
+    {
+      "id": "opencode",
+      "file": "opencode.json",
+      "format": "opencode",
+      "extra": [],
+      "disabled": ["infisical"]
+    }
+  ]
+}

@@ -1,0 +1,229 @@
+name = "spineworkspace-hermes"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Observability
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# Service bindings — execution layer talks to the mesh.
+# GOVERN is the authority source: Hermes verifies every execution against it.
+[[services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+# CONNECTOR owns provider credentials and protocols. Hermes never sees a credential.
+[[services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+# MCP_POOL is the governed outward MCP capability surface (route "mcp_pool").
+# Fail-closed: plans routed here 503 unless this binding + MCP_POOL_API_KEY exist.
+[[services]]
+binding = "MCP_POOL"
+service = "spineworkspace-mcp-pool"
+
+# PIPELINE receives reconciled outcomes for canonical promotion.
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[services]]
+binding = "SPINE"
+service = "spineworkspace-pipeline"
+
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[services]]
+binding = "WORKFLOW"
+service = "spineworkspace-workflow"
+
+# Durable Objects — execution state machine
+[durable_objects]
+bindings = [
+  { name = "EXECUTION_ENGINE", class_name = "ExecutionEngineDO" },
+  { name = "STREAM_HUB", class_name = "StreamHubDO" }
+]
+
+[[migrations]]
+tag = "v1-execution-engine"
+new_sqlite_classes = ["ExecutionEngineDO", "StreamHubDO"]
+
+# KV for execution metadata and rate limiting
+[[kv_namespaces]]
+binding = "EXECUTION_META"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "2540bfdb552f42c7b2b5201186787b03"
+
+# Queue for async execution outcomes
+[[queues.producers]]
+queue = "execution-outcomes"
+binding = "OUTCOMES_QUEUE"
+
+[[queues.consumers]]
+queue = "execution-outcomes"
+
+[vars]
+N8N_API_VERSION = "v1"
+N8N_FALLBACK_MODE = "durable_object"
+# SERVICE_SECRET and APPROVAL_SIGNING_SECRET are Wrangler secrets, never vars.
+# Set them with `wrangler secret put` per environment; without both, /execute
+# refuses to run rather than executing unverified.
+
+# ─── Customer-Zero Test Environment ──────────────────────────────────────────
+[env.test]
+name = "spineworkspace-hermes-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.test.vars]
+N8N_API_VERSION = "v1"
+N8N_FALLBACK_MODE = "durable_object"
+ENVIRONMENT = "test"
+
+[env.test.durable_objects]
+bindings = [
+  { name = "EXECUTION_ENGINE", class_name = "ExecutionEngineDO" },
+  { name = "STREAM_HUB", class_name = "StreamHubDO" }
+]
+
+[[env.test.services]]
+binding = "GOVERN"
+service = "govern-test"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+# MCP_POOL (test): governed outward MCP capability surface.
+[[env.test.services]]
+binding = "MCP_POOL"
+service = "spineworkspace-mcp-pool-test"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "SPINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "CONTINUITY"
+service = "continuity-test"
+
+[[env.test.services]]
+binding = "WORKFLOW"
+service = "workflow-test"
+
+[[env.test.kv_namespaces]]
+binding = "EXECUTION_META"
+id = "8292fabee32f419c86ddbc303ad91010"
+
+[[env.test.kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "bf51e71dc0b845b9979fd66635a5ed0e"
+
+[[env.test.queues.producers]]
+queue = "ops-dlq-test"
+binding = "OUTCOMES_QUEUE"
+
+[env.staging]
+name = "spineworkspace-hermes-staging"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+# ─── External Production Environment ─────────────────────────────────────────
+# Canonical prod profile: the release pipeline deploys with `--env prod`
+# (deploy-platform.sh maps external -> prod). The Worker name must end in -prod
+# to satisfy the platform env-isolation validator, and the Gateway already
+# binds HERMES prod as spineworkspace-hermes-prod.
+#
+# Wrangler environments do NOT inherit top-level config, so services, durable
+# objects, migrations, KV, queues and vars are all redefined here (mirroring
+# env.test) with -prod targets and prod-provisioned resource IDs.
+[env.prod]
+name = "spineworkspace-hermes"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.prod.vars]
+N8N_API_VERSION = "v1"
+N8N_FALLBACK_MODE = "durable_object"
+ENVIRONMENT = "production"
+
+[env.prod.durable_objects]
+bindings = [
+  { name = "EXECUTION_ENGINE", class_name = "ExecutionEngineDO" },
+  { name = "STREAM_HUB", class_name = "StreamHubDO" }
+]
+
+[[env.prod.services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+# MCP_POOL (prod): governed outward MCP capability surface.
+[[env.prod.services]]
+binding = "MCP_POOL"
+service = "spineworkspace-mcp-pool"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[env.prod.services]]
+binding = "WORKFLOW"
+service = "spineworkspace-workflow"
+
+[[env.prod.kv_namespaces]]
+binding = "EXECUTION_META"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "2540bfdb552f42c7b2b5201186787b03"
+
+[[env.prod.queues.producers]]
+queue = "execution-outcomes"
+binding = "OUTCOMES_QUEUE"
+
+[[env.prod.queues.consumers]]
+queue = "execution-outcomes"
+
+[dev]
+inspector_port = 9273
+port = 8802

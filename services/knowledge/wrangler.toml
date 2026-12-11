@@ -1,0 +1,244 @@
+name = "spineworkspace-knowledge"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+find_additional_modules = true
+
+# Observability
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# NOTE: SUPABASE_* bindings removed — source code uses env.DB (D1) exclusively (DECISION 22)
+
+# Secrets from Cloudflare Secrets Store
+# [[secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+# NOTE: MCP binding removed — mcp-connector was merged into connector service
+
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[queues.consumers]]
+queue = "knowledge-ingest"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+# Includes misrouted consolidation tasks; retain for reviewed operator replay.
+dead_letter_queue = "knowledge-ingest-dlq"
+
+# Memory Consolidator triage queue
+[[queues.consumers]]
+queue = "memory-consolidation-tasks"
+max_batch_size = 5
+max_batch_timeout = 60
+max_retries = 3
+# Dedicated terminal queue; provision before deployment. No automatic replay.
+dead_letter_queue = "memory-consolidation-tasks-dlq"
+
+[[queues.producers]]
+queue = "memory-consolidation-tasks"
+binding = "TASKS_QUEUE"
+
+# R2 not enabled on this account (error 10136); FILES unbound — code never
+# references env.FILES. Restore when R2 is activated.
+
+# KV for consolidator state
+[[kv_namespaces]]
+binding = "STATE"
+id = "7d886aa18c16450d91231d8fd54365c4"
+
+# Durable Objects for Memory Consolidator coordination
+[durable_objects]
+bindings = [
+  { name = "CONSOLIDATOR", class_name = "MemoryConsolidator" }
+]
+
+[[migrations]]
+tag = "v1-memory-consolidator"
+new_sqlite_classes = ["MemoryConsolidator"]
+
+[[services]]
+binding = "THINK"
+service = "spineworkspace-intelligence"
+
+# IQ Hub: self-binding so Memory Consolidator can call GET /iq/sessions
+[[services]]
+binding = "IQ_HUB"
+service = "spineworkspace-knowledge"
+
+[ai]
+binding = "AI"
+
+[[vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+[[vectorize]]
+binding = "AI_SEARCH"
+index_name = "spineworkspace-knowledge"
+
+# Single hourly cron — handleScheduled() derives hourly/daily/weekly tier from UTC time
+# Disabled: Free plan caps cron triggers at 5/account and all are in use (deploy fails 10072).
+# Restore when the plan is upgraded or a trigger slot is freed.
+# [triggers]
+# crons = ["0 * * * *"]
+
+[env.test]
+name = "knowledge-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.kv_namespaces]]
+binding = "STATE"
+id = "fce4ea12b2b548c5b32711364e2c5825"
+
+[[env.test.queues.consumers]]
+queue = "knowledge-ingest-test"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+# Includes misrouted consolidation tasks; retain for reviewed operator replay.
+dead_letter_queue = "knowledge-ingest-dlq-test"
+
+[[env.test.queues.consumers]]
+queue = "memory-consolidation-tasks-test"
+max_batch_size = 5
+max_batch_timeout = 60
+max_retries = 3
+# Dedicated terminal queue; provision before deployment. No automatic replay.
+dead_letter_queue = "memory-consolidation-tasks-dlq-test"
+
+[[env.test.queues.producers]]
+queue = "memory-consolidation-tasks-test"
+binding = "TASKS_QUEUE"
+
+# R2 not enabled on this Cloudflare account — binding fails deploy (10136).
+# Restore when R2 is activated; FILES-dependent paths degrade gracefully until then.
+# [[env.test.r2_buckets]]
+# binding = "FILES"
+# bucket_name = "spineworkspace-files-staging"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "THINK"
+service = "intelligence-test"
+
+[[env.test.services]]
+binding = "IQ_HUB"
+service = "knowledge-test"
+
+[env.test.ai]
+binding = "AI"
+
+[[env.test.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+[[env.test.vectorize]]
+binding = "AI_SEARCH"
+index_name = "spineworkspace-knowledge"
+
+[env.test.durable_objects]
+bindings = [
+  { name = "CONSOLIDATOR", class_name = "MemoryConsolidator" }
+]
+
+# [[env.test.secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+[env.prod]
+name = "spineworkspace-knowledge"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.kv_namespaces]]
+binding = "STATE"
+id = "7d886aa18c16450d91231d8fd54365c4"
+
+[[env.prod.queues.consumers]]
+queue = "knowledge-ingest"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+# Includes misrouted consolidation tasks; retain for reviewed operator replay.
+dead_letter_queue = "knowledge-ingest-dlq"
+
+[[env.prod.queues.consumers]]
+queue = "memory-consolidation-tasks"
+max_batch_size = 5
+max_batch_timeout = 60
+max_retries = 3
+# Dedicated terminal queue; provision before deployment. No automatic replay.
+dead_letter_queue = "memory-consolidation-tasks-dlq"
+
+[[env.prod.queues.producers]]
+queue = "memory-consolidation-tasks"
+binding = "TASKS_QUEUE"
+
+# env.prod FILES removed — R2 not enabled on this account (10136).
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "THINK"
+service = "spineworkspace-intelligence"
+
+[[env.prod.services]]
+binding = "IQ_HUB"
+service = "spineworkspace-knowledge"
+
+[env.prod.ai]
+binding = "AI"
+
+[[env.prod.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+[[env.prod.vectorize]]
+binding = "AI_SEARCH"
+index_name = "spineworkspace-knowledge"
+
+[env.prod.durable_objects]
+bindings = [
+  { name = "CONSOLIDATOR", class_name = "MemoryConsolidator" }
+]
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+[dev]
+inspector_port = 9249
+port = 8789

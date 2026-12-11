@@ -1,0 +1,486 @@
+# Consolidated Pipeline Worker (v3.6 Architecture)
+# Merges: normalizer + spine-v2
+# SECURITY: This is the ONLY service with Spine write credentials
+name = "spineworkspace-pipeline"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/worker.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat_v2"]
+find_additional_modules = true
+
+# Custom domain for dev
+routes = [{ pattern = "pipeline.dev.spineworkspace.com", custom_domain = true }]
+
+# Resolve cross-service imports (normalizer uses hono/zod from outside pipeline dir)
+[alias]
+hono = "./node_modules/hono"
+zod = "./node_modules/zod"
+
+# Observability (see docs/WORKERS_OBSERVABILITY_OTLP.md)
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# DATABASE_URL is a worker secret on the live consumer. A secrets-store
+# binding of the same name cannot be replaced with wrangler secret put.
+# [[secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+
+# ═══════════════════════════════════════════════
+# DEFAULT = DEV
+# Deploy: wrangler deploy (no flags needed)
+# ═══════════════════════════════════════════════
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+ENVIRONMENT = "dev"
+DB_NAME = "spine-dev"
+LOG_LEVEL = "debug"
+ENABLE_SIGNALS = "true"
+
+# --- Queue Consumers (dev) — Option A: the default worker is the consumer plane ---
+# (Consolidated off the broken `-prod` chain. New code consumes the live queues.)
+[[queues.consumers]]
+queue = "pipeline-process"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+[[queues.consumers]]
+queue = "accelerator-trigger"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+[[queues.consumers]]
+queue = "memory-promote"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+# --- Queue Producers (dev) ---
+[[queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[queues.producers]]
+queue = "knowledge-ingest"
+binding = "KNOWLEDGE_QUEUE"
+
+[[queues.producers]]
+queue = "accelerator-trigger"
+binding = "ACCELERATOR_QUEUE"
+
+[[queues.producers]]
+queue = "intelligence-events"
+binding = "INTELLIGENCE_QUEUE"
+
+[[queues.producers]]
+queue = "ops-dlq"
+binding = "DLQ_QUEUE"
+
+[[queues.producers]]
+queue = "signals"
+binding = "SIGNAL_QUEUE"
+
+[[queues.producers]]
+queue = "memory-promote"
+binding = "MEMORY_PROMOTE"
+
+# --- Service Bindings (dev) ---
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+[[services]]
+binding = "TENANTS"
+service = "spineworkspace-tenants"
+
+[[services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+# --- D1 edge cache (dev) ---
+[[d1_databases]]
+binding = "CACHE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+migrations_dir = "migrations"
+
+# --- Canonical Spine D1 (16 root concepts + relationship graph + timeline) ---
+[[d1_databases]]
+binding = "CANONICAL_SPINE_DB"
+database_name = "spineworkspace-canonical-spine"
+database_id = "49434cc3-9378-40e5-85ba-f5d6be5d9352"
+
+# --- KV hot entity cache (dev) ---
+[[kv_namespaces]]
+binding = "CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Normalizer adapts SCHEMA_CACHE to the schema accessor's KV_CACHE property.
+# A second top-level binding is unused and is absent from the live Worker.
+
+[[kv_namespaces]]
+binding = "SIGNAL_CACHE"
+id = "5afa97f0b0b548e99d7c9cf92e84cf00"
+
+[[kv_namespaces]]
+binding = "METRICS"
+id = "60991805587b49cbbc0fc3f66d928217"
+
+[[kv_namespaces]]
+binding = "SCHEMA_CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# AI Search Namespace Binding — REMOVED (unsupported in wrangler 4.76)
+# Configure via dashboard if needed. Using Workers AI directly for embeddings.
+# [[ai_search_namespaces]]
+# binding = "AI_SEARCH"
+# namespace = "default"
+
+# Workers AI binding
+[ai]
+binding = "AI"
+
+# Hyperdrive connection to Neon Postgres (Canonical Business Context)
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "41b0649f6f274b589bccc9d2e6690637"
+
+# Custom domain for dev
+
+# Dev environment
+[dev]
+inspector_port = 9254
+port = 8794
+
+# ═══════════════════════════════════════════════
+# TEST ENVIRONMENT
+# Deploy: wrangler deploy --env=test
+# ═══════════════════════════════════════════════
+
+[env.test]
+name = "pipeline-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+routes = [{ pattern = "pipeline.test.spineworkspace.com", custom_domain = true }]
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# [[env.test.secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL_TEST"
+
+[[env.test.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "833d7d40b45b4c529fd98e43cadbe4fa"
+
+[env.test.triggers]
+crons = ["*/5 * * * *"]
+
+[env.test.vars]
+ENVIRONMENT = "test"
+DB_NAME = "spine-test"
+LOG_LEVEL = "info"
+ENABLE_SIGNALS = "true"
+
+
+[[env.test.queues.consumers]]
+queue = "accelerator-trigger-test"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq-test"
+
+[[env.test.queues.consumers]]
+queue = "memory-promote-test"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq-test"
+
+[[env.test.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "knowledge-ingest-test"
+binding = "KNOWLEDGE_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "accelerator-trigger-test"
+binding = "ACCELERATOR_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "intelligence-events-test"
+binding = "INTELLIGENCE_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "ops-dlq-test"
+binding = "DLQ_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "signals-test"
+binding = "SIGNAL_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "memory-promote-test"
+binding = "MEMORY_PROMOTE"
+
+[[env.test.services]]
+binding = "SPINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "BFF"
+service = "workflow-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "MCP"
+service = "mcp-connector-test"
+
+[[env.test.services]]
+binding = "TENANTS"
+service = "spineworkspace-tenants-test"
+
+[[env.test.services]]
+binding = "INTELLIGENCE"
+service = "intelligence-test"
+
+[[env.test.d1_databases]]
+binding = "CACHE_DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+# --- Canonical Spine D1 (test) ---
+[[env.test.d1_databases]]
+binding = "CANONICAL_SPINE_DB"
+database_name = "spineworkspace-canonical-spine-test"
+database_id = "de954165-974e-48cc-ab45-a1fcd3f2939b"
+
+[[env.test.kv_namespaces]]
+binding = "CACHE"
+id = "cb64d32f4273443b8e12e42877f782e2"
+
+[[env.test.kv_namespaces]]
+binding = "SIGNAL_CACHE"
+id = "df0dab8b742e43a4bc802cff97144ed8"
+
+[[env.test.kv_namespaces]]
+binding = "METRICS"
+id = "a7a042b7d5524b7594f0c27af51229a5"
+
+[[env.test.kv_namespaces]]
+binding = "SCHEMA_CACHE"
+id = "cb64d32f4273443b8e12e42877f782e2"
+
+[[env.test.kv_namespaces]]
+binding = "KV_CACHE"
+id = "cb64d32f4273443b8e12e42877f782e2"
+
+# [[env.test.ai_search_namespaces]]
+# binding = "AI_SEARCH"
+# namespace = "default"
+
+# Workers AI binding — mirrors the top-level [ai] binding so env.test
+# deployments carry it (env config does not inherit top-level bindings).
+[env.test.ai]
+binding = "AI"
+
+# ═══════════════════════════════════════════════
+# PROD ENVIRONMENT
+# Deploy: wrangler deploy --env=prod
+# ═══════════════════════════════════════════════
+
+[env.prod]
+name = "spineworkspace-pipeline"
+routes = [{ pattern = "pipeline.spineworkspace.com", custom_domain = true }]
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+
+[[env.prod.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "41b0649f6f274b589bccc9d2e6690637"
+
+[env.prod.ai]
+binding = "AI"
+
+[env.prod.triggers]
+crons = ["*/5 * * * *"]
+
+[env.prod.vars]
+ENVIRONMENT = "prod"
+DB_NAME = "spine-prod"
+LOG_LEVEL = "warn"
+ENABLE_SIGNALS = "true"
+
+[[env.prod.queues.consumers]]
+queue = "pipeline-process"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+[[env.prod.queues.consumers]]
+queue = "accelerator-trigger"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+[[env.prod.queues.consumers]]
+queue = "memory-promote"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+[[env.prod.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "knowledge-ingest"
+binding = "KNOWLEDGE_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "accelerator-trigger"
+binding = "ACCELERATOR_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "intelligence-events"
+binding = "INTELLIGENCE_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "ops-dlq"
+binding = "DLQ_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "signals"
+binding = "SIGNAL_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "memory-promote"
+binding = "MEMORY_PROMOTE"
+
+# [[env.prod.services]] — self-binding needs OAuth-scope services write;
+# code falls back to SPINE_URL-style HTTP when unbound (normalizer FIX-007)
+# binding = "SPINE"
+# service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "BFF"
+service = "spineworkspace-workflow"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+[[env.prod.services]]
+binding = "TENANTS"
+service = "spineworkspace-tenants"
+
+[[env.prod.services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[env.prod.d1_databases]]
+binding = "CACHE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# --- Canonical Spine D1 (prod) ---
+[[env.prod.d1_databases]]
+binding = "CANONICAL_SPINE_DB"
+database_name = "spineworkspace-canonical-spine"
+database_id = "49434cc3-9378-40e5-85ba-f5d6be5d9352"
+
+[[env.prod.kv_namespaces]]
+binding = "CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.kv_namespaces]]
+binding = "SIGNAL_CACHE"
+id = "5afa97f0b0b548e99d7c9cf92e84cf00"
+
+[[env.prod.kv_namespaces]]
+binding = "METRICS"
+id = "60991805587b49cbbc0fc3f66d928217"
+
+[[env.prod.kv_namespaces]]
+binding = "SCHEMA_CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# [[env.prod.ai_search_namespaces]]
+# binding = "AI_SEARCH"
+# namespace = "default"
+
+# Dead-letter intake for this environment. No dead_letter_queue of its own: a DLQ that dead-letters into itself loops.
+[[env.prod.queues.consumers]]
+queue = "ops-dlq"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 5
+
+[[env.test.queues.consumers]]
+queue = "ops-dlq-test"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 5
+
+# Without this the TEST environment produces pipeline-process-test messages that nothing consumes.
+[[env.test.queues.consumers]]
+queue = "pipeline-process-test"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq-test"
