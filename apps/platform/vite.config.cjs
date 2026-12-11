@@ -1,12 +1,9 @@
-import devServer from "@hono/vite-dev-server"
-import path from "path"
-const __dirname = import.meta.dirname
-import react from "@vitejs/plugin-react"
-import { defineConfig } from "vite"
-import { inspectAttr } from 'kimi-plugin-inspect-react'
+const path = require("path");
+const devServer = process.env.NODE_ENV === "production" ? null : require("@hono/vite-dev-server").default;
+const react = require("@vitejs/plugin-react").default;
+const vite = require("vite");
 
-// https://vite.dev/config/
-export default defineConfig({
+module.exports = vite.defineConfig({
   plugins: [
     {
       name: "kimi-preview-host",
@@ -16,8 +13,9 @@ export default defineConfig({
         return { server: { allowedHosts: ["3000.proxy.internal"] } };
       },
     },
-    devServer({ entry: "api/boot.ts", exclude: [/^\/(?!api\/).*$/] }),
-    inspectAttr(), react()],
+    devServer ? devServer({ entry: "api/boot.ts", exclude: [/^\/(?!api\/).*$/] }) : null,
+    react(),
+  ],
   server: {
     port: 3000,
   },
@@ -29,7 +27,7 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
       "@contracts": path.resolve(__dirname, "./contracts"),
       "@db": path.resolve(__dirname, "./db"),
-      "db": path.resolve(__dirname, "./db"),
+      db: path.resolve(__dirname, "./db"),
     },
   },
   envDir: path.resolve(__dirname),
