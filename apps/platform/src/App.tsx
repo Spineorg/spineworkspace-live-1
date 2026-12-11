@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react'
+import { CheckCircle2, X } from 'lucide-react'
+import './App.css'
+import { FlowContext, type Connection, type Execution, type GovernedProposalInput, type Proposal, type WorkspaceScope } from './flow/context'
+import type { GatewayObservation, RuntimeProfile } from '../contracts/platform'
+import { moduleRegistry } from './flow/data'
+import { FlowShell, ModuleIndexPage } from './flow/shell'
+import { ActivationPage, BindingsPage, ConnectorsPage, HomePage, HostsPage, IntegrationsPage } from './flow/ConnectPages'
+import { BundlesPage, MemoryPage, TwinPage } from './flow/ContextPages'
+import { ApprovalsPage, AuditPage, ExecutionsPage, ObservabilityPage } from './flow/GovernPages'
+import { AccessPage, AppsPage, GenericModulePage } from './flow/OperatePages'
+import { OnboardingPage } from './flow/OnboardingPage'
+import { InvitationPage, OneAuthPage, WelcomePage, WorkspaceHandoffPage } from './flow/EntryPages'
+import { SdkManagerPage } from './flow/SdkManagerPage'
+import { SchemaRegistryPage } from './flow/SchemaRegistryPage'
+import { Entity360Page } from './flow/Entity360Page'
+import { DocumentationPage } from './flow/DocumentationPage'
+import { MarketplacePage } from './flow/MarketplacePage'
+import { BillingPage } from './flow/BillingPage'
+import { MappingStudioPage } from './flow/MappingStudioPage'
+import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
+
+function routeFromHash() {
+  if (window.location.hash.startsWith('#/onboarding')) return 'onboarding'
+  if (window.location.hash.startsWith('#/login')) return 'login'
+  if (window.location.hash.startsWith('#/accept-invite')) return 'accept-invite'
+  if (window.location.hash.startsWith('#/welcome')) return 'welcome'
+  if (window.location.hash.startsWith('#/platform/module-index')) return 'module-index'
+  if (window.location.hash.startsWith('#/platform/workspace-handoff')) return 'workspace-handoff'
+  const match = window.location.hash.match(/^#\/platform\/([^/?]+)/)
+  if (match && moduleRegistry.some(item => item.id === match[1])) return match[1]
+  return 'welcome'
+}
+function readStored<T>(key: string, fallback: T): T {
+  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback } catch { return fallback }
+}
+
+export default function App() {
+  const [routeId, setRouteId] = useState(routeFromHash)
+  const [toast, setToast] = useState('')
+  const [scope, setScope] = useState<WorkspaceScope>({ organization: 'Acme', workspace: 'Revenue', environment: 'Production' })
+  const [profile, setProfile] = useState<RuntimeProfile>('development')
+  const [gatewayObservation, setGatewayObservation] = useState<GatewayObservation | null>(null)
+  const [connections, setConnections] = useState<Connection[]>([])
+  const [selectedConnectionId, setSelectedConnectionId] = useState('conn_salesforce_revenue')
+  const [activationStep, setActivationStep] = useState(() => readStored('spine-flow-activation', 2))
+  const [proposals, setProposals] = useState<Proposal[]>([])
+  const [executions, setExecutions] = useState<Execution[]>([])
+  const [selectedProposalId, setSelectedProposalId] = useState('')
+
+  const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3400) }
+  const navigate = (id: string) => {
+    const paths: Record<string, string> = { onboarding: '/onboarding', login: '/login', welcome: '/welcome', 'accept-invite': '/accept-invite' }
+    window.location.hash = paths[id] || `/platform/${id}`
+    setRouteId(id)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+  useEffect(() => {
+    const onHash = () => { setRouteId(routeFromHash()); window.scrollTo({ top: 0, behavior: 'instant' }) }
+    window.addEventListener('hashchange', onHash)
+    if (!window.location.hash) window.history.replaceState(null, '', '#/welcome')
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  useEffect(() => {
+    const load = async () => {
+      const [bindings, plans, receipts] = await Promise.allSettled([fetchConnections(), fetchProposals(), fetchExecutions()])
+      if (bindings.status === 'fulfilled') setConnections(bindings.value)
+      if (plans.status === 'fulfilled') {
+        setProposals(plans.value)
+        setSelectedProposalId(current => current || plans.value[0]?.id || '')
+      }
+      if (receipts.status === 'fulfilled') setExecutions(receipts.value)
+      const failure = [bindings, plans, receipts].find(result => result.status === 'rejected') as PromiseRejectedResult | undefined
+      if (failure) notify(`Governed backend unavailable · ${failure.reason instanceof Error ? failure.reason.message : 'configuration required'}`)
+    }
+    void load()
+  }, [])
+  useEffect(() => { localStorage.setItem('spine-flow-activation', JSON.stringify(activationStep)) }, [activationStep])
+
+  const createProposal = async (input: GovernedProposalInput) => {
+    const operation = input.operation ?? (input.capability === 'connector.connection.suspend' ? 'connector.binding.suspend' : null)
+    if (!operation) {
+      notify(`No governed MCP operation is registered for ${input.capability || 'this action'}. No proposal was created.`)
+      return
+    }
+    const expectedState = input.expectedState ?? (operation === 'connector.binding.suspend' ? { state: 'suspended' } : null)
+    if (!expectedState) {
+      notify('Expected provider state is required before freezing the proposal. No action was proposed.')
+      return
+    }
+    try {
+      const proposal = await prepareProposal({
+        bindingId: input.bindingId || selectedConnectionId || 'conn_salesforce_revenue',
+        operation,
+        payload: { intent: input.title, summary: input.summary, risk: input.risk },
+        expectedState,
+        intent: input.title,
+      })
+      setProposals(current => [proposal, ...current.filter(item => item.id !== proposal.id)])
+      setSelectedProposalId(proposal.id)
+      notify('Governed proposal frozen · approval required, no action dispatched')
+      navigate('approvals')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Proposal creation failed')
+    }
+  }
+  const approveProposal = async (id: string, reason: string) => {
+    const proposal = proposals.find(item => item.id === id)
+    if (!proposal || proposal.status !== 'Pending' || !reason.trim()) return
+    try {
+      const execution = await approveExecution(id, reason.trim())
+      setProposals(current => current.map(item => item.id === id ? { ...item, status: 'Approved', reason: reason.trim() } : item))
+      setExecutions(current => [execution, ...current.filter(item => item.planHash !== execution.planHash)])
+      notify(execution.stage === 'Reconciled' ? 'Provider readback matched · execution reconciled' : execution.match)
+      navigate('executions')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Approval or execution failed')
+    }
+  }
+  const rejectProposal = async (id: string, reason: string) => {
+    if (!reason.trim()) return
+    try {
+      await rejectExecution(id, reason.trim())
+      setProposals(current => current.map(item => item.id === id ? { ...item, status: 'Rejected', reason: reason.trim() } : item))
+      notify('Proposal rejected with audit reason · no execution created')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Proposal rejection failed')
+    }
+  }
+  const advanceExecution = async (id: string) => {
+    try {
+      const execution = await verifyExecution(id)
+      setExecutions(current => current.map(item => item.id === id ? execution : item))
+      notify(execution.stage === 'Reconciled' ? 'Independent provider readback matched · reconciled' : execution.match)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Independent readback failed')
+    }
+  }
+
+  const contextValue = { routeId, navigate, notify, scope, setScope, profile, setProfile, gatewayObservation, setGatewayObservation, connections, setConnections, selectedConnectionId, setSelectedConnectionId, activationStep, setActivationStep, proposals, setProposals, executions, setExecutions, selectedProposalId, setSelectedProposalId, createProposal, approveProposal, rejectProposal, advanceExecution }
+  const page = (() => {
+    switch (routeId) {
+      case 'overview':
+      case 'readiness': return <HomePage />
+      case 'connectors': return <ConnectorsPage />
+      case 'mcp-marketplace': return <MarketplacePage />
+      case 'integrations': return <IntegrationsPage />
+      case 'activation': return <ActivationPage />
+      case 'bindings': return <BindingsPage />
+      case 'hosts': return <HostsPage />
+      case 'memory': return <MemoryPage />
+      case 'bundles': return <BundlesPage />
+      case 'twin': return <TwinPage />
+      case 'approvals': return <ApprovalsPage />
+      case 'executions': return <ExecutionsPage />
+      case 'audit': return <AuditPage />
+      case 'observability': return <ObservabilityPage />
+      case 'access': return <AccessPage />
+      case 'apps': return <AppsPage />
+      case 'sdk-manager': return <SdkManagerPage />
+      case 'metadata-discovery': return <MappingStudioPage initialTab="contracts" />
+      case 'schema-builder': return <MappingStudioPage initialTab="schema" />
+      case 'relationship-builder': return <MappingStudioPage initialTab="relationships" />
+      case 'auto-mapper': return <MappingStudioPage initialTab="auto" />
+      case 'kpi-catalog': return <MappingStudioPage initialTab="catalog" />
+      case 'kpi-mapper': return <MappingStudioPage initialTab="kpi" />
+      case 'goal-mapper': return <MappingStudioPage initialTab="goals" />
+      case 'loop-mapper': return <MappingStudioPage initialTab="loop" />
+      case 'schema-registry': return <SchemaRegistryPage />
+      case 'entity360': return <Entity360Page />
+      case 'documentation': return <DocumentationPage />
+      case 'billing': return <BillingPage />
+      case 'module-index': return <ModuleIndexPage />
+      case 'onboarding': return <OnboardingPage />
+      case 'welcome': return <WelcomePage />
+      case 'login': return <OneAuthPage />
+      case 'accept-invite': return <InvitationPage />
+      case 'workspace-handoff': return <WorkspaceHandoffPage />
+      default: return <GenericModulePage routeId={routeId} />
+    }
+  })()
+
+  return <FlowContext.Provider value={contextValue}>
+    {['onboarding', 'welcome', 'login', 'accept-invite'].includes(routeId) ? page : <FlowShell>{page}</FlowShell>}
+    {toast && <div className="flow-toast" role="status"><CheckCircle2 size={17} /><span>{toast}</span><button onClick={() => setToast('')} aria-label="Dismiss notification"><X size={15} /></button></div>}
+  </FlowContext.Provider>
+}

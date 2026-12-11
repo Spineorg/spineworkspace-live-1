@@ -1,0 +1,28 @@
+entrypoint = "apps/platform/src/main.tsx"
+modules = ["nodejs-22"]
+hidden = [".git", "node_modules", "dist"]
+onBoot = "corepack enable && corepack prepare pnpm@9.15.9 --activate && pnpm install --ignore-scripts"
+run = "pnpm dev"
+build = "pnpm build"
+
+[deployment]
+run = "pnpm --filter @spineworkspace/platform start"
+build = "pnpm build"
+postBuild = "node tools/replit-deploy-check.mjs"
+deploymentTarget = "autoscale"
+ignore = [".git/", "node_modules/", "**/dist/", "**/*.log", "**/.env", "**/.env.production", "**/.env.local", "**/.env.*.local"]
+preservedSymlinks = ["node_modules/.bin"]
+
+[deployment.database]
+replitManagedMigrations = false
+
+[[ports]]
+localPort = 3000
+externalPort = 80
+
+# Development-only destinations. Autoscale publishes only the Platform port above.
+[[ports]]
+localPort = 3001
+
+[[ports]]
+localPort = 3002

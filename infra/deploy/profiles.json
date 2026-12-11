@@ -1,0 +1,47 @@
+{
+  "version": "spine-deploy-flows.v1",
+  "stages": ["scope", "preinstall", "build", "test", "evidence", "predeploy", "deploy", "verify", "postdeploy", "readback", "audit", "notify"],
+  "profiles": {
+    "development": {
+      "environment": "dev",
+      "defaultTarget": "docker-dev",
+      "allowedTargets": ["docker-dev", "cloudflare-dev", "digitalocean-dev"],
+      "deploymentApproval": "not-required-for-local-preview",
+      "runtimeProfile": "development",
+      "readback": "required-for-provider-deployments"
+    },
+    "customer_zero": {
+      "environment": "prod",
+      "defaultTarget": "cloudflare",
+      "allowedTargets": ["cloudflare", "aws", "digitalocean", "selfhosted"],
+      "deploymentApproval": "org-admin-plan-approval",
+      "runtimeProfile": "customer_zero",
+      "readback": "required"
+    },
+    "external": {
+      "environment": "prod",
+      "defaultTarget": "digitalocean",
+      "allowedTargets": ["digitalocean", "aws", "cloudflare", "selfhosted"],
+      "deploymentApproval": "org-admin-plan-approval-and-readback",
+      "runtimeProfile": "external",
+      "readback": "required"
+    }
+  },
+  "targets": {
+    "docker-dev": { "runtime": "docker", "service": "database", "public": false },
+    "cloudflare-dev": { "runtime": "cloudflare", "service": "workers", "public": false },
+    "cloudflare": { "runtime": "cloudflare", "service": "workers", "public": true },
+    "aws": { "runtime": "aws-fargate-rds", "service": "ecs", "public": true },
+    "digitalocean": { "runtime": "digitalocean-app-platform", "service": "app-platform", "public": true },
+    "digitalocean-dev": { "runtime": "digitalocean-app-platform", "service": "app-platform", "public": false },
+    "selfhosted": { "runtime": "selfhosted-caddy", "service": "caddy", "public": true },
+    "composio": { "runtime": "integration-oauth", "service": "composio", "public": false, "compute": false }
+  },
+  "evidencePolicy": {
+    "declaredIsNotObserved": true,
+    "successfulDeployIsNotReconciled": true,
+    "readbackRequiredForReconciliation": true,
+    "greenRequiresObservation": true,
+    "secretValuesNeverLogged": true
+  }
+}

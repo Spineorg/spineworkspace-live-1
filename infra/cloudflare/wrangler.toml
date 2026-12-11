@@ -1,0 +1,53 @@
+name = "spine-platform"
+main = "services/gateway/src/index.ts"
+compatibility_date = "2026-11-28"
+workers_dev = true
+
+[vars]
+RUNTIME_PROFILE = "external"
+SERVICE_OBSERVED_AT = ""
+
+[[d1_databases]]
+binding = "SPINE_DB"
+database_name = "spine_external"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[kv_namespaces]]
+binding = "SPINE_KV"
+id = "00000000000000000000000000000000"
+
+[[queues.producers]]
+binding = "SPINE_EVENTS"
+queue = "spine-events"
+
+[[durable_objects.bindings]]
+name = "TENANT_POOL"
+class_name = "TenantMcpPool"
+
+[[workflows]]
+name = "governed-execution"
+binding = "GOVERNED_EXECUTION"
+script_name = "governed-execution"
+
+[env.dev]
+name = "spine-platform-dev"
+workers_dev = true
+vars = { RUNTIME_PROFILE = "development", SERVICE_OBSERVED_AT = "" }
+
+[env.customer_zero]
+name = "spine-platform-customer-zero"
+workers_dev = false
+vars = { RUNTIME_PROFILE = "customer_zero", SERVICE_OBSERVED_AT = "" }
+
+[env.production]
+name = "spine-platform-external"
+workers_dev = false
+vars = { RUNTIME_PROFILE = "external", SERVICE_OBSERVED_AT = "" }
+
+[env.production.routes]
+"gateway.spineworkspace.com/*" = "gateway"
+"auth.spineworkspace.com/*" = "one-auth"
+"marketplace.spineworkspace.com/*" = "marketplace"
+"mcp.spineworkspace.com/*" = "mcp-connector"
+"billing.spineworkspace.com/*" = "payment-gateway"
+"platform.spineworkspace.com/*" = "platform"

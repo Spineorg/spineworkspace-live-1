@@ -1,0 +1,44 @@
+name: Publish runtime packages
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Runtime profile to publish
+        required: true
+        type: choice
+        options: [development, customer_zero, external]
+      dry_run:
+        description: Validate publication without publishing
+        required: true
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Install and verify
+        run: |
+          npx --yes pnpm@9.15.9 install --ignore-scripts
+          node --test tests/contracts.test.mjs
+          npx --yes pnpm@9.15.9 build
+          npx --yes pnpm@9.15.9 test
+          node tools/release.mjs --check
+          node tools/sbom.mjs
+      - name: Publish selected packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RUNTIME_PROFILE: ${{ inputs.profile }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            npx --yes pnpm@9.15.9 -r publish --access restricted --dry-run --no-git-checks
+          else
+            npx --yes pnpm@9.15.9 -r publish --access restricted --no-git-checks
+          fi
