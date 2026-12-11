@@ -11,8 +11,23 @@ import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { organizationMemoryRoutes } from "./routes/organization-memory";
 import { governedExecutionRoutes } from "./routes/governed-execution";
 import { ingestionRoutes } from "./routes/ingestion";
+import { marketplaceOnboardingRoutes } from "./routes/marketplace-onboarding";
+import { billingRoutes } from "./routes/billing";
+import { customerZeroRoutes } from "./routes/customer-zero";
+import { mappingStudioRoutes } from "./routes/mapping-studio";
+import { createRateLimit } from "./lib/rate-limit";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
+
+app.use("*", async (c, next) => {
+  await next();
+  c.res.headers.set("x-content-type-options", "nosniff");
+  c.res.headers.set("referrer-policy", "no-referrer");
+});
+
+// This is a bounded per-instance guard. Edge or distributed rate limits remain
+// a deployment responsibility when multiple Platform replicas are running.
+app.use("/api/*", createRateLimit({ windowMs: 60_000, limit: 600 }));
 
 // One middleware for both halves of request observability, because they need the
 // same scope and the same id:
@@ -59,14 +74,13 @@ app.use("*", async (c, next) => {
 // rebuild throw `TypeError: Cannot read private member #state ...`, so every
 // bodyless request (DELETE/PATCH on the app's own REST routes) 500s at dispatch.
 // /api/log keeps its own 64KB caps in lib/clientlog.ts, so it needs no middleware.
-app.use("/api/trpc/*", bodyLimit({ maxSize: 50 * 1024 * 1024 }));
+app.use("/api/trpc/*", bodyLimit({ maxSize: 1024 * 1024, onError: c => c.body(null, 413) }));
 app.get("/health", (c) => {
   const observedAt = process.env.SERVICE_OBSERVED_AT || null;
   return c.json({
     service: "platform",
     status: "declared",
     observed: Boolean(observedAt),
-    observedAt,
     evidence: observedAt ? "observed" : "declaration_only",
   });
 });
@@ -75,7 +89,6 @@ app.get("/health/ready", (c) => {
   return c.json({
     service: "platform",
     status: observedAt ? "healthy" : "not_observed",
-    observedAt,
     evidence: observedAt ? "observed" : "declaration_only",
   });
 });
@@ -90,6 +103,10 @@ app.use("/api/trpc/*", async (c) => {
 app.route("/api/organization-memory", organizationMemoryRoutes);
 app.route("/api/governed-execution", governedExecutionRoutes);
 app.route("/api/ingestion", ingestionRoutes);
+app.route("/api/marketplace-onboarding", marketplaceOnboardingRoutes);
+app.route("/api/billing", billingRoutes);
+app.route("/api/customer-zero", customerZeroRoutes);
+app.route("/api/v1/mapping-studio", mappingStudioRoutes);
 
 // Browser-side log sink (see lib/clientlog.ts). Must be registered before the
 // /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the
