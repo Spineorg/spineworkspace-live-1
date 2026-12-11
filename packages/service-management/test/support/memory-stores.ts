@@ -1,6 +1,8 @@
-// Test-only in-memory store with the same contract as packages/database's governed execution stores.
+// Test-only in-memory stores with the same contracts as packages/database's stores.
 import type { GovernedExecutionStore } from "../../../database/src/governed-execution";
+import type { ModelDelegationStore } from "../../../database/src/model-delegation";
 import type { GovernedActionPlan, GovernedExecutionReceipt, SyncJournalEvent, TenantConnectorBinding } from "../../../../contracts/governed-execution";
+import type { ModelDelegationRecord } from "../../../../contracts/model-delegation";
 
 export function memoryGovernedExecutionStore(): GovernedExecutionStore {
   const bindings = new Map<string, TenantConnectorBinding>();
@@ -31,5 +33,15 @@ export function memoryGovernedExecutionStore(): GovernedExecutionStore {
     async getReceipt(planHash) { const found = receipts.get(planHash); return found ? structuredClone(found) : null; },
     async appendSync(event) { const inserted = { ...event, id: `sync_${journal.length + 1}`, createdAt: new Date().toISOString() }; journal.push(inserted); return inserted; },
     async listSync(tenantId, workspaceId) { return journal.filter((event) => event.tenantId === tenantId && event.workspaceId === workspaceId); },
+  };
+}
+
+export function memoryModelDelegationStore(): ModelDelegationStore {
+  const records = new Map<string, ModelDelegationRecord>();
+  return {
+    kind: "memory",
+    async put(record) { records.set(record.id, structuredClone(record)); return structuredClone(record); },
+    async get(tenantId, workspaceId, id) { const found = records.get(id); return found && found.tenantId === tenantId && found.workspaceId === workspaceId ? structuredClone(found) : null; },
+    async list(tenantId, workspaceId, limit = 30) { return [...records.values()].filter((record) => record.tenantId === tenantId && record.workspaceId === workspaceId).slice(-limit).reverse().map((record) => structuredClone(record)); },
   };
 }
