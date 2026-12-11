@@ -1,7 +1,29 @@
 import type { OrganizationMemoryProjection } from './organization-memory'
 
 export type CapabilityTransport = 'mcp' | 'registered_connector' | 'managed_integration' | 'direct_adapter'
-export type GovernedOperation = 'connector.binding.suspend' | 'account.health.update'
+export type GovernedOperation = 'connector.binding.suspend' | 'connector.binding.activate' | 'account.health.update' | 'marketplace.connection.publish' | 'cloudflare.worker.subdomain.set' | 'cloudflare.pages.deployment.retry' | 'cloudflare.pages.deployment.rollback'
+
+export type MarketplaceListing = {
+  id: string
+  providerId: string
+  version: string
+  manifest: Record<string, unknown>
+  checksum: string
+  state: 'published'
+  evidence: 'development_sample' | 'observed'
+  publishedAt: string
+}
+
+export type TenantInstallation = {
+  id: string
+  tenantId: string
+  workspaceId: string
+  listingId: string
+  bindingId: string
+  state: 'activation_required' | 'active'
+  planHash: string | null
+  activatedAt: string | null
+}
 export type ExecutionStage = 'proposal' | 'approved' | 'rejected' | 'executing' | 'verifying_readback' | 'reconciled' | 'readback_failed' | 'execution_failed'
 
 export type TenantConnectorBinding = {

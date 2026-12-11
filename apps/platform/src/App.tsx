@@ -15,6 +15,10 @@ import { SdkManagerPage } from './flow/SdkManagerPage'
 import { SchemaRegistryPage } from './flow/SchemaRegistryPage'
 import { Entity360Page } from './flow/Entity360Page'
 import { DocumentationPage } from './flow/DocumentationPage'
+import { MarketplacePage } from './flow/MarketplacePage'
+import { BillingPage } from './flow/BillingPage'
+import { MappingStudioPage } from './flow/MappingStudioPage'
+import { ServiceManagementPage } from './flow/ServiceManagementPage'
 import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 function routeFromHash() {
@@ -140,6 +144,7 @@ export default function App() {
       case 'overview':
       case 'readiness': return <HomePage />
       case 'connectors': return <ConnectorsPage />
+      case 'mcp-marketplace': return <MarketplacePage />
       case 'integrations': return <IntegrationsPage />
       case 'activation': return <ActivationPage />
       case 'bindings': return <BindingsPage />
@@ -151,12 +156,22 @@ export default function App() {
       case 'executions': return <ExecutionsPage />
       case 'audit': return <AuditPage />
       case 'observability': return <ObservabilityPage />
+      case 'services': return <ServiceManagementPage />
       case 'access': return <AccessPage />
       case 'apps': return <AppsPage />
       case 'sdk-manager': return <SdkManagerPage />
+      case 'metadata-discovery': return <MappingStudioPage initialTab="contracts" />
+      case 'schema-builder': return <MappingStudioPage initialTab="schema" />
+      case 'relationship-builder': return <MappingStudioPage initialTab="relationships" />
+      case 'auto-mapper': return <MappingStudioPage initialTab="auto" />
+      case 'kpi-catalog': return <MappingStudioPage initialTab="catalog" />
+      case 'kpi-mapper': return <MappingStudioPage initialTab="kpi" />
+      case 'goal-mapper': return <MappingStudioPage initialTab="goals" />
+      case 'loop-mapper': return <MappingStudioPage initialTab="loop" />
       case 'schema-registry': return <SchemaRegistryPage />
       case 'entity360': return <Entity360Page />
       case 'documentation': return <DocumentationPage />
+      case 'billing': return <BillingPage />
       case 'module-index': return <ModuleIndexPage />
       case 'onboarding': return <OnboardingPage />
       case 'welcome': return <WelcomePage />
