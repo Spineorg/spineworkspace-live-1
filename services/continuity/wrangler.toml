@@ -1,0 +1,140 @@
+name = "spineworkspace-continuity"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/worker.ts"
+compatibility_date = "2024-12-30"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+
+[vars]
+DEFAULT_TTL_DAYS = "7"
+MAX_EVENTS_PER_SESSION = "1000"
+CHECKPOINT_INTERVAL = "50"
+
+# Secrets (set via wrangler secret put):
+# TRIAGE_BOT_API_KEY = "..."
+# SUPERMEMORY_API_KEY = "..."  # Optional G50 grounding mirror (historical/episodic; D1 remains authoritative)
+# NOTE: SUPABASE_* secrets removed — service uses env.DB (D1) exclusively (DECISION 22)
+
+# Service bindings
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+# NOTE: MCP_CONNECTOR binding removed — mcp-connector was merged into connector service
+
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Queue for async triage promotion
+[[queues.producers]]
+binding = "TASKS_QUEUE"
+queue = "continuity-triage"
+
+# Queue consumer for continuity-triage
+
+# Queue consumer for continuity-triage (handler wired via `export default { fetch, queue }`)
+[[queues.consumers]]
+queue = "continuity-triage"
+max_batch_size = 10
+max_batch_timeout = 30
+
+# Cron triggers for L0.5 Operating Layer — declared per-env (prod only).
+# Not top-level: envs inherit them, and the account is at the Workers Free
+# cron limit, so a test deploy's schedules write gets rejected.
+
+
+# ═══════════════════════════════════════════════
+# TEST ENVIRONMENT
+# Deploy: wrangler deploy --env=test
+# ═══════════════════════════════════════════════
+[env.test]
+name = "continuity-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.queues.producers]]
+binding = "TASKS_QUEUE"
+queue = "continuity-triage-test"
+
+[[env.test.queues.consumers]]
+queue = "continuity-triage-test"
+max_batch_size = 10
+max_batch_timeout = 30
+
+# ═══════════════════════════════════════════════
+# PROD ENVIRONMENT
+# Deploy: wrangler deploy --env=prod
+# ═══════════════════════════════════════════════
+[env.prod]
+name = "spineworkspace-continuity"
+
+[env.prod.vars]
+ENVIRONMENT = "production"
+DEFAULT_TTL_DAYS = "7"
+MAX_EVENTS_PER_SESSION = "1000"
+CHECKPOINT_INTERVAL = "50"
+
+# Cron + consumer stay on legacy integratewise-continuity during the
+# migration window: account is at the 5-cron cap and two consumers on
+# continuity-triage would split deliveries. Restore at cutover.
+# [env.prod.triggers]
+# crons = [
+#   "0 7 * * *",
+#   "0 0 * * *",
+#   "0 */6 * * *"
+# ]
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+
+# continuity-prod produces session-ready events and consumes them for triage promotion.
+[[env.prod.queues.producers]]
+binding = "TASKS_QUEUE"
+queue = "continuity-triage"
+
+[[env.prod.queues.consumers]]
+queue = "continuity-triage"
+max_batch_size = 10
+max_batch_timeout = 30
+
+
+[dev]
+port = 8806
+inspector_port = 9266
+
+# R2 FILES binding removed: R2 is not enabled on this account (error 10136)
+# and no code references env.FILES.
