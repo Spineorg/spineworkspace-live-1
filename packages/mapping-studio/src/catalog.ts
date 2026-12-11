@@ -1,5 +1,6 @@
 import type { EntityDefinition, KpiTemplate, MappingStudioCatalog, RelationshipDefinition, SourceMetadata } from '../../../contracts/mapping-studio'
 import { categoryContracts, mappingLayers, mandatoryPolicies, providerBindings, traitLibrary } from './category-registry'
+import { discoverCanonicalObjectModels, discoverConnectorObjectModels, discoveryCoverage } from './discovery'
 
 const systemFields = [
   { name: 'tenant_id', type: 'UUID', required: true, protected: true, classifications: ['System'] },
@@ -215,6 +216,9 @@ export const mappingStudioCatalog: MappingStudioCatalog = {
   relationships: canonicalRelationships,
   kpis: kpiTemplates,
   sourceMetadata,
+  objectModels: discoverCanonicalObjectModels(),
+  connectorObjects: discoverConnectorObjectModels(),
+  discoveryCoverage: discoveryCoverage(),
   categories: categoryContracts,
   traits: traitLibrary,
   providerBindings,

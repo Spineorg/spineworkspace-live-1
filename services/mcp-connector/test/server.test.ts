@@ -268,7 +268,10 @@ test('existing business context tools expose the shared schema and KPI mapping r
   assert.equal(kpis.find(kpi => kpi.id === 'win-rate')?.result?.value, 80)
 
   const contextResponse = await rpc(app, 'tools/call', { name: 'get_business_context', arguments: {} }, 302)
-  const context = (await contextResponse.json() as { result: { structuredContent: { data: { data: { mappingStudio: { entities: unknown[]; canonicalWrite: string } } } } } }).result.structuredContent.data.data
+  const context = (await contextResponse.json() as { result: { structuredContent: { data: { data: { mappingStudio: { entities: unknown[]; connectorObjects: { providerId: string; resourceType: string; fields: { id: string; bindingTarget?: string }[] }[]; discoveryCoverage: { canonicalObjects: number }; canonicalWrite: string } } } } } }).result.structuredContent.data.data
   assert.equal(context.mappingStudio.entities.length, 12)
+  assert(context.mappingStudio.discoveryCoverage.canonicalObjects > 50)
+  const hubspotAccount = context.mappingStudio.connectorObjects.find(object => object.providerId === 'hubspot' && object.resourceType === 'account')
+  assert(hubspotAccount?.fields.some(field => field.id === 'hs_object_id' && field.bindingTarget === 'account_id'))
   assert.equal(context.mappingStudio.canonicalWrite, 'not_performed')
 })

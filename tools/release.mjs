@@ -38,6 +38,7 @@ const manifestFor = profile => {
       mappingStudioContracts: fileDigest('contracts/mapping-studio.ts'),
       mappingStudioCategories: fileDigest('packages/mapping-studio/src/category-registry.ts'),
       mappingStudioRuntime: fileDigest('packages/mapping-studio/src/runtime.ts'),
+      mappingStudioDiscovery: fileDigest('packages/mapping-studio/src/discovery.ts'),
       digitalOceanRuntime: fileDigest('infra/digitalocean/app.yaml'),
       dockerProductionRuntime: fileDigest('infra/docker/docker-compose.prod.yml'),
       composioRuntime: fileDigest('infra/composio/runtime.json'),

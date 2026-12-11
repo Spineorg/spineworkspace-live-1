@@ -150,6 +150,48 @@ export type LoopPolicyDefinition = {
   controls?: string[]
 }
 
+export type DiscoveredObjectField = {
+  id: string
+  type: string
+  required: boolean
+  bindingTarget?: string
+  sample?: unknown
+  description?: string
+}
+
+export type CanonicalObjectModel = {
+  id: string
+  name: string
+  family: string
+  owner: string
+  classification: string
+  schemaVersion: string
+  fields: DiscoveredObjectField[]
+  relationships: string[]
+  evidence: 'universal_base_schema'
+}
+
+export type ConnectorObjectModel = {
+  id: string
+  providerId: string
+  category?: string
+  resourceType: string
+  version: string
+  fields: DiscoveredObjectField[]
+  capabilities: string[]
+  state: 'declared_binding' | 'metadata_required'
+  evidence: 'repository_declared_metadata'
+  providerSchemaReadback: 'not_observed'
+}
+
+export type DiscoveryCoverage = {
+  providers: number
+  connectorObjects: number
+  connectorFields: number
+  canonicalObjects: number
+  canonicalFields: number
+}
+
 export type MappingStudioCatalog = {
   version: string
   state: string
@@ -159,6 +201,9 @@ export type MappingStudioCatalog = {
   kpis: KpiTemplate[]
   sourceMetadata: SourceMetadata[]
   loopPolicies: LoopPolicyDefinition[]
+  objectModels: CanonicalObjectModel[]
+  connectorObjects: ConnectorObjectModel[]
+  discoveryCoverage: DiscoveryCoverage
   categories: CategoryContract[]
   traits: TraitDefinition[]
   providerBindings: ProviderBinding[]

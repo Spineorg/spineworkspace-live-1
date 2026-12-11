@@ -439,6 +439,7 @@ function CategoryContracts({ catalog }: { catalog: MappingStudioCatalog }) {
             binding becomes eligible.
           </Notice>
         )}
+        <ConnectorDiscovery catalog={catalog} />
         <div className="mapping-layer-list">
           {catalog.mappingLayers.map(layer => (
             <div key={layer.level}>
@@ -477,6 +478,21 @@ function CategoryContracts({ catalog }: { catalog: MappingStudioCatalog }) {
       </aside>
     </div>
   );
+}
+
+function ConnectorDiscovery({ catalog }: { catalog: MappingStudioCatalog }) {
+  const [providerId, setProviderId] = useState('salesforce')
+  const [fieldQuery, setFieldQuery] = useState('')
+  const providers = [...new Set(catalog.connectorObjects.map(object => object.providerId))].sort()
+  const objects = catalog.connectorObjects.filter(object => object.providerId === providerId)
+  const visibleObjects = objects.map(object => ({ ...object, fields: object.fields.filter(field => `${field.id} ${field.bindingTarget ?? ''} ${field.type}`.toLowerCase().includes(fieldQuery.toLowerCase())) }))
+  return <section className="connector-discovery">
+    <div className="contract-subheading">Connector object discovery</div>
+    <div className="discovery-summary"><span><strong>{catalog.discoveryCoverage.providers}</strong> providers</span><span><strong>{catalog.discoveryCoverage.connectorObjects}</strong> connector objects</span><span><strong>{catalog.discoveryCoverage.connectorFields}</strong> declared field IDs</span><span><strong>{catalog.discoveryCoverage.canonicalObjects}</strong> canonical objects</span><span><strong>{catalog.discoveryCoverage.canonicalFields}</strong> canonical fields</span></div>
+    <div className="studio-toolbar"><label className="discovery-provider">Provider<select value={providerId} onChange={event => setProviderId(event.target.value)}>{providers.map(provider => <option key={provider} value={provider}>{provider}</option>)}</select></label><SearchField value={fieldQuery} onChange={setFieldQuery} placeholder="Filter field IDs or binding targets" /></div>
+    <div className="connector-object-list">{visibleObjects.map(object => <article key={object.id}><header><div><strong>{object.resourceType}</strong><code>{object.version}</code></div><Pill>{object.state}</Pill></header>{object.capabilities.length > 0 && <small>{object.capabilities.join(' · ')}</small>}{object.fields.length ? <div className="field-id-table">{object.fields.map(field => <div key={field.id}><code>{field.id}</code><span>{field.type}</span><code>{field.bindingTarget ?? 'unmapped'}</code></div>)}</div> : <p>Provider field IDs are not declared in repository metadata. Discovery is required before mapping.</p>}</article>)}</div>
+    <Notice tone="info" title="Repository-declared metadata">Existing schema and field IDs are populated automatically. Live provider schema readback remains not observed; unknown fields are never inferred.</Notice>
+  </section>
 }
 
 function SchemaBuilder({

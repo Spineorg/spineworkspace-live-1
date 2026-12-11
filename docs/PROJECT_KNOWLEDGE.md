@@ -410,7 +410,7 @@ Release manifests contain package manifests, runtime contracts, compiled binding
 Current verification includes:
 
 - all 21 workspace build targets: three frontends, eight microservices, and ten shared packages
-- 245 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
+- 248 automated tests across Platform APIs, billing, Customer Zero, Fabric services, Mapping Studio, connector discovery, governed execution, contracts, deployment, sandbox, Replit, security boundaries, and shared packages
 - zero known vulnerabilities in the final pnpm audit, one authoritative workspace lockfile, and regression coverage for every package/version pair in the supplied dependency report
 - cross-tenant regression coverage for governed approvals, rejection, readback, receipts, ingestion, and marketplace activation, plus production CORS, request-limit, and preview-gate checks
 - strict TOML parsing and HTML-response rejection for `.replit`, with one external port and governed migrations
@@ -591,6 +591,8 @@ The catalog contains 12 protected canonical entities and 39 KPI templates across
 
 `compileMappingPlan` produces deterministic, tenant/workspace-scoped preview plan hashes with mandatory isolation, approval, idempotency, readback, and reconciliation policies. Omitting a trait from a provider or tenant template cannot remove those policies. Multiple CRM providers cannot merge records or aggregate KPI inputs without canonical identity resolution and an authoritative-source policy.
 
-The Console exposes eight first-class destinations: Metadata Discovery, Schema Builder, Relationship Builder, Auto Mapping Studio, KPI Catalog, KPI Mapper, Goal Mapper, and Loop Mapper. Category Contracts are available inside the shared studio. Draft schemas, mappings, relationships, and goals are browser-local and exportable; they are not persisted or published by the current UI. Deterministic suggestions are not AI invocations.
+Connector Object Discovery uses `universalBaseSchema` to populate every existing canonical object and required field ID directly. `discoverConnectorObjectModels()` creates provider object models from declared bindings, including field IDs and binding targets, and uses connector blueprint declarations to expose additional objects as `metadata_required`. Binding validation rejects source fields absent from the discovered model. The registry never presents these declarations as live provider schemas: every connector object has `providerSchemaReadback: not_observed`.
+
+The Console exposes eight first-class destinations: Metadata Discovery, Schema Builder, Relationship Builder, Auto Mapping Studio, KPI Catalog, KPI Mapper, Goal Mapper, and Loop Mapper. Category Contracts are available inside the shared studio. Metadata Discovery reports provider, object, field-ID, and canonical coverage with binding targets and filters. Draft schemas, mappings, relationships, and goals are browser-local and exportable; they are not persisted or published by the current UI. Deterministic suggestions are not AI invocations.
 
 Platform tRPC exposes `mappingStudio.catalog` and `mappingStudio.preview`. Authenticated Hono endpoints are `GET /api/v1/mapping-studio/catalog` and `POST /api/v1/mapping-studio/preview`. Existing authorized `get_business_context`, `get_kpis`, `get_goals`, and `get_entity_detail` MCP reads expose the same registry without expanding or breaking the independently published 29-tool MCP contract. Browser verification covers provider switching, schema extensions, KPI calculations, all primary interactions, zero console errors, and 375/768/1024/1440 layouts without horizontal overflow.
