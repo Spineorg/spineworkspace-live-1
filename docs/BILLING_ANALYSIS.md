@@ -4,7 +4,7 @@
 
 Adopt a **hybrid workspace subscription with included usage and controlled expansion**. Use one payment route for the first launch segment, behind a provider-neutral billing boundary. Do not set public price points until willingness-to-pay, alternatives, serving costs, and target margins are known.
 
-This is a product and architecture recommendation, not a claim that billing is connected. The existing Billing and Usage console content is sample-driven; no live payment or subscription provider wiring is established by this change.
+This document records the commercial recommendation and the implemented source-level billing boundary. Razorpay is the default provider route behind hosted subscription links; Stripe remains optional. No merchant credentials, plan IDs, final prices, or live provider configuration are included. Fixture-based tests are not evidence of live collection, an active subscription, or production reconciliation.
 
 ## Ways Spine Workspace can bill
 
@@ -81,3 +81,37 @@ Required controls:
 ## Open commercial inputs
 
 Collect these before price points: target segment and geography, sales motion, next-best alternatives, willingness-to-pay evidence, cost per workspace and meter, expected usage distribution, desired gross margin, procurement needs, and acceptable bill variability.
+
+## Implemented runtime boundary
+
+The source tree now includes:
+
+- `apps/platform/contracts/billing.ts`: provider-neutral billing, collection, entitlement, event, audit, and readback contracts.
+- `apps/platform/api/services/billing-provider.ts`: Razorpay hosted-subscription adapter and optional Stripe Billing adapter.
+- `apps/platform/api/services/billing.ts`: tenant/workspace resolution, immutable event evidence, replay and stale-event suppression, projections, independent readback, reconciliation, and fail-closed entitlement.
+- `apps/platform/api/routes/billing.ts`: authenticated status, Checkout, reconciliation, optional portal, and raw-body signed webhook routes.
+- `services/payment-gateway`: standalone port-4108 proxy with no local payment state. It forwards workspace identity, idempotency keys, provider event identity, signatures, and raw webhook bodies to Platform, with 8 KiB mutation and 256 KiB webhook request limits.
+- MySQL and PostgreSQL migration `0006_billing` plus memory, MySQL, and PostgreSQL store implementations. The MySQL migration runner includes the Billing migration after marketplace onboarding.
+- An authoritative Billing console with explicit not-configured and empty states. Sample plans and invoices are removed.
+
+### Razorpay route
+
+`BILLING_PROVIDER=razorpay` is the default. `BILLING_PLAN_PRICE_MAP` maps controlled internal plan keys to server-configured Razorpay `plan_...` IDs. The server creates a subscription and returns its hosted `short_url`; it does not infer an amount or publish a price. `BILLING_RAZORPAY_TOTAL_COUNT` controls the number of billing cycles and defaults to 120 as a technical setting, not a commercial term.
+
+The webhook endpoint is `/api/billing/webhooks/razorpay`, also forwarded by the standalone gateway at `/api/v1/billing/webhooks/razorpay`. Verification uses `x-razorpay-signature` over the exact raw request body. `x-razorpay-event-id` is mandatory for immutable event identity and replay suppression. Razorpay subscription activation, pending, halted, paused, resumed, cancelled, completed, expired, charged, and related payment-failure evidence are normalized into the common contracts.
+
+Razorpay hosted subscription links authenticate the mandate; they do not grant Platform entitlement. Active entitlement requires a verified event, an active provider subscription, matched independent API readback, and no unresolved failed collection. Pending or halted subscriptions remain restricted. Cancellation, completion, and expiry revoke access. A customer billing portal is not declared for the Razorpay route. Stripe's hosted customer portal remains available only when the optional Stripe route is selected and configured.
+
+Provider events are first recorded as `received` and become `processed` only after projection and readback handling finish. A matching retry may reprocess `received` or `failed` evidence; successfully processed events remain replay-suppressed. Collection recovery uses the latest provider collection evidence for the subscription, so a successful Razorpay charge can resolve an earlier failed payment even when the retry has a different payment ID.
+
+Razorpay Checkout correlation is not exactly-once creation. The adapter stores a tenant-scoped checkout key in provider notes, but does not yet have a durable atomic checkout-operation table; unattended client retries must not be described as duplicate-proof. PostgreSQL TLS verification also remains a deployment acceptance item: the current production adapter sets `rejectUnauthorized: false`, so a CA-verified database configuration is required before production payment acceptance.
+
+### Configuration and deployment declarations
+
+Placeholders exist in Platform, production Docker, local sandbox, and cloud-sandbox environment templates. Infisical mappings include Razorpay key ID, key secret, and webhook secret. Docker, self-hosted Caddy, DigitalOcean production and sandbox, AWS service inventories, and Cloudflare route declarations include the payment gateway. These are source declarations, not deployed or observed services.
+
+No provider API call is made by the automated tests. Hosted-link creation, signature verification, projection, and readback behavior use local fixtures and fake network clients. Before controlled-beta acceptance, configure test merchant credentials and plan IDs through the approved secret flow, run signed provider events, compare independent API readback, test retries and dunning, and obtain explicit approval for any migration or deployment.
+
+### Commercial gates that remain open
+
+D-07 remains unresolved: final prices, included allowances, trials, tax, proration, refunds/credits, grace periods, dunning timing, annual invoicing, and manual override policy still require commercial and specialist review. Usage rating and enterprise invoice-first collection are not implemented by the subscription webhook flow. Platform Services remain separately scoped from recurring product subscriptions.
