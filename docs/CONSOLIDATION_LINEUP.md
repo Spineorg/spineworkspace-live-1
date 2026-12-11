@@ -37,7 +37,22 @@ Batch 1/12 published the `/services` route without its page, and batches 2–12 
 | 12a | 23:00–00:59 | Platform import from `spineworkspace-live@85430ae`: capability, connectors, workbenches, intelligence, pipeline, knowledge, loader, SQL migrations and more | 1,853 |
 | 12b | 23:48–01:29 | Wiring the import into this monorepo: package and tsconfig build settings, whitespace cleanup, code edits, root `package.json` and `pnpm-lock.yaml` | 171 |
 
-After the sessions, one fix: `services/continuity` imports `@spineworkspace/types` through shared source but did not declare it, which broke the build.
+After the sessions, two fixes:
+
+- **Continuity build:** `services/continuity` imports `@spineworkspace/types` through shared source but did not declare it, which broke the build.
+- **SBOM:** `tools/sbom.mjs` now skips `services/conformance` and `services/tenants`. These hold source fragments from the import, not packages. `release/sbom.json` is regenerated: 55 packages, matching the pnpm workspace.
+
+## Verification of the combined codebase
+
+- **Build:** `pnpm build` builds all 52 buildable packages.
+- **Unit and service tests:**
+  - Platform 108/108; payment gateway 6/6; Spine Fabric 8/8.
+  - MCP connector 202 + 19; execution 2/2; all package tests 101/101.
+  - Workbench build.
+- **Repository tests:** deployment, sandbox, cloud sandbox, fixes, Atlassian, Buildx pipeline, GCP and security tests pass. The SBOM and deploy check also pass.
+- **Failing because inputs are missing, not because of code:**
+  - Cursor, Kimi Code and Buildx-cloud tests, the payment-gateway contract test, and the release drift check (`tools/release.mjs --check` hashes the `.cursor/` and `.kimi-code/` files): gap 1 below.
+  - The binding-compiler test: gap 2 below.
 
 ## Kept out of the codebase
 
