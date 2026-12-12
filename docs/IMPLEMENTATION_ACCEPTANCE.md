@@ -16,12 +16,12 @@ This matrix maps the supplied HTML/Claude analysis to the current implementation
 
 ## 37-module reference matrix
 
-All 37 reference modules now have a mapped product surface. Four modules previously reported absent—SDK Manager, Schema Registry, Entity360, and Documentation—have dedicated implementations. The Platform now has 76 registered modules and 42 explicit named route cases; remaining operations views use shared evidence screens rather than invented runtime claims.
+All 37 reference modules now have a mapped product surface. Four modules previously reported absent—SDK Manager, Schema Registry, Entity360, and Documentation—have dedicated implementations. The Platform now has 77 registered modules and 43 explicit named route cases, including the Profile Toolkit with organization and personal books, lifecycle hooks, and revisioned sync projections. Remaining operations views use shared evidence screens rather than invented runtime claims.
 
 | Module group | Disposition |
 | --- | --- |
 | Overview, integrations, activation, bindings, MCP/capabilities | Implemented with preview evidence and explicit lifecycle boundaries. |
-| Context, Fabric, memory, knowledge, continuity | Implemented with declared/sample/pending states; no fabricated canonical data. |
+| Context, Fabric, memory, knowledge, continuity | Implemented with declared/sample/pending states; no fabricated canonical data. The Profile Toolkit separates User from Organization/Workspace memory and exposes books, lifecycle hooks, and sync evidence through tRPC and REST. |
 | Governance, approvals, execution, audit, observability | Implemented with real contract and transport boundaries. Live provider evidence is still a separate acceptance gate. |
 | Deployment, organization, roles, administration | Implemented with environment/deployment bindings and tenant-scoped authority. Production deployment is not claimed. |
 | Usage, billing, developer portal, documentation | Implemented as contracts and screens. Payment collection and live metering are not claimed. |
@@ -50,10 +50,10 @@ Customer Zero is the first tenant of the unified Platform, embedded at `#/platfo
 ## Final verification evidence
 
 - Complete monorepo build from clean outputs: passed.
-- Complete Node 22 `npm test`: passed, including 123 Platform API tests across 17 files.
+- Complete Node 22 `npm test`: passed, including 129 Platform API tests across 18 files, plus two Book of Records schema tests.
 - Google Cloud: 31 source assertions and 6 repository tests passed.
 - Python agent: 10 unit tests passed.
 - Release manifests, skill index, deployment contracts, security suite, and consolidation suite: passed.
-- Browser checks: unified Work Dashboard, Workbench, Customer Zero, Service Management, Kimi observation, and responsive layouts passed with no browser errors or horizontal overflow.
+- Browser checks: unified Work Dashboard, Workbench, Customer Zero, Service Management, Kimi observation, and responsive layouts passed with no browser errors or horizontal overflow. Profile Toolkit Organization/Personal switching, Books/Hooks/Sync tabs, book inspection, Personal empty state, and approval navigation also passed at desktop and 375px widths with zero console errors.
 
 No production deployment, live tenant OAuth, payment collection, Terraform apply, Google ADK integration, or canonical reconciliation is claimed by this acceptance record.
