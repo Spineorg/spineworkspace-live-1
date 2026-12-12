@@ -95,7 +95,7 @@ governedExecutionRoutes.post('/proposals', bodyLimit({ maxSize: 64 * 1024, onErr
   const input = proposalSchema.safeParse(await c.req.json().catch(() => null))
   if (!input.success) return c.json({ state: 'invalid_params', issues: input.error.issues.map(issue => ({ path: issue.path, message: issue.message })) }, 400)
   try {
-    const result = await prepareGovernedAction({ ...input.data, tenantId: scope.tenantId, workspaceId: scope.workspaceId, createdBy: scope.actor })
+    const result = await prepareGovernedAction({ ...input.data, tenantId: scope.tenantId, workspaceId: scope.workspaceId, createdBy: scope.actor }, c.req.raw)
     return c.json(result, 201)
   } catch (error) { return failure(c, error) }
 })

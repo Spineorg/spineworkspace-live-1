@@ -1,3 +1,4 @@
+import { eligibleSource, isLocalPreview } from './workbench-source'
 import { randomUUID } from 'node:crypto'
 import { createGovernedExecutionStore } from '../../../../packages/database/src/governed-execution'
 import { createOrganizationMemoryStore } from '../../../../packages/database/src/organization-memory'
@@ -11,7 +12,7 @@ function matchesExpected(actual: Record<string, unknown>, expected: Record<strin
 }
 
 function executionEvidence(): GovernedExecutionReceipt['evidence'] {
-  return process.env.GOVERNED_EXECUTION_PREVIEW === '1' ? 'development_sample' : 'observed'
+  return isLocalPreview() ? 'development_sample' : 'observed'
 }
 
 export async function listTenantBindings(tenantId: string, workspaceId: string) {
@@ -35,15 +36,17 @@ export async function prepareGovernedAction(input: {
   expectedState: Record<string, unknown>
   createdBy: string
   intent: string
-}) {
+}, request?: Request) {
   const store = createGovernedExecutionStore()
   const binding = await store.getBinding(input.tenantId, input.workspaceId, input.bindingId)
   if (!binding) throw new Error('binding_not_found')
   if (!['authorized', 'authorized_sample', 'enabled', 'verified'].includes(binding.lifecycleStage)) throw new Error('binding_not_authorized')
   if (binding.transport !== 'mcp') throw new Error('capability_transport_unsupported')
 
-  const transport = createCapabilityTransport()
-  const prepared = await transport.prepare({ capabilityId: binding.capabilityId, intent: input.intent, expectedState: input.expectedState })
+  if ((input.operation === 'connector.binding.suspend' || input.operation === 'account.health.update') &&
+      (!eligibleSource(binding, { ...input, actor: input.createdBy }) || binding.capabilityId !== input.operation)) throw new Error('binding_not_authorized')
+  const transport = createCapabilityTransport(request)
+  const prepared = await transport.prepare({ capabilityId: binding.capabilityId, bindingId: binding.id, intent: input.intent, expectedState: input.expectedState })
   const timestamp = new Date().toISOString()
   const plan: GovernedActionPlan = {
     planHash: prepared.planHash,
@@ -101,6 +104,8 @@ export async function approveGovernedAction(scope: ExecutionScope, planHash: str
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
 
+  if ((plan.operation === 'connector.binding.suspend' || plan.operation === 'account.health.update') &&
+      (!eligibleSource(binding, { ...scope, actor: approvedBy }) || binding.capabilityId !== plan.operation)) throw new Error('binding_not_authorized')
   await store.markApproved(planHash, approvedBy, auditReason.trim())
   const transport = createCapabilityTransport(request)
   const timestamp = new Date().toISOString()
@@ -146,11 +151,13 @@ export async function verifyGovernedReadback(scope: ExecutionScope, planHash: st
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
   const transport = createCapabilityTransport(request)
+  const readTarget = plan.operation === 'connector.binding.suspend' ? binding.id : String(plan.payload.accountId ?? binding.id)
   const readback = plan.operation === 'marketplace.connection.publish'
     ? await createMarketplaceRegistryStore().getListing(String(plan.payload.id))
-    : await transport.read(plan.payload.accountId ? String(plan.payload.accountId) : binding.id)
+    : await transport.read(readTarget, binding.id)
   const actual = providerRecord(readback)
-  const matched = matchesExpected(actual, plan.expectedState)
+  const targetMatches = plan.operation !== 'connector.binding.suspend' || (actual.id ?? actual.entity_id) === binding.id
+  const matched = targetMatches && matchesExpected(actual, plan.expectedState)
   const timestamp = new Date().toISOString()
 
   const finalReceipt: GovernedExecutionReceipt = {

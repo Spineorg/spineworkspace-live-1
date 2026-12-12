@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
 import { approveGovernedAction, authorizeTenantBinding, getExecutionReceipt, listExecutionReceipts, prepareGovernedAction, rejectGovernedAction, verifyGovernedReadback } from './services/governed-execution'
-import { resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
+import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 
 const scope = { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
@@ -116,7 +116,7 @@ describe('independent readback mismatch', () => {
       }
       if (request.url === '/api/v1/spine-network/tools/get_entity_detail') {
         response.writeHead(200, { 'content-type': 'application/json' })
-        response.end(JSON.stringify({ entity: { state: 'enabled' } }))
+        response.end(JSON.stringify({ entity: { id: 'conn_salesforce_revenue', state: 'enabled' } }))
         return
       }
       response.writeHead(404).end()
@@ -125,6 +125,9 @@ describe('independent readback mismatch', () => {
     await once(server, 'listening')
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('Mismatch fixture did not bind')
+    const store = createGovernedExecutionStore()
+    const [seed] = await store.listBindings(scope.tenantId, scope.workspaceId)
+    await store.putBinding({ ...seed, lifecycleStage: 'authorized' })
     process.env.GOVERNED_EXECUTION_PREVIEW = '0'
     process.env.SPINE_GATEWAY_URL = `http://127.0.0.1:${address.port}`
 

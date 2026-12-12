@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 
 export type CapabilityTransport = {
-  prepare: (input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) => Promise<{ planHash: string; correlationId?: string }>
+  prepare: (input: { capabilityId: string; bindingId: string; intent: string; expectedState: Record<string, unknown> }) => Promise<{ planHash: string; correlationId?: string }>
   approve: (planHash: string, auditReason: string) => Promise<unknown>
-  read: (entityId: string) => Promise<unknown>
+  read: (entityId: string, bindingId?: string) => Promise<unknown>
 }
 
 class McpGatewayTransport implements CapabilityTransport {
@@ -28,8 +28,8 @@ class McpGatewayTransport implements CapabilityTransport {
     return response.json()
   }
 
-  async prepare(input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) {
-    const result = await this.call('prepare_action', { capability_id: input.capabilityId, intent: input.intent, input: { expectedState: input.expectedState } }) as { planHash?: string; execution_plan_ref?: string; correlationId?: string }
+  async prepare(input: { capabilityId: string; bindingId: string; intent: string; expectedState: Record<string, unknown> }) {
+    const result = await this.call('prepare_action', { capability_id: input.capabilityId, intent: input.intent, input: { bindingId: input.bindingId, expectedState: input.expectedState } }) as { planHash?: string; execution_plan_ref?: string; correlationId?: string }
     const planHash = result.planHash || result.execution_plan_ref
     if (!planHash) throw new Error('provider_plan_hash_missing')
     return { planHash, correlationId: result.correlationId }
@@ -45,31 +45,31 @@ class McpGatewayTransport implements CapabilityTransport {
 }
 
 class PreviewTransport implements CapabilityTransport {
-  private state: Record<string, unknown> = { healthScore: 48, renewalRisk: 'high', state: 'active' }
-  private readonly plans = new Map<string, { intent: string; expectedState: Record<string, unknown> }>()
+  private readonly changes = new Map<string, Record<string, unknown>>()
+  private readonly plans = new Map<string, { bindingId: string; intent: string; expectedState: Record<string, unknown> }>()
 
-  async prepare(input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) {
+  async prepare(input: { capabilityId: string; bindingId: string; intent: string; expectedState: Record<string, unknown> }) {
     const planHash = `sha256:${createHash('sha256').update(JSON.stringify(input)).digest('hex')}`
-    this.plans.set(planHash, { intent: input.intent, expectedState: input.expectedState })
+    this.plans.set(planHash, { bindingId: input.bindingId, intent: input.intent, expectedState: input.expectedState })
     return { planHash, correlationId: `preview_${planHash.slice(7, 15)}` }
   }
 
   async approve(planHash: string) {
     const plan = this.plans.get(planHash)
     if (!plan) throw new Error('plan_not_found')
-    this.state = { ...this.state, ...plan.expectedState }
+    this.changes.set(plan.bindingId, { ...this.changes.get(plan.bindingId), ...plan.expectedState })
     return { state: 'executed_unverified', planHash, dispatched: true, evidence: 'development_sample' }
   }
 
-  async read(entityId: string) {
-    return { state: 'observed', entity: { id: entityId, ...this.state }, evidence: 'development_sample' }
+  async read(entityId: string, bindingId = entityId) {
+    return { state: 'observed', entity: { id: entityId, healthScore: 48, renewalRisk: 'high', state: 'active', ...this.changes.get(bindingId) }, evidence: 'development_sample' }
   }
 }
 
 const previewTransport = new PreviewTransport()
 
 export function createCapabilityTransport(request?: Request): CapabilityTransport {
-  if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1') return previewTransport
+  if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.NODE_ENV !== 'production' && process.env.REPLIT_DEPLOYMENT !== '1') return previewTransport
   const baseUrl = process.env.SPINE_GATEWAY_URL?.replace(/\/$/, '')
   if (!baseUrl || (process.env.NODE_ENV === 'production' && !baseUrl.startsWith('https://'))) throw new Error('capability_transport_unavailable')
   const bearer = request?.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null
