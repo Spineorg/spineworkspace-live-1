@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createGovernedExecutionStore } from '../../../../packages/database/src/governed-execution'
 import { createOrganizationMemoryStore } from '../../../../packages/database/src/organization-memory'
+import { createMarketplaceRegistryStore } from '../../../../packages/database/src/marketplace-registry'
 import { getOrganizationMemoryProjection } from './organization-memory'
 import { createCapabilityTransport, providerRecord } from './capability-transport'
 import type { GovernedOperation, GovernedActionPlan, GovernedExecutionReceipt, GovernedExecutionResult } from '../../../../contracts/governed-execution'
@@ -66,11 +67,32 @@ export async function prepareGovernedAction(input: {
   return { state: 'approval_required', plan, dispatched: false, execution: { state: 'not_permitted' }, readback: 'not_observed' }
 }
 
-export async function approveGovernedAction(planHash: string, auditReason: string, approvedBy: string, request?: Request): Promise<GovernedExecutionResult> {
+type ExecutionScope = { tenantId: string; workspaceId: string }
+
+async function getScopedPlan(
+  store: ReturnType<typeof createGovernedExecutionStore>,
+  scope: ExecutionScope,
+  planHash: string,
+) {
+  const plan = await store.getPlan(planHash)
+  if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId) {
+    throw new Error('plan_not_found')
+  }
+  return plan
+}
+
+export async function getExecutionReceipt(scope: ExecutionScope, planHash: string) {
+  const store = createGovernedExecutionStore()
+  await getScopedPlan(store, scope, planHash)
+  const receipt = await store.getReceipt(planHash)
+  if (!receipt) throw new Error('execution_receipt_not_found')
+  return receipt
+}
+
+export async function approveGovernedAction(scope: ExecutionScope, planHash: string, auditReason: string, approvedBy: string, request?: Request): Promise<GovernedExecutionResult> {
   if (!auditReason.trim()) throw new Error('audit_reason_required')
   const store = createGovernedExecutionStore()
-  const plan = await store.getPlan(planHash)
-  if (!plan) throw new Error('plan_not_found')
+  const plan = await getScopedPlan(store, scope, planHash)
   const existingReceipt = await store.getReceipt(planHash)
   if (existingReceipt?.stage === 'reconciled') {
     return { state: 'reconciled', planHash, receipt: existingReceipt, projection: await getOrganizationMemoryProjection(plan.tenantId, plan.workspaceId), audit: { planHash, correlationId: plan.correlationId, approver: approvedBy, readback: executionEvidence() === 'development_sample' ? 'matched_sample' : 'matched' } }
@@ -97,20 +119,36 @@ export async function approveGovernedAction(planHash: string, auditReason: strin
     updatedAt: timestamp,
   }
   await store.putReceipt(executingReceipt)
-  return verifyGovernedReadback(planHash, approvedBy, request)
+  if (plan.operation === 'marketplace.connection.publish') {
+    const registry = createMarketplaceRegistryStore()
+    await registry.publishListing({
+      id: String(plan.payload.id),
+      providerId: String(plan.payload.providerId),
+      version: String(plan.payload.version),
+      manifest: plan.payload.manifest as Record<string, unknown>,
+      checksum: String(plan.expectedState.checksum),
+      state: 'published',
+      evidence: executionEvidence(),
+      publishedAt: timestamp,
+    })
+  }
+  return verifyGovernedReadback(scope, planHash, approvedBy, request)
 }
 
-export async function verifyGovernedReadback(planHash: string, actor: string, request?: Request): Promise<GovernedExecutionResult> {
+export async function verifyGovernedReadback(scope: ExecutionScope, planHash: string, actor: string, request?: Request): Promise<GovernedExecutionResult> {
   const store = createGovernedExecutionStore()
-  const [plan, receipt] = await Promise.all([store.getPlan(planHash), store.getReceipt(planHash)])
-  if (!plan || !receipt) throw new Error('execution_receipt_not_found')
+  const plan = await getScopedPlan(store, scope, planHash)
+  const receipt = await store.getReceipt(planHash)
+  if (!receipt) throw new Error('execution_receipt_not_found')
   if (receipt.stage === 'reconciled') {
     return { state: 'reconciled', planHash, receipt, projection: await getOrganizationMemoryProjection(plan.tenantId, plan.workspaceId), audit: { planHash, correlationId: plan.correlationId, approver: actor, readback: executionEvidence() === 'development_sample' ? 'matched_sample' : 'matched' } }
   }
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
   const transport = createCapabilityTransport(request)
-  const readback = await transport.read(plan.payload.accountId ? String(plan.payload.accountId) : binding.id)
+  const readback = plan.operation === 'marketplace.connection.publish'
+    ? await createMarketplaceRegistryStore().getListing(String(plan.payload.id))
+    : await transport.read(plan.payload.accountId ? String(plan.payload.accountId) : binding.id)
   const actual = providerRecord(readback)
   const matched = matchesExpected(actual, plan.expectedState)
   const timestamp = new Date().toISOString()
@@ -124,7 +162,18 @@ export async function verifyGovernedReadback(planHash: string, actor: string, re
   }
   await store.putReceipt(finalReceipt)
   await store.appendSync({ originEventId: `${planHash}:readback`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'inbound', state: matched ? 'provider_readback_matched' : 'provider_readback_mismatch', planHash })
-
+  if (plan.operation === 'connector.binding.activate' && matched) {
+    await createMarketplaceRegistryStore().putInstallation({
+      id: `${plan.tenantId}:${plan.workspaceId}:${plan.payload.listingId}`,
+      tenantId: plan.tenantId,
+      workspaceId: plan.workspaceId,
+      listingId: String(plan.payload.listingId),
+      bindingId: binding.id,
+      state: 'active',
+      planHash,
+      activatedAt: timestamp,
+    })
+  }
   if (!matched) {
     return { state: 'readback_failed', planHash, receipt: finalReceipt, audit: { planHash, correlationId: plan.correlationId, approver: actor, readback: 'mismatch' } }
   }
@@ -156,11 +205,10 @@ export async function verifyGovernedReadback(planHash: string, actor: string, re
 }
 
 
-export async function rejectGovernedAction(planHash: string, auditReason: string, actor: string) {
+export async function rejectGovernedAction(scope: ExecutionScope, planHash: string, auditReason: string, actor: string) {
   if (!auditReason.trim()) throw new Error('audit_reason_required')
   const store = createGovernedExecutionStore()
-  const plan = await store.getPlan(planHash)
-  if (!plan) throw new Error('plan_not_found')
+  const plan = await getScopedPlan(store, scope, planHash)
   if (plan.state !== 'proposal') throw new Error('plan_not_approvable')
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')

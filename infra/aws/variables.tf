@@ -26,6 +26,14 @@ variable "spine_gateway_url" {
   }
 }
 variable "mcp_allowed_origins" { type = list(string), default = [] }
+variable "platform_billing_url" {
+  type    = string
+  default = "https://platform.spineworkspace.com"
+  validation {
+    condition     = can(regex("^https://", var.platform_billing_url))
+    error_message = "PLATFORM_BILLING_URL must be an HTTPS URL in production."
+  }
+}
 variable "platform_execution_url" {
   type    = string
   default = "https://platform.spineworkspace.com"

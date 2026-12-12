@@ -17,6 +17,7 @@ Spine is living memory: an organization profile plus append-only connector event
 - AI never writes directly to canonical Spine truth.
 - Consequential actions require `Proposal (planHash) → Human Approval → Executing → Verifying Readback → Reconciled → Fortress Audit`.
 - A connector proposal is not OAuth authorization, execution, health, or readback.
+- Agents use only their registered subset of the 29 public MCP tools. They cannot self-approve, exceed maximum autonomy, or invoke unregistered operations.
 - Development and production data remain separate. Never copy development sample records into production.
 - Secrets belong in Replit Secrets or the deployment secret store, never in chat, source, URLs, or committed `.env` files.
 
@@ -77,6 +78,12 @@ Use **Tools → Secrets** for development. Use **Publishing → Adjust settings 
 | `SPINE_GATEWAY_URL` | MCP tool invocation | HTTPS Gateway endpoint for authorized provider operations |
 | `GOVERNED_EXECUTION_PERSISTENCE` | Execution store selection | `auto`, `memory`, or `postgres`; production requires a durable store |
 | `PLATFORM_EXECUTION_URL` | Execution service proxy | HTTPS Platform origin used by the standalone execution service |
+| `BILLING_PROVIDER` | Billing route selection | Defaults to `razorpay`; no provider is active without credentials and plan mappings |
+| `BILLING_PLAN_PRICE_MAP` | Hosted subscription checkout | Server-controlled internal plan key to provider plan ID mapping; never a public price |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay API | Server-side merchant credentials; use test mode for controlled verification |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhooks | Separate webhook HMAC secret; never the API key secret |
+| `BILLING_PERSISTENCE` / `BILLING_PREVIEW` | Billing storage and local preview | Production/Replit deployment requires durable storage; preview bypass is disabled |
+| `PLATFORM_BILLING_URL` | Standalone payment gateway | HTTPS Platform origin; the gateway stores no local payment state |
 | `WORKBENCH_ORIGINS` | Cross-origin Workbench | Comma-separated exact origins, no wildcard in production |
 | `ORGANIZATION_MEMORY_PREVIEW` | Local preview only | Set to `1`; ignored when `REPLIT_DEPLOYMENT=1` |
 | `ORGANIZATION_MEMORY_PERSISTENCE` | Adapter selection | `auto`, `memory`, or `postgres` |
@@ -240,3 +247,10 @@ Verify which `DATABASE_URL` the process reads and whether it points to the same 
 ## Remaining production proof
 
 This setup verifies living-memory projection behavior, not the first live customer journey. Tenant-owned connector activation and a real provider write followed by independent readback still require production credentials and evidence.
+
+
+## Customer Zero fixture boundary
+
+`CUSTOMER_ZERO_PREVIEW=1` enables the synthetic Customer Zero activation API only for local demonstration and verification. It is ignored when `REPLIT_DEPLOYMENT=1`, and the `/api/customer-zero/*` routes then return `customer_zero_preview_not_enabled`. Do not enable these fixtures as a substitute for production tenant provisioning, provider OAuth, object-storage verification, billing collection, or independent provider readback.
+
+The reusable Base Schema is source-controlled and contains no credentials. Customer Zero organization profile/events remain in the isolated in-memory preview and explicit fixture activation path; shared persistent migrations and the Replit seed command do not install these synthetic memory events. Production activation must use the standard authenticated onboarding and evidence flow.

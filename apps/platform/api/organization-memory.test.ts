@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it } from 'vitest'
 import { addOrganizationConnector, getOrganizationMemoryProjection } from './services/organization-memory'
-import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
+import { createOrganizationMemoryStore, resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 
 const tenantId = 'tenant-development'
 const workspaceId = 'workspace-development'
@@ -18,6 +18,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  process.env.NODE_ENV = 'test'
   delete process.env.ORGANIZATION_MEMORY_PREVIEW
   delete process.env.ORGANIZATION_MEMORY_PERSISTENCE
   delete process.env.REPLIT_DEPLOYMENT
@@ -35,6 +36,18 @@ describe('organization living memory projection', () => {
     expect(projection.workbench.views.find(view => view.title === 'Integration health')?.metric).toBe('3 living connectors')
     expect(projection.workbench.views.find(view => view.title === 'Source coverage')?.metric).toBe('4 memory events')
     expect(projection.living).toBe(true)
+  })
+
+  it('keeps Customer Zero isolated from the development organization', async () => {
+    const projection = await getOrganizationMemoryProjection('tenant-customer-zero', 'workspace-customer-zero')
+    expect(projection.profile.organization).toBe('Spine InnovTech Private Limited')
+    expect(projection.profile.role).toBe('Founder / Executive')
+    expect(projection.revision).toBe(5)
+    expect(projection.workbench.domains).toHaveLength(18)
+    expect(projection.connectors.every(connector => connector.state === 'proposed' && connector.readback === 'not_observed')).toBe(true)
+    const development = await getOrganizationMemoryProjection(tenantId, workspaceId)
+    expect(development.profile.organization).toBe('Example Technologies')
+    expect(development.revision).toBe(4)
   })
 
   it('appends connector proposals and immediately advances the Workbench projection without execution', async () => {
@@ -90,6 +103,15 @@ describe('organization memory REST boundary', () => {
   it('does not use the preview bypass in Replit deployment mode', async () => {
     process.env.NODE_ENV = 'test'
     process.env.REPLIT_DEPLOYMENT = '1'
+    const { default: app } = await import('./boot')
+    const response = await app.request('/api/organization-memory/projection')
+    expect(response.status).toBe(503)
+    expect((await response.json() as { state: string }).state).toBe('configuration_required')
+  })
+
+  it('does not use the preview bypass or memory persistence in production', async () => {
+    process.env.NODE_ENV = 'production'
+    expect(() => createOrganizationMemoryStore()).toThrow('organization_memory_persistent_store_required')
     const { default: app } = await import('./boot')
     const response = await app.request('/api/organization-memory/projection')
     expect(response.status).toBe(503)

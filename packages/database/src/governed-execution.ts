@@ -59,6 +59,7 @@ class MemoryExecutionStore implements GovernedExecutionStore {
   async putPlan(plan: GovernedActionPlan) {
     const existing = this.plans.get(plan.planHash)
     if (existing) {
+      if (existing.tenantId !== plan.tenantId || existing.workspaceId !== plan.workspaceId || existing.bindingId !== plan.bindingId) throw new Error('plan_hash_conflict')
       if (JSON.stringify(existing.payload) !== JSON.stringify(plan.payload) || JSON.stringify(existing.expectedState) !== JSON.stringify(plan.expectedState)) throw new Error('plan_hash_conflict')
       return existing
     }
@@ -124,6 +125,7 @@ class MysqlExecutionStore implements GovernedExecutionStore {
   async putPlan(plan: GovernedActionPlan) {
     const existing = await this.getPlan(plan.planHash)
     if (existing) {
+      if (existing.tenantId !== plan.tenantId || existing.workspaceId !== plan.workspaceId || existing.bindingId !== plan.bindingId) throw new Error('plan_hash_conflict')
       if (JSON.stringify(existing.payload) !== JSON.stringify(plan.payload) || JSON.stringify(existing.expectedState) !== JSON.stringify(plan.expectedState)) throw new Error('plan_hash_conflict')
       return existing
     }
@@ -199,6 +201,7 @@ class ReplitExecutionStore implements GovernedExecutionStore {
   async putPlan(plan: GovernedActionPlan) {
     const existing = await this.getPlan(plan.planHash)
     if (existing) {
+      if (existing.tenantId !== plan.tenantId || existing.workspaceId !== plan.workspaceId || existing.bindingId !== plan.bindingId) throw new Error('plan_hash_conflict')
       if (JSON.stringify(existing.payload) !== JSON.stringify(plan.payload) || JSON.stringify(existing.expectedState) !== JSON.stringify(plan.expectedState)) throw new Error('plan_hash_conflict')
       return existing
     }
@@ -257,14 +260,17 @@ const persistentStores = new Map<string, GovernedExecutionStore>()
 export function createGovernedExecutionStore(): GovernedExecutionStore {
   const persistence = process.env.GOVERNED_EXECUTION_PERSISTENCE || 'auto'
   const url = process.env.DATABASE_URL || process.env.DEV_DATABASE_URL || ''
-  if (persistence === 'memory' || (!url && process.env.NODE_ENV !== 'production')) return previewStore
+  if (persistence === 'memory' || (!url && process.env.NODE_ENV !== 'production')) {
+    if (process.env.NODE_ENV === 'production' || process.env.REPLIT_DEPLOYMENT === '1') throw new Error('governed_execution_persistent_store_required')
+    return previewStore
+  }
   if (!url) throw new Error('DATABASE_URL is required for governed execution persistence')
   const key = `${persistence}:${url}`
   const existing = persistentStores.get(key)
   if (existing) return existing
   let store: GovernedExecutionStore
   if (persistence === 'postgres' || url.startsWith('postgres://') || url.startsWith('postgresql://')) {
-    store = new ReplitExecutionStore(postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false }))
+    store = new ReplitExecutionStore(postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : false }))
   } else {
     store = new MysqlExecutionStore(createPool({ uri: url, connectionLimit: 5, enableKeepAlive: true }))
   }

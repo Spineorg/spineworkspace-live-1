@@ -1,4 +1,5 @@
 export * from './composio'
+export * from './customer-zero'
 
 export type ConnectorDefinition = {
   id: string
@@ -19,6 +20,26 @@ export const connectorRegistry: ConnectorDefinition[] = [
   { id: 'notion', name: 'Notion', category: 'Knowledge', routes: ['spine-connector', 'managed-oauth'], custody: 'spine-broker', setupMode: 'spine-connector' },
   { id: 'google-drive', name: 'Google Drive', category: 'Files', routes: ['managed-oauth'], custody: 'spine-broker', setupMode: 'managed-oauth' },
   { id: 'zendesk', name: 'Zendesk', category: 'Support', routes: ['spine-connector', 'native-mcp'], custody: 'both', setupMode: 'native-mcp' },
+  { id: 'gmail', name: 'Gmail', category: 'Communications', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'google-calendar', name: 'Google Calendar', category: 'Communications', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'linear', name: 'Linear', category: 'Delivery', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'github', name: 'GitHub', category: 'Engineering', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'cloudflare', name: 'Cloudflare', category: 'Infrastructure', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'neon', name: 'Neon', category: 'Data Platform', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'circleci', name: 'CircleCI', category: 'Engineering', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'datadog', name: 'Datadog', category: 'Observability', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'razorpay', name: 'Razorpay', category: 'Finance', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'stripe', name: 'Stripe', category: 'Finance', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'zoho-books', name: 'Zoho Books', category: 'Accounting', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'google-sheets', name: 'Google Sheets', category: 'Operations & BI', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'posthog', name: 'PostHog', category: 'Product Intelligence', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'google-analytics', name: 'Google Analytics', category: 'Marketing Intelligence', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'search-console', name: 'Search Console', category: 'Marketing Intelligence', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'google-ads', name: 'Google Ads', category: 'Campaigns', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'mailchimp', name: 'Mailchimp', category: 'Campaigns', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'figma', name: 'Figma', category: 'Design', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'canva', name: 'Canva', category: 'Design', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
+  { id: 'dropbox', name: 'Dropbox', category: 'Knowledge', routes: ['spine-connector'], custody: 'spine-broker', setupMode: 'spine-connector' },
 ]
 
 export function nextLifecycleStage(current: LifecycleStage, evidence: {

@@ -52,7 +52,7 @@ describe("runtime binding resolution", () => {
     process.env.ORGANIZATION_MEMORY_PERSISTENCE = 'memory'
     const scopedPrincipal = { ...principal('external'), tenantId: 'tenant-development', workspaceId: 'workspace-development', subjectId: 'tenant-development' }
     const prepared = await prepareGovernedAction({ tenantId: scopedPrincipal.tenantId, workspaceId: scopedPrincipal.workspaceId, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: scopedPrincipal.subjectId, intent: 'Suspend binding' })
-    await approveGovernedAction(prepared.plan.planHash, 'Reviewed and approved', scopedPrincipal.subjectId)
+    await approveGovernedAction(scopedPrincipal, prepared.plan.planHash, 'Reviewed and approved', scopedPrincipal.subjectId)
     const { binding, approval } = await resolvePersistedBinding(scopedPrincipal, 'salesforce')
     const evaluation = evaluateRuntimeBinding({ listing: getCompiledListing('external', 'salesforce')!, principal: scopedPrincipal, binding, approval })
     expect(evaluation.bound).toBe(true)
@@ -81,6 +81,8 @@ describe("One Auth and onboarding", () => {
     expect(plan.planHash).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(plan.provisioned).toBe(false);
     expect(plan.runtimeProfileVerified).toBe(false);
+    expect(plan.tenantId).toBe("tenant-acme-test");
+    expect(plan.workspaceId).toBe("workspace-revenue");
     expect((await getOnboardingReadiness(plan.planHash)).checks.some(check => check.id === "readback" && check.state === "not_observed")).toBe(true);
   });
   it("refuses real provisioning without One Auth", async () => {

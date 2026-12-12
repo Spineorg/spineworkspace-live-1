@@ -29,12 +29,20 @@ export const moduleRegistry: ModuleDef[] = [
   module('activation', 'Activation Manager', 'Connect & Activate', 'connect', 'Resumable activation with independent readback.'),
   module('configuration', 'Configuration Manager', 'Connect & Activate', 'connect', 'Compiled configuration, drift, and governed promotion.'),
   module('routes', 'Integration Routes & Mapping', 'Connect & Activate', 'connect', 'Governed routes into Spine Fabric entities.'),
+  module('metadata-discovery', 'Metadata Discovery', 'Integration Manager', 'connect', 'Inspect authorized source fields, types, samples, and provider identities.'),
+  module('auto-mapper', 'Auto Mapping Studio', 'Integration Manager', 'connect', 'Review deterministic source-to-canonical mappings and typed sample previews.'),
+  module('loop-mapper', 'Loop Mapper', 'Integration Manager', 'connect', 'Configure independent inbound and governed outbound synchronization policies.'),
   module('capabilities', 'Capability Fabric & MCP Pool', 'Connect & Activate', 'connect', 'Runtime capabilities, bindings, and JSON-RPC inspection.'),
   module('bindings', 'Profile & Runtime Bindings', 'Connect & Activate', 'connect', 'Compile-time discovery and runtime binding evidence.'),
   module('memory', 'Memory & Knowledge', 'Context & Twin', 'context', 'Living business context with provenance and freshness.'),
   module('triage', 'Memory Planes & Triage', 'Context & Twin', 'context', 'Review observations before governed promotion.'),
   module('fabric', 'Book of Records & Spine Fabric', 'Context & Twin', 'context', 'Canonical records, relationships, revisions, and evidence.'),
+  module('schema-builder', 'Schema Builder', 'Spine Fabric', 'develop', 'Extend protected canonical entities with validated, versioned local schema drafts.'),
+  module('relationship-builder', 'Relationship Builder', 'Spine Fabric', 'develop', 'Define entity cardinality, relationship drafts, and identity keys.'),
   module('bundles', 'Context Bundles & Projections', 'Context & Twin', 'context', 'Exact actor, application, and agent read scope.'),
+  module('kpi-catalog', 'KPI Catalog', 'Business Intelligence', 'context', 'Browse reusable KPI templates across 13 business domains.'),
+  module('kpi-mapper', 'KPI Mapper', 'Business Intelligence', 'context', 'Map canonical dependencies, formulas, lineage, windows, and KPI previews.'),
+  module('goal-mapper', 'Goal Mapper', 'Business Intelligence', 'context', 'Link objectives, owners, targets, and thresholds to KPI lineage.'),
   module('files', 'Files & Media', 'Context & Twin', 'context', 'Authorized documents and media with retrieval evidence.'),
   module('checkpoints', 'Continuity & Checkpoints', 'Context & Twin', 'context', 'Cross-host checkpoints with scope comparison.'),
   module('pipelines', 'Pipelines & Event Backbone', 'Context & Twin', 'context', 'Ingestion, knowledge refresh, durable queues, and replay.'),
@@ -67,6 +75,8 @@ export const moduleRegistry: ModuleDef[] = [
   module('schema-registry', 'Schema Registry', 'Develop & Consume', 'develop', 'Browse business schemas, versions, fields, compatibility, and evidence.'),
   module('entity360', 'Entity360', 'Develop & Consume', 'develop', 'Inspect records, relationships, source evidence, and revision history together.'),
   module('documentation', 'Documentation', 'Develop & Consume', 'develop', 'Search customer guides, SDK references, governance contracts, and troubleshooting.'),
+  module('architecture-decisions', 'Architecture Decisions', 'Develop & Consume', 'develop', 'Accepted architecture decisions, evidence paths, and invariants preserved as queryable source data.'),
+  module('environment', 'Environment & Deployment', 'Operate & Administer', 'operate', 'Frontend, runtime, persistence, preview policy, health, and headless API bindings for each environment.'),
   module('inbox', 'Unified Inbox', 'Workspace', 'home', 'Approvals, incidents, and system events in scope.'),
   module('settings', 'Settings & Help', 'Workspace', 'home', 'Profile, preferences, consent, support, and diagnostics.'),
   module('evidence', 'Compliance & Evidence Centre', 'Govern & Verify', 'govern', 'Scoped evidence by policy, correlation, and retention.'),
@@ -82,6 +92,9 @@ export const moduleRegistry: ModuleDef[] = [
   module('shared-sessions', 'Shared Sessions', 'Agentic Home', 'context', 'Authorized sessions with explicit audience and revision.'),
   module('functions', 'Functions & Pipelines', 'Agentic Home', 'context', 'Versioned functions, bindings, tests, and run evidence.'),
   module('agentic-settings', 'Agentic Home Settings', 'Agentic Home', 'context', 'Preferences, memory consent, tools, and host sessions.'),
+  module('workbench', 'Human Workbench', 'Workspace', 'home', 'Role-aware operational work with domain views, canvas mode, and living memory.'),
+  module('customer-zero', 'Customer Zero', 'Workspace', 'home', 'Founder workspace for Spine InnovTech with agentic operations, base schema, and handover.'),
+  module('work-dashboard', 'Work Dashboard', 'Workspace', 'home', 'Consolidated work dashboard with overview, goals, workstreams, deliverables, and roadmap.'),
 ]
 
 export const journey = ['overview', 'connectors', 'integrations', 'activation', 'bindings', 'memory', 'bundles', 'twin', 'approvals', 'executions', 'audit', 'observability', 'access', 'apps', 'usage']
@@ -110,7 +123,7 @@ export const connectorFixtures = [
 ]
 
 export const aiHosts = [
-  ['ChatGPT', 'Manifest + MCP', 'Not configured'], ['Claude', 'MCP connector', 'Sample session'], ['Gemini', 'Extension package', 'Not configured'],
+  ['Kimi', 'Host-connected tools + MCP', 'Observed · readback matched'], ['ChatGPT', 'Manifest + MCP', 'Not configured'], ['Claude', 'MCP connector', 'Sample session'], ['Gemini', 'Extension package', 'Not configured'],
   ['Cursor', 'MCP configuration', 'Sample session'], ['GitHub Copilot', 'Extension package', 'Not configured'], ['Microsoft 365 Copilot', 'Declarative agent', 'Not configured'],
   ['Windsurf', 'MCP configuration', 'Not configured'], ['Perplexity', 'Connector package', 'Not configured'], ['Grok', 'MCP configuration', 'Not configured'],
 ]

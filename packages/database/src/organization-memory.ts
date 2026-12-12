@@ -4,7 +4,7 @@ import { drizzle as drizzleMysql, type MySql2Database } from 'drizzle-orm/mysql2
 import { drizzle as drizzlePostgres, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { createPool, type Pool } from 'mysql2/promise'
 import postgres from 'postgres'
-import { developmentOrganizationEvents, developmentOrganizationProfile } from '../../../contracts/organization-memory-seed'
+import { customerZeroOrganizationEvents, customerZeroOrganizationProfile, developmentOrganizationEvents, developmentOrganizationProfile } from '../../../contracts/organization-memory-seed'
 import type { OrganizationMemoryEvent, OrganizationMemoryEventInput, OrganizationProfile } from '../../../contracts/organization-memory'
 import { organizationMemoryEvents, organizationProfiles } from './schema'
 import { replitOrganizationMemoryEvents, replitOrganizationProfiles } from './replit-schema'
@@ -39,26 +39,39 @@ function iso(value: unknown) {
 
 class MemoryOrganizationMemoryStore implements OrganizationMemoryStore {
   readonly kind = 'memory' as const
-  private events = developmentOrganizationEvents.map(event => ({ ...event, payload: { ...event.payload } }))
+  private profiles = new Map<string, OrganizationProfile>()
+  private events = new Map<string, OrganizationMemoryEvent[]>()
+
+  constructor() {
+    this.reset()
+  }
 
   reset() {
-    this.events = developmentOrganizationEvents.map(event => ({ ...event, payload: { ...event.payload } }))
+    this.profiles = new Map([
+      [`${developmentOrganizationProfile.tenantId}:${developmentOrganizationProfile.workspaceId}`, developmentOrganizationProfile],
+      [`${customerZeroOrganizationProfile.tenantId}:${customerZeroOrganizationProfile.workspaceId}`, customerZeroOrganizationProfile],
+    ])
+    this.events = new Map([
+      [`${developmentOrganizationProfile.tenantId}:${developmentOrganizationProfile.workspaceId}`, developmentOrganizationEvents.map(event => ({ ...event, payload: { ...event.payload } }))],
+      [`${customerZeroOrganizationProfile.tenantId}:${customerZeroOrganizationProfile.workspaceId}`, customerZeroOrganizationEvents.map(event => ({ ...event, payload: { ...event.payload } }))],
+    ])
   }
 
   async getProfile(tenantId: string, workspaceId: string) {
-    if (tenantId !== developmentOrganizationProfile.tenantId || workspaceId !== developmentOrganizationProfile.workspaceId) throw new Error('organization_profile_not_found')
-    return structuredClone(developmentOrganizationProfile)
+    const profile = this.profiles.get(`${tenantId}:${workspaceId}`)
+    if (!profile) throw new Error('organization_profile_not_found')
+    return structuredClone(profile)
   }
 
   async listEvents(tenantId: string, workspaceId: string) {
     await this.getProfile(tenantId, workspaceId)
-    return this.events.map(event => structuredClone(event))
+    return (this.events.get(`${tenantId}:${workspaceId}`) ?? []).map(event => structuredClone(event))
   }
 
   async appendEvent(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput) {
     const current = await this.listEvents(tenantId, workspaceId)
     const event = eventWithRevision(input, Math.max(0, ...current.map(item => item.revision)) + 1)
-    this.events.push(event)
+    this.events.set(`${tenantId}:${workspaceId}`, [...current, event])
     return structuredClone(event)
   }
 }
@@ -215,14 +228,17 @@ const isRevisionConflict = (error: unknown) => ['1062', '23505', 'ER_DUP_ENTRY']
 export function createOrganizationMemoryStore(): OrganizationMemoryStore {
   const persistence = process.env.ORGANIZATION_MEMORY_PERSISTENCE || 'auto'
   const url = process.env.DATABASE_URL || process.env.DEV_DATABASE_URL || ''
-  if (persistence === 'memory' || (!url && process.env.NODE_ENV !== 'production')) return sharedMemoryStore
+  if (persistence === 'memory' || (!url && process.env.NODE_ENV !== 'production')) {
+    if (process.env.NODE_ENV === 'production' || process.env.REPLIT_DEPLOYMENT === '1') throw new Error('organization_memory_persistent_store_required')
+    return sharedMemoryStore
+  }
   if (!url) throw new Error('DATABASE_URL is required for organization memory persistence')
   const key = `${persistence}:${url}`
   const existing = persistentStores.get(key)
   if (existing) return existing
   let store: OrganizationMemoryStore
   if (persistence === 'postgres' || url.startsWith('postgres://') || url.startsWith('postgresql://')) {
-    const client = postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false })
+    const client = postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : false })
     store = new ReplitOrganizationMemoryStore(client)
   } else {
     store = new MysqlOrganizationMemoryStore(createPool({ uri: url, connectionLimit: 5, enableKeepAlive: true }))

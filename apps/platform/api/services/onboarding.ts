@@ -7,7 +7,8 @@ const store = createOnboardingStore();
 
 export async function freezeOnboardingPlan(input: OnboardingInput, request: Request): Promise<OnboardingPlan> {
   const { principal } = await resolveOneAuthPrincipal(request);
-  const normalized = { ...input, requestedProfile: principal?.profile ?? input.requestedProfile };
+  const scope = await store.resolveScope(input.organization, input.workspace);
+  const normalized = { ...input, ...scope, requestedProfile: principal?.profile ?? input.requestedProfile };
   const planHash = `sha256:${createHash("sha256").update(JSON.stringify({ version: "spine-onboarding-plan.v1", ...normalized })).digest("hex")}`;
   const plan: OnboardingPlan = {
     ...normalized, version: "spine-onboarding-plan.v1", planHash, state: "plan_frozen", provisioned: false,
@@ -40,6 +41,9 @@ export async function provisionOnboarding(planHash: string, request: Request) {
   const { principal, reason } = await resolveOneAuthPrincipal(request);
   if (!principal) return { state: "authentication_required" as const, planHash, provisioned: false, reason: reason ?? "one_auth_required" };
   if (principal.profile !== plan.requestedProfile) return { state: "profile_scope_mismatch" as const, planHash, provisioned: false, reason: "onboarding_profile_changed" };
+  if (principal.tenantId !== plan.tenantId || principal.workspaceId !== plan.workspaceId) {
+    return { state: "runtime_scope_mismatch" as const, planHash, provisioned: false, reason: "onboarding_scope_mismatch" };
+  }
   const provisioningUrl = process.env.PLATFORM_PROVISIONING_URL;
   if (!provisioningUrl) return { state: "unavailable" as const, planHash, provisioned: false, reason: "platform_provisioning_not_configured" };
   try {

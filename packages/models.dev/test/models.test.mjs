@@ -28,3 +28,20 @@ test('read-only evaluation is explicitly simulated', () => {
   assert.equal(result.costMicros, null)
   assert.equal(result.simulated, true)
 })
+
+
+test('primary Anthropic route uses the admitted model id and requires an endpoint', () => {
+  const previousKey = process.env.ANTHROPIC_API_KEY
+  const previousEndpoint = process.env.ANTHROPIC_BASE_URL
+  process.env.ANTHROPIC_API_KEY = 'test-key'
+  delete process.env.ANTHROPIC_BASE_URL
+  assert.equal(selectModelRoute('development').state, 'not_configured')
+  process.env.ANTHROPIC_BASE_URL = 'http://127.0.0.1:9999'
+  const route = selectModelRoute('development')
+  assert.equal(route.state, 'declared_route')
+  assert.equal(route.selectedModel, 'claude-3.7-sonnet')
+  if (previousKey === undefined) delete process.env.ANTHROPIC_API_KEY
+  else process.env.ANTHROPIC_API_KEY = previousKey
+  if (previousEndpoint === undefined) delete process.env.ANTHROPIC_BASE_URL
+  else process.env.ANTHROPIC_BASE_URL = previousEndpoint
+})

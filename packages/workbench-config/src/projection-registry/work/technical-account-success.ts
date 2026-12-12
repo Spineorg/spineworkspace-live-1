@@ -1,0 +1,243 @@
+import type { ProjectionManifest } from "../types";
+
+/**
+ * Technical Account Success — Accounts Intelligence projection.
+ *
+ * The TAS Workbench follows the vendor-neutral Accounts Intelligence model
+ * (founder instruction, 2026-10-22): the same account-hub view structure the
+ * Customer Success surface uses, read through the authorized projection path,
+ * applied with a Technical Account lens. Views and order are a contract shared
+ * with the marketing site, whose TAS tiles list the same names.
+ *
+ * The capability-assessment view derives from the generic CapabilityAssessment
+ * entity — never a vendor-specific "MuleSoft capabilities" surface.
+ */
+export const technicalAccountSuccess: ProjectionManifest = {
+  id: "technical-account-success",
+  host: "technical-account-success",
+  name: "Technical Account Success",
+  description:
+    "Technical Account Success — account hub over the vendor-neutral Accounts Intelligence model: health, objectives, capabilities, value streams, API portfolio, platform health, risks, and engagement.",
+  icon: "Wrench",
+  color: "#0EA5E9",
+  views: [
+    {
+      id: "dashboard",
+      label: "Dashboard",
+      path: "dashboard",
+      icon: "LayoutDashboard",
+      kind: "dashboard",
+      entity: "account",
+      description: "Account hub summary — health, priorities, opportunities, and top risks",
+    },
+    {
+      id: "accounts",
+      label: "Accounts",
+      path: "accounts",
+      icon: "Building2",
+      kind: "table",
+      entity: "account",
+      description: "Technical accounts portfolio",
+    },
+    {
+      id: "account-master",
+      label: "Account Master",
+      path: "account-master",
+      icon: "IdCard",
+      kind: "table",
+      entity: "account_master",
+      description: "Core account record — the account-level source of truth",
+    },
+    {
+      id: "account-team",
+      label: "Account Team",
+      path: "account-team",
+      icon: "Users",
+      kind: "table",
+      entity: "account_team",
+      description: "People and roles assigned to the account",
+    },
+    {
+      id: "business-context",
+      label: "Business Context",
+      path: "business-context",
+      icon: "Briefcase",
+      kind: "table",
+      entity: "business_context",
+      description: "Business model, operating environment, and challenges",
+    },
+    {
+      id: "strategic-objectives",
+      label: "Strategic Objectives",
+      path: "strategic-objectives",
+      icon: "Target",
+      kind: "board",
+      entity: "strategic_objectives",
+      description: "Account objectives with business value and progress",
+    },
+    {
+      id: "capability-assessment",
+      label: "Capability Assessment",
+      path: "capability-assessment",
+      icon: "Gauge",
+      kind: "table",
+      entity: "capability_assessment",
+      description: "Capability maturity gaps and investment, vendor-neutral",
+    },
+    {
+      id: "value-streams",
+      label: "Value Streams",
+      path: "value-streams",
+      icon: "Workflow",
+      kind: "table",
+      entity: "value_streams",
+      description: "Process-level ROI, cycle time, and cost savings",
+    },
+    {
+      id: "api-portfolio",
+      label: "API Portfolio",
+      path: "api-portfolio",
+      icon: "Code",
+      kind: "table",
+      entity: "api_portfolio",
+      description: "API inventory with performance, SLA, and health",
+    },
+    {
+      id: "platform-health",
+      label: "Platform Health",
+      path: "platform-health",
+      icon: "Activity",
+      kind: "dashboard",
+      entity: "platform_health",
+      description: "KPIs and SLAs with warning/critical thresholds",
+    },
+    {
+      id: "initiatives",
+      label: "Initiatives",
+      path: "initiatives",
+      icon: "Rocket",
+      kind: "board",
+      entity: "initiatives",
+      description: "Projects with ROI, blockers, and milestones",
+    },
+    {
+      id: "risk-register",
+      label: "Technical Debt & Risk Register",
+      path: "risk-register",
+      icon: "ShieldAlert",
+      kind: "table",
+      entity: "risk_register",
+      description: "Risk score and business impact, with mitigation",
+    },
+    {
+      id: "escalations",
+      label: "Escalations",
+      path: "escalations",
+      icon: "AlertTriangle",
+      kind: "table",
+      entity: "escalation",
+      description: "At-risk accounts, open incidents, and adoption blockers",
+    },
+    {
+      id: "stakeholder-outcomes",
+      label: "Stakeholder Outcomes",
+      path: "stakeholder-outcomes",
+      icon: "HeartHandshake",
+      kind: "table",
+      entity: "stakeholder_outcomes",
+      description: "Outcome-to-objective-to-API linkage per stakeholder",
+    },
+    {
+      id: "engagement-log",
+      label: "Engagement Log",
+      path: "engagement-log",
+      icon: "MessagesSquare",
+      kind: "table",
+      entity: "engagement_log",
+      description: "Meeting cadence, sentiment, and relationship depth",
+    },
+    {
+      id: "success-plans",
+      label: "Success Plans",
+      path: "success-plans",
+      icon: "ClipboardList",
+      kind: "table",
+      entity: "success_plans",
+      description: "QBR readiness, renewal risk, and expansion opportunity",
+    },
+    {
+      id: "tasks",
+      label: "Tasks",
+      path: "tasks",
+      icon: "ListTodo",
+      kind: "table",
+      entity: "task",
+      description: "Technical task management",
+    },
+    {
+      id: "insights",
+      label: "Insights",
+      path: "insights",
+      icon: "Sparkles",
+      kind: "feed",
+      entity: "insight",
+      description: "Generated account insights and recommended actions",
+    },
+  ],
+  skills: [
+    {
+      id: "integration-audit",
+      label: "Integration Audit",
+      capabilityRef: "twin.integration-audit",
+      description: "Audit integration configuration",
+    },
+    {
+      id: "api-analysis",
+      label: "API Analysis",
+      capabilityRef: "twin.api-analysis",
+      description: "Analyze API usage patterns",
+    },
+  ],
+  agents: [
+    {
+      id: "technical-twin",
+      label: "Technical Twin",
+      capabilityRef: "twin.technical",
+      description: "Technical account intelligence",
+    },
+  ],
+  workflows: [
+    {
+      id: "health-check",
+      label: "Health Check",
+      trigger: "schedule",
+      description: "Automated platform health check",
+    },
+    {
+      id: "escalation-route",
+      label: "Escalation Routing",
+      trigger: "signal",
+      description: "Route escalations by severity",
+    },
+  ],
+  capabilityRefs: ["engineering.*", "cs.*", "connectors.*"],
+  roleRules: ["technical-account-success", "tam", "solutions-engineer"],
+  industryRules: [],
+  contextAssembly: [
+    {
+      id: "domain-context",
+      label: "Domain Context",
+      sources: ["spine", "connectors", "memory"],
+      description: "Domain-specific context assembly",
+    },
+  ],
+  aiModels: [
+    {
+      id: "domain-assistant",
+      label: "Domain Assistant",
+      routeProfile: "reasoning-standard",
+      purpose: "Domain-specific AI assistance",
+      description: "AI model for domain-specific tasks",
+    },
+  ],
+};

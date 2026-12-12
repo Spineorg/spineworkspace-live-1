@@ -8,7 +8,7 @@ export function selectModelRoute(profile: RuntimeProfile, preferredModel?: strin
     const provider = providerForModel(modelId)
     return provider ? { modelId, provider, state: providerState(provider) } : { modelId, provider: null, state: null }
   })
-  const selected = evaluated.find(item => item.provider && item.state?.credentialConfigured)
+  const selected = evaluated.find(item => item.provider && item.state?.credentialConfigured && item.state?.endpointConfigured)
   if (!selected || !selected.provider) {
     return {
       state: 'not_configured',

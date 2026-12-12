@@ -25,3 +25,21 @@ test('missing secrets remain unconfigured rather than fabricated', () => {
   const environment = environmentFromSecrets([])
   assert.deepEqual(environment, {})
 })
+
+
+test('Fabric database and object-storage bindings resolve without exposing values', () => {
+  const environment = environmentFromSecrets([
+    { secretKey: 'SPINE_FABRIC_DATABASE_URL', secretValue: 'mysql://fabric-example' },
+    { secretKey: 'SPINE_FABRIC_OBJECT_PROVIDER', secretValue: 'r2' },
+    { secretKey: 'SPINE_FABRIC_OBJECT_REGION', secretValue: 'auto' },
+    { secretKey: 'SPINE_FABRIC_OBJECT_BUCKET', secretValue: 'fabric-example' },
+    { secretKey: 'SPINE_FABRIC_OBJECT_ENDPOINT', secretValue: 'https://objects.example' },
+    { secretKey: 'SPINE_FABRIC_OBJECT_ACCESS_KEY_ID', secretValue: 'example-access' },
+    { secretKey: 'SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY', secretValue: 'example-secret' },
+  ])
+  assert.equal(environment.SPINE_FABRIC_DATABASE_URL, 'mysql://fabric-example')
+  assert.equal(environment.SPINE_FABRIC_OBJECT_PROVIDER, 'r2')
+  assert.equal(environment.SPINE_FABRIC_OBJECT_BUCKET, 'fabric-example')
+  assert.equal(environment.SPINE_FABRIC_OBJECT_ACCESS_KEY_ID, 'example-access')
+  assert.equal(environment.SPINE_FABRIC_OBJECT_SECRET_ACCESS_KEY, 'example-secret')
+})

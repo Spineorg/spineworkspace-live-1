@@ -3,9 +3,18 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { validateReplitConfig } from '../tools/replit-config.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
+
+test('Replit configuration rejects HTML responses before deployment preflight', () => {
+  const config = read('.replit')
+  assert.deepEqual(validateReplitConfig(config), { externalPorts: 1 })
+  for (const html of ['<!doctype html><html><body>Bad gateway</body></html>', '<html><head></head><body>Login</body></html>']) {
+    assert.throws(() => validateReplitConfig(html), /expected TOML but received HTML/)
+  }
+})
 
 test('Replit configuration has one public port and governed migrations', () => {
   const config = read('.replit')
@@ -51,10 +60,10 @@ test('living-memory schema and Workbench client use one projection contract', ()
     }
     assert(!/DROP TABLE|TRUNCATE TABLE|DELETE FROM/i.test(migration))
   }
-  const client = read('apps/workbench/src/memory.ts')
+  const client = read('apps/platform/src/workbench/memory.ts')
   assert(client.includes('/api/organization-memory/projection'))
   assert(client.includes('/api/organization-memory/connectors'))
-  const auth = read('apps/workbench/src/auth.tsx')
+  const auth = read('apps/platform/src/workbench/auth.tsx')
   assert(auth.includes("template: 'spine-runtime'"))
   const service = read('apps/platform/api/services/organization-memory.ts')
   assert(service.includes("eventType: 'connector.proposed'"))
@@ -71,7 +80,7 @@ test('host ingestion and Twin Loop Flow reuse governed memory without duplicate 
   assert(ingestion.includes('originEventId'))
   assert(ingestion.includes("state: 'deduplicated'"))
   assert(ingestion.includes("state: 'host_record_ingested'"))
-  const twin = read('apps/workbench/src/TwinActions.tsx')
+  const twin = read('apps/platform/src/workbench/TwinActions.tsx')
   for (const control of ['Store in Spine', 'Ask your Twin', 'Assign your Twin', "Approve Twin's Action"]) assert(twin.includes(control))
   const execution = read('apps/platform/api/services/governed-execution.ts')
   assert(execution.includes("stage: matched ? 'reconciled' : 'readback_failed'"))

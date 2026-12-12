@@ -1,0 +1,565 @@
+{
+  "version": 1,
+  "_comment": "Host adapter registry — declarative per-host discovery. A host exists only when its probe paths exist on the machine; nothing here assumes a specific user, machine, or org. Paths: ~ = user home, {repo} = this repository root, ${env:VAR} = environment. Custom extractors are named functions in scripts/inventory/discover-host-estate.mjs; extend the set there or drop an additional adapter file via IW_HOST_ADAPTERS=<path>.",
+  "extractor_docs": {
+    "serverMap": "generic { <key>: { name: {command|url|serverUrl|endpoint} } }",
+    "opencode": "opencode.json .mcp map (url or command)",
+    "codexToml": "codex config.toml [mcp_servers.*] tables",
+    "zedContextServers": "zed settings.json .context_servers keys",
+    "claudePlugins": "claude installed_plugins.json → name@marketplace",
+    "cursorExtensions": "cursor extensions.json → identifier.id",
+    "devinPluginCache": "devin cli plugins/cache dirs → plugins_<name>-<sha>",
+    "claudeUserId": "~/.claude.json userID → hashed account id",
+    "codexAuthMode": "~/.codex/auth.json auth_mode → account kind",
+    "ghAccountsYaml": "~/.config/gh/hosts.yml users + active user",
+    "opencodeProviders": "opencode.json .provider keys",
+    "modelRoutingToml": "model-routing.toml iw-* combo strings",
+    "hostModel": "extracts active observed model from host configuration"
+  },
+  "adapters": [
+    {
+      "id": "openai-chatgpt",
+      "kind": "ai-host",
+      "host_family": "chatgpt",
+      "name": "OpenAI ChatGPT & Deep Research",
+      "mcp": {
+        "paths": [],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": [],
+      "plugins": [],
+      "context_files": [],
+      "agents": [],
+      "chat_stores": [],
+      "memory_stores": [],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.codex/config.json"
+        }
+      ],
+      "accounts": [
+        {
+          "provider": "openai",
+          "extractor": "codexAuthMode"
+        }
+      ],
+      "auth": "oauth2:authorization_code",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "claude-code",
+      "kind": "ai-agent",
+      "host_family": "claude",
+      "mcp": {
+        "paths": ["~/.claude.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": ["~/.claude/skills", "{repo}/.claude/skills"],
+      "plugins": [
+        {
+          "extractor": "claudePlugins",
+          "path": "~/.claude/plugins/installed_plugins.json"
+        }
+      ],
+      "context_files": ["~/.claude/CLAUDE.md", "{repo}/CLAUDE.md"],
+      "agents": ["~/.claude/agents"],
+      "chat_stores": [
+        {
+          "name": "sessions",
+          "path": "~/.claude/projects",
+          "ext": ".jsonl"
+        }
+      ],
+      "memory_stores": [
+        {
+          "name": "auto-memory",
+          "path": "~/.claude/projects"
+        }
+      ],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.claude.json"
+        }
+      ],
+      "accounts": [
+        {
+          "provider": "anthropic",
+          "extractor": "claudeUserId",
+          "path": "~/.claude.json"
+        }
+      ],
+      "auth": "descope-accesskey:env:DESCOPE_HOST_KEY_CLAUDE_CODE",
+      "requiredSecretRefs": ["DESCOPE_HOST_KEY_CLAUDE_CODE"]
+    },
+    {
+      "id": "claude-desktop",
+      "kind": "ai-agent",
+      "host_family": "claude",
+      "mcp": {
+        "paths": ["~/Library/Application Support/Claude/claude_desktop_config.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/Library/Application Support/Claude/claude_desktop_config.json"
+        }
+      ],
+      "auth": "descope-accesskey:DESCOPE_HOST_KEY_CLAUDE_DESKTOP via local-mcppool (X-IW-Host)",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "cursor",
+      "kind": "ai-agent",
+      "host_family": "cursor",
+      "name": "Cursor",
+      "mcp": {
+        "paths": ["~/.cursor/mcp.json", "{repo}/.cursor/mcp.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/Library/Application Support/Cursor/User/settings.json"
+        }
+      ],
+      "skills": ["~/.cursor/skills", "{repo}/.agents/skills"],
+      "rules_dirs": ["~/.cursor/rules", "{repo}/.cursor/rules"],
+      "context_files": [
+        "{repo}/.cursorrules",
+        "{repo}/AGENTS.md",
+        "{repo}/docs/canon/DEVELOPMENT-AGENT-CONTINUITY.md"
+      ],
+      "chat_stores": [
+        {
+          "name": "transcripts",
+          "path": "~/.cursor/projects",
+          "ext": ".jsonl"
+        }
+      ],
+      "plugins": [
+        {
+          "extractor": "cursorExtensions",
+          "path": "~/.cursor/extensions/extensions.json"
+        }
+      ],
+      "auth": "descope-accesskey:DESCOPE_HOST_KEY_CURSOR via local-mcppool (X-IW-Host)",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "windsurf",
+      "kind": "ai-agent",
+      "host_family": "windsurf",
+      "mcp": {
+        "paths": ["~/.codeium/windsurf/mcp_config.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "rules_dirs": ["~/.windsurf/rules", "{repo}/.windsurf/rules"],
+      "memory_stores": [
+        {
+          "name": "global-rules",
+          "path": "~/.codeium/windsurf/memories"
+        }
+      ],
+      "auth": "descope-accesskey:DESCOPE_HOST_KEY_WINDSURF via local-mcppool (X-IW-Host)",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "opencode",
+      "kind": "ai-agent",
+      "host_family": "opencode",
+      "mcp": {
+        "paths": ["~/.config/opencode/opencode.json"],
+        "extractor": "opencode"
+      },
+      "skills": ["~/.config/opencode/skills"],
+      "commands": ["~/.config/opencode/command"],
+      "agents": ["~/.config/opencode/agent"],
+      "chat_stores": [
+        {
+          "name": "sessions",
+          "path": "~/.local/share/opencode/storage"
+        }
+      ],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.config/opencode/opencode.json"
+        }
+      ],
+      "model_providers": [
+        {
+          "extractor": "opencodeProviders",
+          "path": "~/.config/opencode/opencode.json"
+        }
+      ],
+      "auth": "descope-accesskey:env:DESCOPE_HOST_KEY_OPENCODE",
+      "requiredSecretRefs": ["DESCOPE_HOST_KEY_OPENCODE"]
+    },
+    {
+      "id": "codex",
+      "kind": "ai-agent",
+      "mcp": {
+        "paths": ["~/.codex/config.toml"],
+        "extractor": "codexToml"
+      },
+      "chat_stores": [
+        {
+          "name": "sessions",
+          "path": "~/.codex/sessions",
+          "ext": ".jsonl"
+        }
+      ],
+      "accounts": [
+        {
+          "provider": "openai",
+          "extractor": "codexAuthMode",
+          "path": "~/.codex/auth.json"
+        }
+      ],
+      "auth": "descope-accesskey:DESCOPE_HOST_KEY_CODEX via local-mcppool (X-IW-Host)",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "zed",
+      "kind": "editor",
+      "mcp": {
+        "paths": ["~/.config/zed/settings.json"],
+        "extractor": "zedContextServers"
+      },
+      "auth": "descope-accesskey:env:DESCOPE_HOST_KEY_ZED",
+      "requiredSecretRefs": ["DESCOPE_HOST_KEY_ZED"]
+    },
+    {
+      "id": "devin",
+      "kind": "ai-agent",
+      "mcp": {
+        "paths": ["{repo}/.mcp.json"],
+        "extractor": "serverMap",
+        "key": "servers"
+      },
+      "skills": ["~/.devin/skills", "{repo}/.devin/skills"],
+      "rules_dirs": ["~/.devin/rules", "{repo}/.devin/rules"],
+      "plugins": [
+        {
+          "extractor": "devinPluginCache",
+          "path": "~/.local/share/devin/cli/plugins/cache"
+        }
+      ],
+      "memory_stores": [
+        {
+          "name": "brain",
+          "path": "{repo}/.devin/memory"
+        }
+      ],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.devin/config.json"
+        }
+      ],
+      "chat_stores": [
+        {
+          "name": "summaries",
+          "path": "~/.local/share/devin/cli/summaries",
+          "ext": ".md"
+        }
+      ],
+      "auth": "descope-accesskey:env:DESCOPE_HOST_KEY_DEVIN (input:descope_host_key_devin in .mcp.json)",
+      "requiredSecretRefs": ["DESCOPE_HOST_KEY_DEVIN"],
+      "oauth_store": {
+        "extractor": "devinOAuthRecords",
+        "path": "~/.local/share/devin/mcp/oauth"
+      }
+    },
+    {
+      "id": "kimi",
+      "kind": "ai-host",
+      "host_family": "kimi",
+      "name": "Kimi",
+      "mcp": {
+        "paths": ["{repo}/.kimi-code/mcp.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": ["{repo}/.kimi-code/skills", "{repo}/.agents/skills"],
+      "context_files": ["{repo}/.kimi-code/README.md", "{repo}/README.md"],
+      "host_connector": {
+        "contract": "kimi-host.v1",
+        "registry": "config/hosts/kimi-connector.json",
+        "observation_route": "/api/ingestion/kimi-observation"
+      },
+      "auth": "host-controlled Kimi tool connections; no credential reuse or authorization fallback",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "agents-shared",
+      "kind": "shared-root",
+      "skills": ["~/.agents/skills", "{repo}/.agents/skills"],
+      "auth": "none — file-scope only",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "gh-cli",
+      "kind": "cli",
+      "accounts": [
+        {
+          "provider": "github",
+          "extractor": "ghAccountsYaml",
+          "path": "~/.config/gh/hosts.yml"
+        }
+      ],
+      "auth": "inherits gh auth — no gateway binding",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "workspace",
+      "kind": "repo",
+      "context_files": ["{repo}/AGENTS.md", "{repo}/CLAUDE.md", "{repo}/README.md"],
+      "workflows": ["{repo}/.github/workflows"],
+      "model_routing": ["{repo}/config/model-routing.toml"],
+      "auth": "none — file-scope only",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "jules",
+      "kind": "ai-agent",
+      "provider": "google",
+      "mcp": {
+        "paths": ["~/.jules/config.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": ["~/.jules/skills"],
+      "chat_stores": [
+        {
+          "name": "sessions",
+          "path": "~/.jules/sessions"
+        }
+      ],
+      "accounts": [
+        {
+          "provider": "google",
+          "extractor": "julesApiKey",
+          "path": "${env:JULES_API_KEY}"
+        }
+      ],
+      "auth": "api-key:env:JULES_API_KEY",
+      "requiredSecretRefs": ["JULES_API_KEY"]
+    },
+    {
+      "id": "google-gemini",
+      "kind": "ai-host",
+      "host_family": "gemini",
+      "name": "Google Gemini & Antigravity",
+      "mcp": {
+        "paths": [],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": [],
+      "plugins": [],
+      "context_files": [],
+      "agents": [],
+      "chat_stores": [],
+      "memory_stores": [],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.gemini/config.json"
+        }
+      ],
+      "accounts": [
+        {
+          "provider": "google",
+          "extractor": "codexAuthMode"
+        }
+      ],
+      "auth": "oauth2:authorization_code",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "gemini",
+      "kind": "ai-host",
+      "host_family": "gemini",
+      "name": "Google Gemini",
+      "mcp": {
+        "paths": [],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": [],
+      "plugins": [],
+      "context_files": [],
+      "agents": [],
+      "chat_stores": [],
+      "memory_stores": [],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.gemini/config.json"
+        }
+      ],
+      "accounts": [
+        {
+          "provider": "google",
+          "extractor": "codexAuthMode"
+        }
+      ],
+      "auth": "oauth2:authorization_code",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "perplexity",
+      "kind": "ai-host",
+      "host_family": "perplexity",
+      "name": "Perplexity",
+      "mcp": {
+        "paths": [],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": [],
+      "plugins": [],
+      "context_files": [],
+      "agents": [],
+      "chat_stores": [],
+      "memory_stores": [],
+      "models": [],
+      "accounts": [],
+      "auth": "oauth2:authorization_code",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "grok",
+      "kind": "ai-host",
+      "host_family": "grok",
+      "name": "Grok",
+      "mcp": {
+        "paths": ["~/.grok/mcp.json", "{repo}/.grok/mcp.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": [],
+      "plugins": [],
+      "context_files": [],
+      "agents": [],
+      "chat_stores": [],
+      "memory_stores": [],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.grok/mcp.json"
+        }
+      ],
+      "accounts": [],
+      "auth": "oauth2:authorization_code",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "antigravity",
+      "kind": "ai-agent",
+      "host_family": "antigravity",
+      "name": "Google Antigravity",
+      "mcp": {
+        "paths": ["{repo}/.mcp.json"],
+        "extractor": "serverMap",
+        "key": "servers"
+      },
+      "skills": [
+        "~/.gemini/antigravity/builtin/skills",
+        "~/.gemini/config/skills",
+        "{repo}/.agents/skills"
+      ],
+      "rules_dirs": ["{repo}/.agents/rules"],
+      "context_files": [
+        "{repo}/GEMINI.md",
+        "{repo}/AGENTS.md",
+        "{repo}/docs/canon/DEVELOPMENT-AGENT-CONTINUITY.md"
+      ],
+      "chat_stores": [
+        {
+          "name": "brain-transcripts",
+          "path": "~/.gemini/antigravity/brain",
+          "ext": ".jsonl"
+        }
+      ],
+      "memory_stores": [
+        {
+          "name": "brain-artifacts",
+          "path": "~/.gemini/antigravity/brain"
+        }
+      ],
+      "models": [
+        {
+          "extractor": "hostModel",
+          "path": "~/.gemini/config.json"
+        }
+      ],
+      "auth": "oauth2:authorization_code",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "kiro",
+      "kind": "ai-agent",
+      "host_family": "kiro",
+      "name": "AWS Kiro",
+      "mcp": {
+        "paths": ["{repo}/.kiro/settings/mcp.json", "~/.kiro/settings/mcp.json"],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": ["{repo}/.agents/skills"],
+      "rules_dirs": ["{repo}/.kiro/steering", "~/.kiro/steering"],
+      "context_files": ["{repo}/AGENTS.md", "{repo}/docs/canon/DEVELOPMENT-AGENT-CONTINUITY.md"],
+      "chat_stores": [
+        {
+          "name": "sessions",
+          "path": "~/.kiro/sessions"
+        }
+      ],
+      "memory_stores": [
+        {
+          "name": "profiles",
+          "path": "{repo}/.kiro/profiles"
+        }
+      ],
+      "auth": "descope-accesskey:DESCOPE_HOST_KEY_KIRO via local-mcppool (X-IW-Host)",
+      "requiredSecretRefs": []
+    },
+    {
+      "id": "lovable",
+      "kind": "ai-host",
+      "host_family": "lovable",
+      "name": "Lovable",
+      "mcp": {
+        "paths": [],
+        "extractor": "serverMap",
+        "key": "mcpServers"
+      },
+      "skills": [],
+      "plugins": [],
+      "context_files": [],
+      "agents": [],
+      "chat_stores": [],
+      "memory_stores": [],
+      "models": [],
+      "accounts": [],
+      "auth": "descope-accesskey:env:DESCOPE_HOST_KEY_LOVABLE",
+      "project_id": "7961e42c-9b6e-465a-aaa1-e798fdba1f14",
+      "project_ids": [
+        "7961e42c-9b6e-465a-aaa1-e798fdba1f14",
+        "801cd4e6-d812-43c6-809c-4a0bbb6bc210"
+      ],
+      "notes": "Connected Lovable projects (Account Success & Platform Console). Claude, Cursor, ChatGPT, and any other registered host can complete login. The token does not choose the host.",
+      "requiredSecretRefs": ["DESCOPE_HOST_KEY_LOVABLE"]
+    }
+  ]
+}

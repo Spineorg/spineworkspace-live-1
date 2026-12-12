@@ -1,0 +1,177 @@
+{
+  "version": "spine-environment-bindings.v1",
+  "state": "declared",
+  "description": "Public environment and deployment bindings for headless Platform consumption. No secrets, deployment state, or provider availability is implied by this registry.",
+  "frontendTools": [
+    { "id": "vercel", "status": "in-use", "contract": "published-headless-api" },
+    { "id": "v0", "status": "in-use", "contract": "published-headless-api" },
+    { "id": "lovable", "status": "in-use", "contract": "published-headless-api" },
+    { "id": "mintlify", "status": "in-use", "contract": "published-headless-api" },
+    { "id": "figma-make", "status": "allowed", "contract": "published-headless-api" },
+    { "id": "replit", "status": "allowed", "contract": "published-headless-api" },
+    { "id": "custom", "status": "allowed", "contract": "published-headless-api" }
+  ],
+  "profiles": {
+    "development": {
+      "runtimeProfile": "development",
+      "deploymentEnvironment": "dev",
+      "tenancy": {
+        "mode": "preview_workspace",
+        "tenantId": "tenant-development",
+        "workspaceId": "workspace-development",
+        "separateApplication": false
+      },
+      "frontend": {
+        "operationsApplication": "apps/platform",
+        "workbench": "embedded",
+        "customerZero": "not_applicable",
+        "marketing": "apps/marketing",
+        "compatibilityShell": "apps/workbench",
+        "allowedOrigins": ["http://localhost:3000", "http://localhost:3001", "http://localhost:3002", "http://localhost:3100"]
+      },
+      "deployment": {
+        "defaultTarget": "docker-dev",
+        "allowedTargets": ["docker-dev", "cloudflare-dev", "digitalocean-dev", "gcp"],
+        "public": false,
+        "approval": "not-required-for-local-preview"
+      },
+      "persistence": {
+        "organizationMemory": "memory",
+        "governedExecution": "memory",
+        "billing": "memory",
+        "fabricObjectProvider": "r2"
+      },
+      "preview": {
+        "enabled": true,
+        "fixtures": "synthetic_only",
+        "liveProviderWrites": false,
+        "paymentCollection": false
+      },
+      "headless": {
+        "trpc": "/api/trpc",
+        "rest": "/api",
+        "mcp": "https://mcp.spineworkspace.com/mcp",
+        "sdk": "@spineworkspace/sdk",
+        "hostObservation": "/api/ingestion/kimi-observation"
+      },
+      "health": {
+        "liveness": "/api/health",
+        "readiness": "/api/health/ready",
+        "legacyLiveness": "/health",
+        "legacyReadiness": "/health/ready"
+      },
+      "evidence": {
+        "required": [],
+        "observation": "development_preview_only"
+      }
+    },
+    "customer_zero": {
+      "runtimeProfile": "customer_zero",
+      "deploymentEnvironment": "prod",
+      "tenancy": {
+        "mode": "first_tenant",
+        "tenantId": "tenant-customer-zero",
+        "workspaceId": "workspace-customer-zero",
+        "separateApplication": false,
+        "embeddedSurface": "#/platform/customer-zero",
+        "dataClassification": "synthetic_fixture"
+      },
+      "frontend": {
+        "operationsApplication": "apps/platform",
+        "workbench": "embedded",
+        "customerZero": "embedded",
+        "marketing": "apps/marketing",
+        "compatibilityShell": "apps/workbench",
+        "allowedOrigins": ["https://platform.spineworkspace.com", "https://workbench.spineworkspace.com"]
+      },
+      "deployment": {
+        "defaultTarget": "cloudflare",
+        "allowedTargets": ["cloudflare", "aws", "digitalocean", "selfhosted", "gcp"],
+        "public": true,
+        "approval": "org-admin-plan-approval-and-independent-readback"
+      },
+      "persistence": {
+        "organizationMemory": "mysql-or-postgres-required",
+        "governedExecution": "mysql-or-postgres-required",
+        "billing": "mysql-or-postgres-required",
+        "fabricObjectProvider": "r2"
+      },
+      "preview": {
+        "enabled": false,
+        "fixtures": "not_permitted_in_production",
+        "liveProviderWrites": "governed_only",
+        "paymentCollection": "governed_only"
+      },
+      "headless": {
+        "trpc": "/api/trpc",
+        "rest": "/api",
+        "mcp": "https://mcp.spineworkspace.com/mcp",
+        "sdk": "@spineworkspace/sdk",
+        "hostObservation": "/api/ingestion/kimi-observation"
+      },
+      "health": {
+        "liveness": "/api/health",
+        "readiness": "/api/health/ready",
+        "legacyLiveness": "/health",
+        "legacyReadiness": "/health/ready"
+      },
+      "evidence": {
+        "required": ["tenant-isolation"],
+        "observation": "required_before_activation"
+      }
+    },
+    "external": {
+      "runtimeProfile": "external",
+      "deploymentEnvironment": "prod",
+      "tenancy": {
+        "mode": "external_tenant",
+        "tenantId": "resolved-from-verified-principal",
+        "workspaceId": "resolved-from-verified-principal",
+        "separateApplication": false
+      },
+      "frontend": {
+        "operationsApplication": "apps/platform",
+        "workbench": "embedded-or-customer-frontend",
+        "customerZero": "not_applicable",
+        "marketing": "apps/marketing",
+        "compatibilityShell": "apps/workbench",
+        "allowedOrigins": ["https://platform.spineworkspace.com", "https://workbench.spineworkspace.com"]
+      },
+      "deployment": {
+        "defaultTarget": "digitalocean",
+        "allowedTargets": ["digitalocean", "aws", "cloudflare", "selfhosted", "gcp"],
+        "public": true,
+        "approval": "org-admin-plan-approval-and-independent-readback"
+      },
+      "persistence": {
+        "organizationMemory": "mysql-or-postgres-required",
+        "governedExecution": "mysql-or-postgres-required",
+        "billing": "mysql-or-postgres-required",
+        "fabricObjectProvider": "r2"
+      },
+      "preview": {
+        "enabled": false,
+        "fixtures": "not_permitted_in_production",
+        "liveProviderWrites": "governed_only",
+        "paymentCollection": "governed_only"
+      },
+      "headless": {
+        "trpc": "/api/trpc",
+        "rest": "/api",
+        "mcp": "https://mcp.spineworkspace.com/mcp",
+        "sdk": "@spineworkspace/sdk",
+        "hostObservation": "/api/ingestion/kimi-observation"
+      },
+      "health": {
+        "liveness": "/api/health",
+        "readiness": "/api/health/ready",
+        "legacyLiveness": "/health",
+        "legacyReadiness": "/health/ready"
+      },
+      "evidence": {
+        "required": ["tenant-isolation", "readback-verified"],
+        "observation": "required_before_activation"
+      }
+    }
+  }
+}

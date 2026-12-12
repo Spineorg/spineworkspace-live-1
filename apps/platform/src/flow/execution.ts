@@ -38,7 +38,7 @@ export async function authorizeConnection(input: { providerId: TenantConnectorBi
   return toConnection(result.binding)
 }
 
-function toProposal(plan: GovernedActionPlan): Proposal {
+export function toProposal(plan: GovernedActionPlan): Proposal {
   return {
     id: plan.planHash,
     title: String(plan.payload.intent || plan.operation),

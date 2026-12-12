@@ -1,0 +1,110 @@
+import type { ProjectionManifest } from "../types";
+
+export const product: ProjectionManifest = {
+  id: "product",
+  host: "product",
+  name: "Product",
+  description: "Product workspace — roadmap, features, releases, adoption, feedback",
+  icon: "Package",
+  color: "#f59e0b",
+  views: [
+    {
+      id: "dashboard",
+      label: "Dashboard",
+      path: "dashboard",
+      icon: "LayoutDashboard",
+      kind: "dashboard",
+      entity: "feature",
+      description: "Product overview and KPIs",
+    },
+    {
+      id: "roadmap",
+      label: "Roadmap",
+      path: "roadmap",
+      icon: "Map",
+      kind: "board",
+      entity: "feature",
+      description: "Product roadmap",
+    },
+    {
+      id: "features",
+      label: "Features",
+      path: "features",
+      icon: "Layers",
+      kind: "table",
+      entity: "feature",
+      description: "Feature tracking",
+    },
+    {
+      id: "releases",
+      label: "Releases",
+      path: "releases",
+      icon: "Rocket",
+      kind: "table",
+      entity: "release",
+      description: "Release management",
+    },
+    {
+      id: "adoption",
+      label: "Adoption",
+      path: "adoption",
+      icon: "TrendingUp",
+      kind: "dashboard",
+      entity: "adoption",
+      description: "Feature adoption metrics",
+    },
+    {
+      id: "feedback",
+      label: "Feedback",
+      path: "feedback",
+      icon: "MessageSquare",
+      kind: "table",
+      entity: "feedback",
+      description: "Product feedback and requests",
+    },
+  ],
+  skills: [
+    {
+      id: "roadmap-analysis",
+      label: "Roadmap Analysis",
+      capabilityRef: "twin.roadmap-analysis",
+      description: "Analyze roadmap priorities and dependencies",
+    },
+  ],
+  agents: [
+    {
+      id: "product-twin",
+      label: "Product Twin",
+      capabilityRef: "twin.product",
+      description: "Product intelligence",
+    },
+  ],
+  workflows: [
+    {
+      id: "release-checklist",
+      label: "Release Checklist",
+      trigger: "manual",
+      description: "Pre-release checklist",
+    },
+  ],
+  capabilityRefs: ["product.*", "feature.*", "release.*"],
+  roleRules: ["product-manager", "product-owner", "product-leader"],
+  industryRules: [],
+  contextAssembly: [
+    {
+      id: "domain-context",
+      label: "Domain Context",
+      sources: ["spine", "connectors", "memory"],
+      description: "Domain-specific context assembly",
+    },
+  ],
+  aiModels: [
+    {
+      id: "domain-assistant",
+      label: "Domain Assistant",
+      routeProfile: "reasoning-standard",
+      purpose: "Domain-specific AI assistance",
+      description: "AI model for domain-specific tasks",
+    },
+  ],
+};

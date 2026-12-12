@@ -14,7 +14,7 @@ function replitMigrationsRoot() {
 export async function migrateReplitDatabase() {
   const url = process.env.DATABASE_URL
   if (!url) throw new Error('DATABASE_URL is required for Replit migrations')
-  const client = postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false })
+  const client = postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : false })
   try {
     await migrate(drizzle(client), { migrationsFolder: replitMigrationsRoot() })
     return { migrated: true, engine: 'postgresql', environment: process.env.REPLIT_DEPLOYMENT === '1' ? 'production' : 'development' }

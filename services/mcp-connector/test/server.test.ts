@@ -254,3 +254,26 @@ test('cancellation cannot cross subjects inside the same workspace', async () =>
   const response = await pending
   assert.equal((await response.json() as { error: { code: number } }).error.code, -32800)
 })
+
+
+test('existing business context tools expose the shared schema and KPI mapping registry', async () => {
+  const app = createMcpApp()
+  const kpiResponse = await rpc(app, 'tools/call', { name: 'get_kpis', arguments: { limit: 50 } }, 301)
+  const kpis = (await kpiResponse.json() as { result: { structuredContent: { data: { data: Array<{ id: string; mappingState?: string; result?: { value?: number; state?: string } }> } } } }).result.structuredContent.data.data
+  assert.equal(kpis.length, 39)
+  const nrr = kpis.find(kpi => kpi.id === 'nrr')
+  assert.equal(nrr?.result?.value, 107)
+  assert.equal(nrr?.result?.state, 'computed')
+  assert(kpis.every(kpi => ['nrr', 'win-rate'].includes(kpi.id) ? kpi.mappingState === 'mapped_sample' : kpi.mappingState === 'mapping_required'))
+  assert.equal(kpis.find(kpi => kpi.id === 'win-rate')?.result?.value, 80)
+
+  const contextResponse = await rpc(app, 'tools/call', { name: 'get_business_context', arguments: {} }, 302)
+  const context = (await contextResponse.json() as { result: { structuredContent: { data: { data: { mappingStudio: { entities: unknown[]; connectorObjects: { providerId: string; resourceType: string; fields: { id: string; bindingTarget?: string }[] }[]; discoveryCoverage: { canonicalObjects: number }; canonicalWrite: string } } } } } }).result.structuredContent.data.data
+  assert.equal(context.mappingStudio.entities.length, 12)
+  assert(context.mappingStudio.discoveryCoverage.canonicalObjects > 50)
+  const hubspotAccount = context.mappingStudio.connectorObjects.find(object => object.providerId === 'hubspot' && object.resourceType === 'account')
+  assert(hubspotAccount?.fields.some(field => field.id === 'hs_object_id' && field.bindingTarget === 'account_id'))
+  const jiraTask = context.mappingStudio.connectorObjects.find(object => object.providerId === 'jira' && object.resourceType === 'task')
+  assert(jiraTask?.fields.some(field => field.id === 'key' && field.bindingTarget === 'source_record_id'))
+  assert.equal(context.mappingStudio.canonicalWrite, 'not_performed')
+})

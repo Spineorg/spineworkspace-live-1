@@ -6,7 +6,7 @@ import { replitOrganizationMemoryEvents, replitOrganizationProfiles } from './re
 export async function seedReplitDatabase() {
   const url = process.env.DATABASE_URL
   if (!url) throw new Error('DATABASE_URL is required for Replit seed')
-  const client = postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false })
+  const client = postgres(url, { ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : false })
   const db = drizzle(client)
   try {
     await db.insert(replitOrganizationProfiles).values({

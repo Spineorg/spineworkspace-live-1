@@ -2,7 +2,7 @@ import { ArrowRight, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { ContactLink, FinalCta, SectionTitle, TextLink } from '../components/Marketing'
 import { ContinuityMap, EvidenceStates, PlatformPreview } from '../components/ProductVisuals'
-import { solutions } from '../data/content'
+import { platformServices, solutions } from '../data/content'
 
 const faqs = [
   {
@@ -34,18 +34,18 @@ export default function Home() {
         <div className="site-container">
           <div className="home-hero-grid">
             <div className="home-hero-title">
-              <p className="mono-label">CONTEXT YOU OWN · AI YOU RENT · APPROVAL IN BETWEEN</p>
+              <p className="mono-label">YOUR APPLICATIONS · CONNECTED CONTEXT · MEANINGFUL KPIs</p>
               <h1>Work moves.<br />Context moves with it.</h1>
             </div>
             <div className="home-hero-copy">
               <p>
-                SpineWorkspace connects your operational tools, keeps business context current, and gives people and AI one continuous thread for moving work forward.
+                Connect the applications you already use, turn their signals into meaningful KPIs, and carry the full business context into Workbench, your own frontend, or an approved AI host.
               </p>
               <div className="hero-actions">
-                <Link className="button button-light" to="/platform">
-                  Explore the Platform <ArrowRight size={17} aria-hidden="true" />
+                <Link className="button button-light" to="/services">
+                  Explore Platform Services <ArrowRight size={17} aria-hidden="true" />
                 </Link>
-                <TextLink to="/workbench">See the Human Workbench</TextLink>
+                <TextLink to="/platform">See the Platform</TextLink>
               </div>
             </div>
           </div>
@@ -81,6 +81,31 @@ export default function Home() {
             <div><span>CONTEXT</span><h3>What matters now</h3><p>Knowledge and memory arrive scoped to the task.</p></div>
             <div><span>ACTION</span><h3>What happens next</h3><p>Twin prepares work with its evidence attached.</p></div>
             <div><span>OUTCOME</span><h3>What actually changed</h3><p>Readback and reconciliation close the loop.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section home-services-section">
+        <div className="site-container home-services-grid">
+          <div className="home-services-intro">
+            <p className="mono-label">PLATFORM SERVICES</p>
+            <h2>Keep your stack. Get to the KPI that matters.</h2>
+            <p>You may not need another product destination. You may need the applications you already own to share the right context and answer an operational question. We provide both the Platform and the integration work.</p>
+            <TextLink to="/services">Explore all Platform Services</TextLink>
+          </div>
+          <div className="home-service-list">
+            {platformServices.map((service) => (
+              <Link key={service.slug} to={`/services?service=${service.slug}`}>
+                <span>{service.label}</span>
+                <p>{service.question}</p>
+                <ArrowRight size={20} aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+          <div className="home-service-outcome">
+            <span>EXISTING APPLICATIONS</span><ArrowRight aria-hidden="true" />
+            <span>CONNECTED BUSINESS CONTEXT</span><ArrowRight aria-hidden="true" />
+            <span>WORKBENCH OR YOUR FRONTEND</span>
           </div>
         </div>
       </section>

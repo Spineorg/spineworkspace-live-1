@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { ArrowRight, ChevronRight, Info, Search, X } from 'lucide-react'
 
 export function Mark() {
@@ -15,8 +15,8 @@ export function Pill({ children }: { children: ReactNode }) {
 export function Evidence({ state = 'sample', children }: { state?: 'sample' | 'declared' | 'observed' | 'executed' | 'unavailable' | 'required'; children?: ReactNode }) {
   return <span className={`f-evidence evidence-${state}`}>{children || (state === 'sample' ? 'Sample data' : state === 'required' ? 'Contract required' : state)}</span>
 }
-export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description: string; actions?: ReactNode }) {
-  return <header className="flow-page-header"><div>{eyebrow && <span>{eyebrow}</span>}<h1>{title}</h1><p>{description}</p></div>{actions && <div className="flow-page-actions">{actions}</div>}</header>
+export function PageHeader({ eyebrow, title, description, actions, style }: { eyebrow?: string; title: string; description: string; actions?: ReactNode; style?: CSSProperties }) {
+  return <header className="flow-page-header" style={style}><div>{eyebrow && <span>{eyebrow}</span>}<h1>{title}</h1><p>{description}</p></div>{actions && <div className="flow-page-actions">{actions}</div>}</header>
 }
 export function Panel({ title, meta, state = 'sample', actions, children, className = '' }: { title: string; meta?: string; state?: 'sample' | 'declared' | 'observed' | 'executed' | 'unavailable' | 'required'; actions?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={`f-panel ${className}`}><header className="f-panel-header"><div><h2>{title}</h2>{meta && <p>{meta}</p>}</div><div className="panel-head-right"><Evidence state={state} />{actions}</div></header><div className="f-panel-body">{children}</div></section>

@@ -7,7 +7,13 @@ export type CapabilityTransport = {
 }
 
 class McpGatewayTransport implements CapabilityTransport {
-  constructor(private readonly baseUrl: string, private readonly bearer: string | null) {}
+  private readonly baseUrl: string
+  private readonly bearer: string | null
+
+  constructor(baseUrl: string, bearer: string | null) {
+    this.baseUrl = baseUrl
+    this.bearer = bearer
+  }
 
   private async call(tool: string, args: Record<string, unknown>) {
     const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' }
