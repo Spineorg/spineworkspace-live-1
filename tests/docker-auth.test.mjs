@@ -27,6 +27,8 @@ test('both Vite apps get public configuration and only the API gets server crede
   for (const name of ['APP_ID','APP_SECRET','DATABASE_URL','ONE_AUTH_JWKS_URL','ONE_AUTH_ISSUER','ONE_AUTH_AUDIENCE','WORKBENCH_ORIGINS']) {
     assert.ok(runtime.includes(name+':'), name)
   }
+  assert.match(runtime, /ONBOARDING_PERSISTENCE: mysql/);
+  assert.match(runtime, /CLERK_FRONTEND_HOST:/);
   assert.doesNotMatch(platform.split('    environment:\n')[0], /APP_SECRET|DATABASE_URL/)
   for(const name of ['platform','spine-fabric','mcp-connector']) assert.match(service(name), /ONE_AUTH_JWKS_URL: \$\{ONE_AUTH_JWKS_URL:\?/)
 })
@@ -102,11 +104,15 @@ test('Infisical binding keeps server secrets private and never replaces producti
 test('only the Workbench build adds the configured Clerk hostname to the script policy', t => {
   const dir = mkdtempSync(join(tmpdir(), 'workbench-header-'))
   t.after(() => rmSync(dir,{recursive:true,force:true}))
-  for (const name of ['nginx.conf','workbench-headers.mjs']) copyFileSync(join(root,'infra/docker',name),join(dir,name))
-  const configure = host => spawnSync(process.execPath,['workbench-headers.mjs'],{cwd:dir,env:{CLERK_FRONTEND_HOST:host}})
+  mkdirSync(join(dir, 'infra/docker'),{recursive:true})
+  mkdirSync(join(dir, 'contracts'))
+  for (const path of ['infra/docker/nginx.conf','infra/docker/workbench-headers.mjs','contracts/clerk-policy.mjs']) {
+    copyFileSync(join(root,path),join(dir,path))
+  }
+  const configure = host => spawnSync(process.execPath,['infra/docker/workbench-headers.mjs'],{cwd:dir,env:{CLERK_FRONTEND_HOST:host}})
   assert.notEqual(configure("example.com; injected").status,0)
   assert.equal(configure("clerk.example.com").status,0)
-  const nginx = readFileSync(join(dir,'nginx.conf'),'utf8')
+  const nginx = readFileSync(join(dir,'infra/docker/nginx.conf'),'utf8')
   assert.match(nginx,/script-src 'self' https:\/\/clerk\.example\.com /)
   assert.match(nginx,/worker-src 'self' blob:/)
   assert.doesNotMatch(read('infra/docker/nginx.conf'),/clerk\.example\.com/)
@@ -129,4 +135,12 @@ test('the sandbox check distinguishes SSH and Git errors and only refreshes on r
   assert.equal(check('ok',['--refresh','-oFoo']).status,2)
   assert.equal(check('ok',['--refresh','sbx_example']).status,0)
   assert.equal(readFileSync(join(temp,'trace'),'utf8'),'--cloud ls\n--cloud setup ssh\n')
+})
+
+test('the Platform image includes every manifest imported by Service Management', () => {
+  const image = read('infra/docker/Dockerfile.node')
+  const imports = read('apps/platform/api/services/service-management.ts')
+  const manifests = Array.from(imports.matchAll(/from ["'][.\/]+(services\/[\w-]+\/service\.json)["']/g), match => match[1])
+  assert.ok(manifests.length > 0)
+  for (const path of manifests) assert.ok(image.includes('COPY ' + path + ' ' + path), path)
 })

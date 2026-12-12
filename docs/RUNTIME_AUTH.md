@@ -23,7 +23,7 @@ Use a space-separated `scope` or an `scp` claim. All operations beyond workspace
 
 ## Production Compose
 
-The [example](../infra/docker/.env.production.example) lists deployment settings. Provision real values outside Git. Use separate application and database credentials, distinct MySQL root and application passwords, and set the actual Workbench origin and Platform API URL. Set `CLERK_FRONTEND_HOST` to the Clerk frontend API hostname without the URL scheme. Rebuild both Vite apps when public settings change.
+The [example](../infra/docker/.env.production.example) lists deployment settings. Provision real values outside Git. Use separate application and database credentials, distinct MySQL root and application passwords, and set the actual Workbench origin and Platform API URL. Set `CLERK_FRONTEND_HOST` to the Clerk frontend API hostname without the URL scheme. Rebuild both Vite apps when public settings change. This Compose target uses the MySQL onboarding store. Apply the repository migrations, including the onboarding plans table, to the target database before customer use.
 
 To use Infisical, build the secrets package first with `pnpm --filter @spineworkspace/secrets build`. With a project ID, environment and machine identity configured in a trusted shell, run `pnpm secrets:bind`. The tool replaces only the selected environment file. Production writes `infra/docker/.env.production`, development writes `apps/platform/.env`. Validate the intended target before replacing an existing local file. Supply all required settings together. This dotenv writer rejects multiline values, single quotes and trailing backslashes. Other host credentials stay in their own secret channels.
 

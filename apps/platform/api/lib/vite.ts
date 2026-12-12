@@ -1,12 +1,17 @@
 import type { Hono } from "hono";
 import type { HttpBindings } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { withClerkPolicy } from "../../../../contracts/clerk-policy.mjs";
 import fs from "fs";
 import path from "path";
 
 type App = Hono<{ Bindings: HttpBindings }>;
 
 export function serveStaticFiles(app: App) {
+  const policy = withClerkPolicy(
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss:; form-action 'self'",
+    process.env.CLERK_FRONTEND_HOST,
+  );
   const distPath = path.resolve(import.meta.dirname, "../dist/public");
 
   app.use("*", async (c, next) => {
@@ -15,10 +20,7 @@ export function serveStaticFiles(app: App) {
     }
     await next();
     c.res.headers.set("x-frame-options", "SAMEORIGIN");
-    c.res.headers.set(
-      "content-security-policy",
-      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss:; form-action 'self'",
-    );
+    c.res.headers.set("content-security-policy", policy);
   });
 
   app.use("*", serveStatic({ root: "./dist/public" }));
