@@ -32,6 +32,7 @@ describe("onboarding persistence", () => {
     const store = createOnboardingStore();
     expect(await store.resolveScope("Acme Test", "Revenue")).toEqual({ tenantId: "tenant-acme-test", workspaceId: "workspace-revenue" });
     expect(await store.resolveScope("Acme", "Revenue")).toEqual({ tenantId: "tenant-development", workspaceId: "workspace-development" });
-    expect(await store.resolveScope("Spine InnovTech Private Limited", "workspace-customer-zero")).toEqual({ tenantId: "tenant-customer-zero", workspaceId: "workspace-customer-zero" });
+    expect(await store.resolveScope("Spine InnovTech Private Limited", "workspace-customer-zero")).toEqual({ tenantId: "iw-customer-zero", workspaceId: "workspace-customer-zero" });
+    expect(await store.resolveScope("iw-customer-zero", "workspace-customer-zero")).toEqual({ tenantId: "iw-customer-zero", workspaceId: "workspace-customer-zero" });
   });
 });
