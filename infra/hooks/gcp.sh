@@ -12,6 +12,9 @@ fi
 : "${TF_VAR_bitbucket_workspace_uuid:?Bitbucket workspace UUID is required}"
 : "${TF_VAR_bitbucket_repository_uuid:?Bitbucket repository UUID is required}"
 : "${TF_VAR_bitbucket_branch:=main}"
+export TF_VAR_project_id="$GOOGLE_CLOUD_PROJECT"
+export TF_VAR_region="$GOOGLE_CLOUD_REGION"
+export TF_VAR_bitbucket_workspace_uuid TF_VAR_bitbucket_repository_uuid TF_VAR_bitbucket_branch
 
 terraform -chdir=infra/gcp/terraform fmt -check
 terraform -chdir=infra/gcp/terraform init -input=false

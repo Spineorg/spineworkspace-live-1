@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createOnboardingStore } from "./services/onboarding-store.ts";
+import { resolveOnboardingPlanScope } from "./services/onboarding.ts";
 import type { OnboardingPlan } from "../contracts/platform";
 
 const plan: OnboardingPlan = {
@@ -34,5 +35,33 @@ describe("onboarding persistence", () => {
     expect(await store.resolveScope("Acme", "Revenue")).toEqual({ tenantId: "tenant-development", workspaceId: "workspace-development" });
     expect(await store.resolveScope("Spine InnovTech Private Limited", "workspace-customer-zero")).toEqual({ tenantId: "iw-customer-zero", workspaceId: "workspace-customer-zero" });
     expect(await store.resolveScope("iw-customer-zero", "workspace-customer-zero")).toEqual({ tenantId: "iw-customer-zero", workspaceId: "workspace-customer-zero" });
+  });
+
+  it("uses frozen scope IDs without resolving them again", async () => {
+    let resolutions = 0;
+    const scope = await resolveOnboardingPlanScope(plan, async () => {
+      resolutions += 1;
+      return { tenantId: "tenant-other", workspaceId: "workspace-other" };
+    });
+    expect(scope).toEqual({ tenantId: plan.tenantId, workspaceId: plan.workspaceId });
+    expect(resolutions).toBe(0);
+  });
+
+  it("resolves legacy plans without mutating the frozen record", async () => {
+    const legacy = { ...plan } as OnboardingPlan;
+    delete (legacy as Partial<OnboardingPlan>).tenantId;
+    delete (legacy as Partial<OnboardingPlan>).workspaceId;
+    let resolutions = 0;
+    const scope = await resolveOnboardingPlanScope(legacy, async (organization, workspace) => {
+      resolutions += 1;
+      expect(organization).toBe(plan.organization);
+      expect(workspace).toBe(plan.workspace);
+      return { tenantId: plan.tenantId, workspaceId: plan.workspaceId };
+    });
+    expect(scope).toEqual({ tenantId: "tenant-acme-test", workspaceId: "workspace-revenue" });
+    expect(resolutions).toBe(1);
+    expect(legacy.planHash).toBe(plan.planHash);
+    expect("tenantId" in legacy).toBe(false);
+    expect("workspaceId" in legacy).toBe(false);
   });
 });

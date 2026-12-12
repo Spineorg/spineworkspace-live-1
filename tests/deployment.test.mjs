@@ -38,6 +38,9 @@ test('GCP is an explicitly gated target with no implicit apply', () => {
   }
   const hook = readFileSync(join(root, 'infra/hooks/gcp.sh'), 'utf8')
   assert(hook.includes('terraform -chdir=infra/gcp/terraform plan'))
+  assert(hook.includes('export TF_VAR_project_id="$GOOGLE_CLOUD_PROJECT"'))
+  assert(hook.includes('export TF_VAR_region="$GOOGLE_CLOUD_REGION"'))
+  assert(hook.includes('export TF_VAR_bitbucket_workspace_uuid TF_VAR_bitbucket_repository_uuid TF_VAR_bitbucket_branch'))
   assert(hook.includes('GCP_DEPLOY_APPROVED'))
 })
 
