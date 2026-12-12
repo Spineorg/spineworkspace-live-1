@@ -23,6 +23,7 @@ import { ServiceManagementPage } from './flow/ServiceManagementPage'
 import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
 import { EnvironmentConfigurationPage } from './flow/EnvironmentConfigurationPage'
 import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
+import { ProfileToolkitPage } from './flow/ProfileToolkitPage'
 import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 const WorkbenchAppLazy = lazy(() => import('./workbench/WorkbenchApp'))
@@ -192,6 +193,7 @@ export default function App() {
       case 'workbench': return <Suspense fallback={<div className="flow-page">Loading Workbench…</div>}><WorkbenchAppLazy /></Suspense>
       case 'customer-zero': return <Suspense fallback={<div className="flow-page">Loading Customer Zero…</div>}><CustomerZeroWorkspaceLazy /></Suspense>
       case 'work-dashboard': return <WorkDashboardPage />
+      case 'profile-toolkit': return <ProfileToolkitPage />
       default: return <GenericModulePage routeId={routeId} />
     }
   })()

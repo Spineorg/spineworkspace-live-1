@@ -35,6 +35,7 @@ export const moduleRegistry: ModuleDef[] = [
   module('capabilities', 'Capability Fabric & MCP Pool', 'Connect & Activate', 'connect', 'Runtime capabilities, bindings, and JSON-RPC inspection.'),
   module('bindings', 'Profile & Runtime Bindings', 'Connect & Activate', 'connect', 'Compile-time discovery and runtime binding evidence.'),
   module('memory', 'Memory & Knowledge', 'Context & Twin', 'context', 'Living business context with provenance and freshness.'),
+  module('profile-toolkit', 'Profile Toolkit', 'Context & Twin', 'context', 'Organization and personal books, lifecycle hooks, and revisioned sync projections.'),
   module('triage', 'Memory Planes & Triage', 'Context & Twin', 'context', 'Review observations before governed promotion.'),
   module('fabric', 'Book of Records & Spine Fabric', 'Context & Twin', 'context', 'Canonical records, relationships, revisions, and evidence.'),
   module('schema-builder', 'Schema Builder', 'Spine Fabric', 'develop', 'Extend protected canonical entities with validated, versioned local schema drafts.'),
@@ -125,7 +126,7 @@ export const connectorFixtures = [
 export const aiHosts = [
   ['Kimi', 'Host-connected tools + MCP', 'Observed · readback matched'], ['ChatGPT', 'Manifest + MCP', 'Not configured'], ['Claude', 'MCP connector', 'Sample session'], ['Gemini', 'Extension package', 'Not configured'],
   ['Cursor', 'MCP configuration', 'Sample session'], ['GitHub Copilot', 'Extension package', 'Not configured'], ['Microsoft 365 Copilot', 'Declarative agent', 'Not configured'],
-  ['Windsurf', 'MCP configuration', 'Not configured'], ['Perplexity', 'Connector package', 'Not configured'], ['Grok', 'MCP configuration', 'Not configured'],
+  ['Windsurf', 'MCP configuration', 'Sample session'], ['Perplexity', 'Connector package', 'Not configured'], ['Grok', 'MCP configuration', 'Not configured'],
 ]
 
 export const livingNotes = [

@@ -13,6 +13,7 @@ import { executeCloudflareAction, getCloudflareInventory, planCloudflareAction }
 import { delegateModelTask, getModelDelegation, getModelDelegationCatalog, listModelDelegations } from "./services/model-delegation";
 import { getArchitectureDecisions } from "./services/architecture-decisions";
 import { getEnvironmentConfiguration } from "./services/environment-configuration";
+import { getProfileToolkitProjection } from "./services/profile-toolkit";
 
 const profileSchema = z.enum(["development", "customer_zero", "external"]);
 const onboardingSchema = z.object({
@@ -121,6 +122,9 @@ export const platformRouter = createRouter({
       const { principal } = await resolveOneAuthPrincipal(ctx.req)
       return integrationManifest({ tenantId: principal?.tenantId ?? 'preview-tenant', workspaceId: principal?.workspaceId ?? 'preview-workspace' })
     }),
+  }),
+  profileToolkit: createRouter({
+    projection: publicQuery.input(z.enum(["personal", "organization"])).query(({ ctx, input }) => getProfileToolkitProjection(ctx.req, input)),
   }),
   identity: createRouter({ configuration: publicQuery.query(() => oneAuthConfiguration()), discovery: publicQuery.query(() => observeOneAuthDiscovery()) }),
   onboarding: createRouter({
