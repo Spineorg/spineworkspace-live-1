@@ -25,5 +25,6 @@ export function createPreviewClient(): ServiceManagementClient {
     runs: () => gated(),
     run: () => gated(),
     executions: () => gated(),
+    secrets: () => gated(),
   };
 }

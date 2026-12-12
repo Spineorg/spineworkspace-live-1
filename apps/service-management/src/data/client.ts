@@ -1,9 +1,9 @@
 import type { ControlPlaneInventory, Runners, ServiceProbeResult, Topology } from "@spineworkspace/service-management/inventory";
+import type { SecretsView } from "@spineworkspace/service-management/views";
 import type { CloudflareActionExecutionResult, CloudflareActionInput, CloudflareActionPlanResult, CloudflareInventory } from "@contracts/cloudflare";
 import type { GovernedActionPlan, GovernedExecutionReceipt } from "@contracts/governed-execution";
 import type { ModelDelegationCatalog, ModelDelegationInput, ModelDelegationRecord, ModelDelegationResult } from "@contracts/model-delegation";
 import type { RuntimeProfile } from "@contracts/platform";
-import { createPreviewClient } from "./preview";
 
 /**
  * Why a view has no data: this build has no API, the API did not answer, or the API needs a signed-in
@@ -36,10 +36,6 @@ export interface ServiceManagementClient {
   runs(limit?: number): Promise<Outcome<ModelDelegationRecord[]>>;
   run(id: string): Promise<Outcome<ModelDelegationRecord | null>>;
   executions(): Promise<Outcome<Executions>>;
-}
-
-/** With no API URL the app is a preview of what the repository declares. The HTTP client arrives with the API Worker. */
-export function createClient(baseUrl: string | null): ServiceManagementClient {
-  if (baseUrl) throw new Error("The HTTP client is not available in this build");
-  return createPreviewClient();
+  /** The API's declared secrets and their state in Infisical, by name only. */
+  secrets(): Promise<Outcome<SecretsView>>;
 }

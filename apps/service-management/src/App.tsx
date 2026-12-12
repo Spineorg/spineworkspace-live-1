@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Activity, Boxes, Cloud, Cpu, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
 import type { ServiceManagementClient } from "./data/client";
 import { ClientProvider } from "./data/context";
 import { ObservationProvider } from "./data/observations";
@@ -10,6 +10,7 @@ import { ModelsScreen } from "./screens/Models";
 import { ObservationsScreen } from "./screens/Observations";
 import { OverviewScreen } from "./screens/Overview";
 import { RunnersScreen } from "./screens/Runners";
+import { SecretsScreen } from "./screens/Secrets";
 import { ServicesScreen } from "./screens/Services";
 import type { RouteId } from "./screens/shared";
 import { TopologyScreen } from "./screens/Topology";
@@ -34,6 +35,7 @@ const groups: { title: string; routes: Route[] }[] = [
       { id: "cloudflare", label: "Cloudflare", icon: Cloud, screen: CloudflareScreen },
       { id: "models", label: "Models", icon: Cpu, screen: ModelsScreen },
       { id: "executions", label: "Executions", icon: ScrollText, screen: ExecutionsScreen },
+      { id: "secrets", label: "Secrets", icon: KeyRound, screen: SecretsScreen },
     ],
   },
 ];

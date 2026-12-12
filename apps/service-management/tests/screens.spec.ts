@@ -14,6 +14,7 @@ const screens = [
   { route: "cloudflare", heading: "Cloudflare" },
   { route: "models", heading: "Models" },
   { route: "executions", heading: "Executions" },
+  { route: "secrets", heading: "Secrets" },
 ];
 
 let outDir: string;
@@ -65,7 +66,7 @@ describe("declared data without an API", () => {
     await page.close();
   });
 
-  it.each(["cloudflare", "models", "executions"])("%s says the API is not connected", async (route) => {
+  it.each(["cloudflare", "models", "executions", "secrets"])("%s says the API is not connected", async (route) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await openScreen(page, url, route);
     await expect(page.locator(`main[data-screen="${route}"]`).getAttribute("data-state")).resolves.toBe("api_not_connected");

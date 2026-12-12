@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { createHttpClient } from "../src/data/http";
+
+function api(handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) {
+  const calls: { url: URL; init?: RequestInit }[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    calls.push({ url, init });
+    return handler(url, init);
+  };
+  return { client: createHttpClient("https://api.example/", fetchImpl), calls };
+}
+
+describe("HTTP client", () => {
+  it("reads declared services from the API", async () => {
+    const { client, calls } = api(() => Response.json({ schemaVersion: "service-management.v1", services: [{ id: "platform" }] }));
+    const outcome = await client.services();
+    expect(outcome).toMatchObject({ ok: true, data: { services: [{ id: "platform" }] } });
+    expect(calls[0].url.href).toBe("https://api.example/api/services");
+    expect(client.mode).toBe("api");
+  });
+
+  it("turns a missing principal into the sign-in gate", async () => {
+    const { client } = api(() => Response.json({ schemaVersion: "service-management-api.v1", state: "authorization_required", reason: "sign_in_not_configured" }, { status: 401 }));
+    expect(await client.executions()).toEqual({ ok: false, gate: { state: "authorization_required", reason: "sign_in_not_configured" } });
+  });
+
+  it("reports an API that does not answer, or blocks the origin, as unavailable", async () => {
+    const { client } = api(() => { throw new TypeError("Failed to fetch"); });
+    expect(await client.topology()).toEqual({ ok: false, gate: { state: "api_unavailable", reason: "request_failed" } });
+  });
+
+  it("reports storage that is not bound, and server errors, as unavailable with the reason", async () => {
+    const storage = api(() => Response.json({ state: "storage_not_configured", reason: "hyperdrive_binding_missing" }, { status: 503 }));
+    expect(await storage.client.executions()).toEqual({ ok: false, gate: { state: "api_unavailable", reason: "storage_not_configured" } });
+    const broken = api(() => new Response("<html>", { status: 502 }));
+    expect(await broken.client.runners()).toEqual({ ok: false, gate: { state: "api_unavailable", reason: "http_502" } });
+  });
+
+  it("returns a missing run as null and a disabled execute as its own state", async () => {
+    const missing = api(() => Response.json({ state: "run_not_found" }, { status: 404 }));
+    expect(await missing.client.run("run-1")).toEqual({ ok: true, data: null });
+    const disabled = api(() => Response.json({ state: "cloudflare_control_disabled", reason: "off" }, { status: 409 }));
+    expect(await disabled.client.executeCloudflare("sha256:x", "Reviewed")).toEqual({ ok: true, data: { state: "cloudflare_control_disabled", reason: "off" } });
+  });
+
+  it("posts probes and delegations as JSON, and unwraps runs and secrets", async () => {
+    const { client, calls } = api((url) => {
+      if (url.pathname === "/api/models/runs") return Response.json({ schemaVersion: "service-management-api.v1", runs: [{ id: "run-1" }] });
+      if (url.pathname === "/api/secrets") return Response.json({ schemaVersion: "service-management.secrets.v1", connection: "verified", refs: [] });
+      return Response.json({ schemaVersion: "service-management-api.v1", observations: [], configuredCount: 0, probedAt: "now" });
+    });
+    await client.probe("gateway");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ serviceId: "gateway" });
+    expect(await client.runs(5)).toEqual({ ok: true, data: [{ id: "run-1" }] });
+    expect(calls[1].url.searchParams.get("limit")).toBe("5");
+    expect(await client.secrets()).toMatchObject({ ok: true, data: { connection: "verified" } });
+  });
+});
