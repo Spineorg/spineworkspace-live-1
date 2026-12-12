@@ -1,0 +1,408 @@
+name = "spineworkspace-mcp-connector"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/worker.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+routes = [
+  { pattern = "mcp.dev.spineworkspace.com", custom_domain = true }
+]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# [[secrets_store_secrets]]
+# binding = "NANGO_SECRET_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "NANGO_SECRET_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "TOKEN_ENCRYPTION_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "TOKEN_ENCRYPTION_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "MCP_CONNECTOR_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "IW_MCP_AUTH"
+
+# [[secrets_store_secrets]]
+# binding = "OAUTH_PRIVATE_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_PRIVATE_KEY"
+
+# [[secrets_store_secrets]]
+# binding = "DESCOPE_MANAGEMENT_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DESCOPE_MANAGEMENT_KEY_TEST"
+# # HMAC key for edge-signed JWTs — env-bound, never a source literal.
+# [[secrets_store_secrets]]
+# binding = "OAUTH_HS256_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_HS256_SECRET"
+
+# # Infisical machine token — backs the internal fetch_secret_refs tool
+# # (declared requiredSecretRefs only; values stay inside the host envelope).
+# [[secrets_store_secrets]]
+# binding = "INFISICAL_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "INFISICAL_TOKEN"
+
+[vars]
+INFISICAL_PROJECT_ID = "6b21acb7-79c9-48bf-82e7-bf1a4dc9c031"
+INFISICAL_ENV = "prod"
+INFISICAL_SECRET_PATH = "/"
+ENVIRONMENT = "development"
+# Cloudflare Access OAuth for MCP
+CF_ACCESS_TEAM_DOMAIN = "spineworkspace.cloudflareaccess.com"
+# OAuth issuer is the shared auth server; resource is the MCP endpoint.
+OAUTH_ISSUER = "https://auth.spineworkspace.com"
+OAUTH_RESOURCE = "https://mcp.spineworkspace.com"
+MCP_OAUTH_REQUIRED = "true"
+# The public OAuth/DCR flow stays off until browser identity is bound to an
+# active tenant membership. Gateway-authenticated product traffic is unaffected.
+MCP_EXTERNAL_OAUTH_ENABLED = "true"
+# Descope — authorization authority for outbound connections (Customer Zero).
+# Project ID is a public identifier (browser-shipped); management key is bound
+# from the Secrets Store above.
+# SpineWorkspace long-lake-80169625, branch main br-shiny-cake-aw351ziq.
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+WEB_APP_URL = "https://app.spineworkspace.com"
+DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt"
+# TENANT_ID, ORG_ID, CLIENT_ID: set per-environment in [env.test.vars] / [env.prod.vars]
+
+# Secrets from Cloudflare Secrets Store — replace 1fd83fc5881e4cd296ae3c2fbe80693c (see docs/SECRETS_STORE_SETUP.md)
+
+
+
+# Triage bot write access — add TRIAGE_BOT_API_KEY via: wrangler secret put TRIAGE_BOT_API_KEY
+
+# MCP sessions -> knowledge queue
+
+
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# [[secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+[[queues.producers]]
+queue = "knowledge-ingest"
+binding = "KNOWLEDGE_QUEUE"
+
+# MCP actions -> pipeline queue
+[[queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+# KV for MCP idempotency
+[[kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Service bindings (required for KB operations - artifiact upload via Knowledge service)
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[services]]
+binding = "CONTINUITY_MEMORY"
+service = "spineworkspace-continuity"
+entrypoint = "MemoryReadService"
+
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+# The public MCP facade decides nothing: prepare_action, approve_action and
+# get_available_actions all resolve through the Governance decision engine.
+[[services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+[[services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[services]]
+binding = "AGENT_RUNTIME"
+service = "spineworkspace-agent-runtime"
+
+# D1 for Flow C sessions / entity linking
+# NOTE: MCP-Connector is embedded in the Connector worker (v3.6). The Connector passes
+# env.EDGE_DB as env.DB at runtime. This standalone D1 binding is for dev/testing only.
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[env.test]
+name = "mcp-connector-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+routes = [{ pattern = "mcp.test.spineworkspace.com", custom_domain = true }]
+
+# [[env.test.secrets_store_secrets]]
+# binding = "NANGO_SECRET_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "NANGO_SECRET_KEY"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "TOKEN_ENCRYPTION_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "TOKEN_ENCRYPTION_KEY"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "MCP_CONNECTOR_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "IW_MCP_AUTH"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "OAUTH_PRIVATE_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_PRIVATE_KEY"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "DESCOPE_MANAGEMENT_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DESCOPE_MANAGEMENT_KEY_TEST"
+
+# Infisical machine token for fetch_secret_refs (internal, adapter-scoped).
+# [[env.test.secrets_store_secrets]]
+# binding = "INFISICAL_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "INFISICAL_TOKEN"
+
+# Private assertion shared with the Gateway — authenticates forwarded actor
+# headers (x-tenant-id / x-user-id / x-user-role) on the trusted channel.
+# [[env.test.secrets_store_secrets]]
+# binding = "GATEWAY_CONNECTOR_AUTH_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "GATEWAY_CONNECTOR_AUTH_SECRET"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "OAUTH_HS256_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_HS256_SECRET"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+[[env.test.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "19913b31b1c04e53bf009e521ed2d30c"
+
+[[env.test.queues.producers]]
+queue = "knowledge-ingest-test"
+binding = "KNOWLEDGE_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "CONTINUITY"
+service = "continuity-test"
+
+[[env.test.services]]
+binding = "CONTINUITY_MEMORY"
+service = "continuity-test"
+entrypoint = "MemoryReadService"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "GOVERN"
+service = "govern-test"
+
+[[env.test.services]]
+binding = "INTELLIGENCE"
+service = "intelligence-test"
+
+[[env.test.services]]
+binding = "AGENT_RUNTIME"
+service = "iw-agent-runtime-test"
+
+[env.test.vars]
+ENVIRONMENT = "test"
+CF_ACCESS_TEAM_DOMAIN = "spineworkspace.cloudflareaccess.com"
+OAUTH_ISSUER = "https://auth.test.spineworkspace.com"
+OAUTH_RESOURCE = "https://mcp.test.spineworkspace.com"
+MCP_OAUTH_REQUIRED = "true"
+# Keep public authorization disabled until Clerk organization membership is
+# verified by the Gateway and bound server-side to the consent transaction.
+MCP_EXTERNAL_OAUTH_ENABLED = "true"
+# TEST lane identity. Dev and prod stay on the previous project until prod cutover.
+# SpineWorkspace long-lake-80169625, branch main br-shiny-cake-aw351ziq.
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+WEB_APP_URL = "https://app.test.spineworkspace.com"
+DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt"
+ORG_ID = "spineworkspace"
+CLIENT_ID = "mcp-connector-test"
+INFISICAL_PROJECT_ID = "6b21acb7-79c9-48bf-82e7-bf1a4dc9c031"
+INFISICAL_ENV = "prod"
+INFISICAL_SECRET_PATH = "/"
+
+[env.prod]
+name = "spineworkspace-mcp-connector"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+routes = [{ pattern = "mcp.spineworkspace.com", custom_domain = true }]
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "NANGO_SECRET_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "NANGO_SECRET_KEY"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "TOKEN_ENCRYPTION_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "TOKEN_ENCRYPTION_KEY"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "MCP_CONNECTOR_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "IW_MCP_AUTH"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "OAUTH_PRIVATE_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_PRIVATE_KEY"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "DESCOPE_MANAGEMENT_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DESCOPE_MANAGEMENT_KEY_TEST"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "OAUTH_HS256_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_HS256_SECRET"
+# [[env.prod.secrets_store_secrets]]
+# binding = "INFISICAL_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "INFISICAL_TOKEN"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "OPENROUTER_API_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OPENROUTER_API_KEY"
+
+[[env.prod.kv_namespaces]]
+binding = "MCP_IDEMPOTENCY"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.queues.producers]]
+queue = "knowledge-ingest"
+binding = "KNOWLEDGE_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[env.prod.services]]
+binding = "CONTINUITY_MEMORY"
+service = "spineworkspace-continuity"
+entrypoint = "MemoryReadService"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+[[env.prod.services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[env.prod.services]]
+binding = "AGENT_RUNTIME"
+service = "spineworkspace-agent-runtime"
+
+[env.prod.vars]
+INFISICAL_PROJECT_ID = "6b21acb7-79c9-48bf-82e7-bf1a4dc9c031"
+INFISICAL_ENV = "prod"
+INFISICAL_SECRET_PATH = "/"
+ENVIRONMENT = "prod"
+CF_ACCESS_TEAM_DOMAIN = "spineworkspace.cloudflareaccess.com"
+OAUTH_ISSUER = "https://auth.spineworkspace.com"
+OAUTH_RESOURCE = "https://mcp.spineworkspace.com"
+MCP_OAUTH_REQUIRED = "true"
+MCP_EXTERNAL_OAUTH_ENABLED = "true"
+# SpineWorkspace long-lake-80169625, branch main br-shiny-cake-aw351ziq.
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+WEB_APP_URL = "https://app.spineworkspace.com"
+DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt"
+ORG_ID = "spineworkspace"
+CLIENT_ID = "mcp-connector-private-alpha"
+
+[dev]
+inspector_port = 9252
+port = 8792
+
