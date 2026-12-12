@@ -58,6 +58,9 @@ test('CI runtime is isolated and uses the pinned frozen Node 22 toolchain', () =
   const compose = read('infra/docker/docker-compose.ci.yml');
   const dockerfile = read('infra/docker/Dockerfile.ci');
   assert.match(compose, /internal: true/);
+  // A socket ping can succeed against MySQL's temporary initialization server.
+  // Wait for the final TCP listener and actual application-user query instead.
+  assert.match(compose, /mysql --protocol=TCP.*SELECT 1/);
   assert.doesNotMatch(compose, /^\s*(ports|env_file|external):/m);
   assert.doesNotMatch(compose, /\$\{(?:AWS|CLOUDFLARE|NETLIFY|ONE_AUTH|CLERK|COMPOSIO|STRIPE|RAZORPAY)/);
   assert.match(dockerfile, /FROM node:22-bookworm-slim/);
