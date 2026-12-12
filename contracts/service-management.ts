@@ -41,7 +41,7 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     dependencies: [{ serviceId: 'platform', relationship: 'context', detail: 'Organization memory and Customer Zero projections' }],
   },
   gateway: {
-    kind: 'microservice', layer: 'Edge', description: 'Gateway proxy and public catalog observation boundary.', packageName: '@spineworkspace/gateway-service', port: 4101,
+    kind: 'microservice', layer: 'Edge', description: 'Gateway proxy and public catalog observation boundary.', packageName: '@spineworkspace/gateway', port: null,
     contract: 'spine-gateway.v1', version: 'manifest', health: '/health', readiness: '/health/ready', source: 'service_manifest', dependencies: [],
   },
   'one-auth': {
@@ -111,6 +111,9 @@ export type DeploymentRunner = {
 
 const deployableServiceIds = ['platform', 'marketing', 'workbench', 'gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
 const microserviceIds = ['gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
+// The gateway is a Cloudflare Worker (services/gateway/wrangler.toml): no container or App Platform manifest runs it.
+const containerServiceIds = deployableServiceIds.filter((id) => id !== 'gateway')
+const containerMicroserviceIds = microserviceIds.filter((id) => id !== 'gateway')
 
 export const deploymentRunners: DeploymentRunner[] = [
   {
@@ -119,9 +122,9 @@ export const deploymentRunners: DeploymentRunner[] = [
     note: 'Package development commands and default ports are declared. Running processes are not inferred.',
   },
   {
-    id: 'docker-compose-prod', label: 'Docker Compose production profile', kind: 'container', environment: 'Production / self-hosted', serviceIds: [...deployableServiceIds, 'database'],
+    id: 'docker-compose-prod', label: 'Docker Compose production profile', kind: 'container', environment: 'Production / self-hosted', serviceIds: [...containerServiceIds, 'database'],
     coverage: 'full', evidence: 'declared', command: 'docker compose -f infra/docker/docker-compose.prod.yml up --build',
-    note: 'Includes all applications, eight microservices, and MySQL. Container health must be observed independently.',
+    note: 'Includes all applications, seven microservices, and MySQL. Container health must be observed independently.',
   },
   {
     id: 'replit-autoscale', label: 'Replit autoscale runner', kind: 'cloud_runtime', environment: 'Replit', serviceIds: ['platform'],
@@ -129,12 +132,12 @@ export const deploymentRunners: DeploymentRunner[] = [
     note: 'The current Replit deployment runs the Platform application only. Live synchronization is not observed here.',
   },
   {
-    id: 'aws-ecs-fargate', label: 'AWS ECS Fargate', kind: 'cloud_runtime', environment: 'AWS', serviceIds: microserviceIds,
+    id: 'aws-ecs-fargate', label: 'AWS ECS Fargate', kind: 'cloud_runtime', environment: 'AWS', serviceIds: containerMicroserviceIds,
     coverage: 'partial', evidence: 'declared',
-    note: 'Current Terraform declares eight microservice task definitions. The Platform application task is not included.',
+    note: 'Current Terraform declares seven microservice task definitions. The Platform application task is not included.',
   },
   {
-    id: 'digitalocean-app-platform', label: 'DigitalOcean App Platform', kind: 'cloud_runtime', environment: 'DigitalOcean', serviceIds: deployableServiceIds,
+    id: 'digitalocean-app-platform', label: 'DigitalOcean App Platform', kind: 'cloud_runtime', environment: 'DigitalOcean', serviceIds: containerServiceIds,
     coverage: 'full', evidence: 'declared',
     note: 'Application services and workers are declared; the external database is configured separately. No live runtime state is inferred.',
   },
