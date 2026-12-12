@@ -28,7 +28,8 @@ describe("published marketplace", () => {
     expect(byId("salesforce").routes).toEqual(["spine-connector", "composio-managed"]);
     expect(byId("tally").routes).toEqual(["spine-connector"]);
     expect(byId("leadsquared")).toMatchObject({ routes: [], availability: "not_available_yet" });
-    expect(marketplace.external.apps.filter((app) => app.liveRead).map((app) => app.id).sort()).toEqual(["google-calendar", "google-drive"]);
+    // No live read has been observed for any tenant, so the marketplace claims none (VERIFIED_LIVE_READ_CONNECTOR_IDS is empty).
+    expect(marketplace.external.apps.filter((app) => app.liveRead).map((app) => app.id).sort()).toEqual([]);
     for (const app of marketplace.external.apps) expect(app.availability === "available").toBe(app.routes.length > 0);
   });
 
