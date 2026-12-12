@@ -198,7 +198,19 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
   - Fixed on the way:
     - Cloudflare binding IDs are scoped per tenant, so one tenant's plans no longer point at another tenant's binding;
     - inventory groups that can only be declared no longer mark a working inventory as unavailable.
+  - Deployed (12 Dec):
+    - The API Worker is live at `https://spine-service-management-api.nirmpapri.workers.dev`. Smoke results:
+      - `/health` answers ok.
+      - `/health/ready` reports the database ready through Hyperdrive, with all 5 tables answering.
+      - Secrets are unavailable, because the `INFISICAL_TOKEN` copied from Infisical is an access token that expired on 6 Nov 2026.
+      - It serves 23 services and a topology of 28 nodes and 40 edges.
+      - Execute and secrets answer 401 without a principal.
+      - Preflight is allowed only from `https://spine-service-management.pages.dev`.
+      - Probes report `not_configured`, because no probe URLs are set yet.
+    - The Pages project `spine-service-management` (`spine-service-management.pages.dev`) is created, and the UI is built against the API. The upload can't run from the build sandbox, whose proxy rewrites Pages' upload token, so the first upload is pending.
   - Still open:
+    - a non-expiring Infisical credential for the Worker;
+    - the first Pages upload;
     - the 8 layer names still differ from the channels;
     - the Console keeps its own Service Management page until it switches to this app.
 - **Today, other surfaces:**
