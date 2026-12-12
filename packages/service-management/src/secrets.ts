@@ -39,3 +39,6 @@ export async function getSecretStatus(access: InfisicalAccess, fetchImpl: typeof
       : "Each secret was read by name with its value hidden. Present means it exists in Infisical, not that the service it unlocks works.",
   };
 }
+
+export { checkSecretRefs, resolveSecretRefs, type InfisicalAccess, type SecretStoreBinding, type SecretRefState } from "../../secrets/src/index";
+export { providers } from "../../models.dev/src/catalog";
