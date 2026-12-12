@@ -13,6 +13,8 @@ This applies only to `SpineInnovTech/spineworkspace-live-1` (repository ID `1490
 
 No real container smoke result, migration execution, container readiness proof or cleanup result has been obtained yet. The follow-up's source tests are explicitly insufficient to claim those results.
 
+The subsequent [Platform execution follow-up](../evidence/2026-12-12/platform-execution-followup.md) records the clean build, wider regression failures and activation checklist. A future Docker pass does not clear those separate source gates.
+
 ## Review and owner action
 
 The review branch contains the Docker support files and `docs/ci/docker-smoke-workflow.patch`. The patch adds `.github/workflows/docker-smoke.yml` and changes two commands in the existing verification workflow to enforce the frozen lockfile and the previously documented moderate-or-higher audit gate. The remaining low-severity advisory stays visible in audit evidence. Neither deploy/publish workflow changes. The workflow uses read-only repository permission, no repository secrets, same-repository PRs, Node 22, a disposable `ubuntu-24.04` GitHub runner, an exact head SHA checkout, bounded execution, and evidence upload on success or failure. Dependency installation/builds occur inside its Docker image. It does not publish images or deploy an application.

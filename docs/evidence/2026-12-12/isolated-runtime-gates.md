@@ -35,6 +35,8 @@ Eleven Wrangler TOML files parse successfully: two top-level declarations and ni
 
 Before any later Cloudflare proposal, produce an environment-specific resource manifest with exact owner/account, roles, bindings, and isolation boundaries, then review it separately. A validator should reject inherited account/resource IDs and custom domains in that environment's configuration before deployment is even considered. Do not fix this by copying old credentials or altering existing resources. The declared D1/Hyperdrive roles and the current MySQL smoke profile must be documented separately; no second canonical business authority should be introduced by an infrastructure setup.
 
+A subsequent [domain activation verification](domain-activation-followup.md) confirms existing app/package and alias mappings and narrows the remaining registry work. Different layer counts alone are not a defect.
+
 ## Gates after the first real Docker proof
 
 These are future acceptance gates, not completed work or authorization to activate providers. Preserve React 19/Vite, Hono/tRPC/Zod, Drizzle, Node 22/pnpm, Organization Base Spine Schema, embedded Workbench, Customer Zero first tenant, and exactly 29 public MCP tools. Consolidation is accepted in `docs/canonical/adr/ADR-2026-12-12-01-unified-application-consolidation.md:12`; schema-first and 29-tool invariants appear in `config/architecture/decision-register.json:15` and line 42.
