@@ -177,6 +177,30 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
   - Its 8 layer names differ from the channels.
   - The founder asked for a separate app with its own publish link; today it's a Console page.
   - The platform repo has a parallel Service Manager (Next.js, Dec 2–10).
+- **Built after the line-up, Service Management as its own app (CS, 11–12 Dec):**
+  - `packages/service-management` is the control-plane core. It holds:
+    - the service map, now 23 services, including the 9 Workers from their Wrangler files;
+    - 5 binding targets outside this repository;
+    - topology from declared dependencies and service bindings;
+    - probes with a 4 s timeout;
+    - the Cloudflare core and the models.dev core (ported from the Console);
+    - Postgres stores and the Infisical secret status.
+  - `apps/service-management` holds the screens, published on Cloudflare Pages: Overview, Services, Topology, Runners, Observations, Cloudflare, Models, Executions and Secrets.
+  - `services/service-management-api` is the API Worker, published separately as `spine-service-management-api`.
+  - Storage is the Spine Fabric SQL plane, not D1:
+    - the canonical Postgres tables (`governed_action_plans`, `execution_receipts`, `sync_journal_events`, `tenant_connector_bindings`, `agent_runs`) on Neon `spineworkspace-neon-test`, through Hyperdrive;
+    - the tables were applied with `tools/service-management-db.mjs`, which reads the database URL from Infisical.
+  - Secrets:
+    - `INFISICAL_TOKEN` comes from the Cloudflare Secrets Store;
+    - the Cloudflare token and model keys resolve from Infisical by declared name;
+    - screens show names and states only.
+  - Sign-in is not configured. Outside development, routes that need a principal answer `authorization_required`, and Cloudflare changes stay off.
+  - Fixed on the way:
+    - Cloudflare binding IDs are scoped per tenant, so one tenant's plans no longer point at another tenant's binding;
+    - inventory groups that can only be declared no longer mark a working inventory as unavailable.
+  - Still open:
+    - the 8 layer names still differ from the channels;
+    - the Console keeps its own Service Management page until it switches to this app.
 - **Today, other surfaces:**
   - Marketing: the Platform Services page (S1).
   - Platform Console: Marketplace (S1), Billing (S2) and Mapping Studio (S6) pages.
@@ -216,7 +240,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
 7. **C7:** one agent registry and runtime.
 8. **C8:** schema-driven projections.
 9. **C9:** one gateway.
-10. **C10:** a service map of every service using channel layers; Service Management as a separate app.
+10. **C10:** Service Management is a separate app (built; see C10). Next: Clerk sign-in, the Endpoint Registry, then point the Console at the app.
 
 **At every channel:** remove its upward dependencies (`pnpm channels`) and add its package suites to `pnpm test`.
 

@@ -6,6 +6,8 @@ import { cors } from "hono/cors";
 import postgres from "postgres";
 import {
   CLOUDFLARE_API_BASE,
+  apiSecrets,
+  checkSecretRefs,
   createPostgresGovernedExecutionStore,
   createPostgresModelDelegationStore,
   delegateModelTask,
@@ -77,6 +79,18 @@ async function body(context: AppContext): Promise<unknown> {
 export function createApp(dependencies: Dependencies = {}) {
   const fetchImpl = dependencies.fetch ?? ((input, init) => fetch(input, init));
   const runtimeSecrets = createRuntimeSecrets(fetchImpl, dependencies.secretCacheMs ?? 300_000);
+  const readinessCacheMs = Math.min(dependencies.secretCacheMs ?? 60_000, 60_000);
+  let secretReadiness: { at: number; key: string; state: string } | null = null;
+  /** Whether Infisical accepts the token: one declared name read with its value hidden, reused for a minute. */
+  const infisicalReadiness = async (env: Env) => {
+    const access = infisicalAccess(env);
+    if (!access.token || !access.projectId) return "not_configured";
+    const key = `${access.projectId}/${access.environment}`;
+    if (secretReadiness && secretReadiness.key === key && Date.now() - secretReadiness.at < readinessCacheMs) return secretReadiness.state;
+    const check = await checkSecretRefs(access, [apiSecrets[0].name], fetchImpl);
+    secretReadiness = { at: Date.now(), key, state: check.connection };
+    return check.connection;
+  };
   const app = new Hono<{ Bindings: Env }>();
 
   const sqlFor = (context: AppContext) => (dependencies.sql ? dependencies.sql(context.env) : hyperdriveClient(context.env, context));
@@ -120,8 +134,7 @@ export function createApp(dependencies: Dependencies = {}) {
         database = "unreachable";
       }
     }
-    const access = infisicalAccess(context.env);
-    const secrets = access.token && access.projectId ? "infisical_configured" : "not_configured";
+    const secrets = await infisicalReadiness(context.env);
     const status = database === "ready" ? "ready" : "not_ready";
     return context.json({ schemaVersion: SCHEMA, service: SERVICE, status, checks: { database, secrets } }, status === "ready" ? 200 : 503);
   });

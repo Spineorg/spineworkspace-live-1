@@ -76,7 +76,7 @@ describe("health", () => {
 
   it("is ready only when the control-plane tables answer", async () => {
     const ready = await app(upstream().fetchImpl).request("/health/ready", {}, env());
-    expect(await ready.json()).toMatchObject({ service: "service-management-api", status: "ready", checks: { database: "ready" } });
+    expect(await ready.json()).toMatchObject({ service: "service-management-api", status: "ready", checks: { database: "ready", secrets: "verified" } });
     const empty = new PGlite();
     const notReady = await app(upstream().fetchImpl, { query: async (text, params) => (await empty.query(text, params)).rows as never[] }).request("/health/ready", {}, env());
     expect(notReady.status).toBe(503);
@@ -84,6 +84,18 @@ describe("health", () => {
     await empty.close();
     const unbound = await app(upstream().fetchImpl, null).request("/health/ready", {}, env());
     expect(await unbound.json()).toMatchObject({ status: "not_ready", checks: { database: "not_configured" } });
+  });
+});
+
+describe("secret readiness", () => {
+  it("reports whether Infisical accepts the token, without naming or reading any secret", async () => {
+    const rejected: typeof fetch = async (input) => new URL(String(input)).hostname === "app.infisical.com" ? new Response("{}", { status: 401 }) : new Response("{}", { status: 404 });
+    const response = await app(rejected).request("/health/ready", {}, env());
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({ checks: { database: "ready", secrets: "authentication_failed" } });
+    expect(body).not.toContain("CLOUDFLARE_API_TOKEN");
+    const unbound = await app(upstream().fetchImpl).request("/health/ready", {}, env({ INFISICAL_TOKEN: undefined }));
+    expect(await unbound.json()).toMatchObject({ checks: { secrets: "not_configured" } });
   });
 });
 
