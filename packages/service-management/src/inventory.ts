@@ -44,7 +44,7 @@ async function requestWithTimeout(fetchImpl: typeof fetch, url: URL, ms: number)
     timer = setTimeout(() => { controller.abort(); reject(new Error("probe_timeout")); }, ms);
   });
   const request = (async () => {
-    const response = await fetchImpl(url, { headers: { accept: "application/json, text/html;q=0.8" }, redirect: "error", signal: controller.signal });
+    const response = await fetchImpl(url, { headers: { accept: "application/json, text/html;q=0.8" }, redirect: "manual", signal: controller.signal });
     return { response, text: (await response.text()).slice(0, 16_384) };
   })();
   try {

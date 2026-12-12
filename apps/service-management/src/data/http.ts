@@ -66,3 +66,12 @@ export function createHttpClient(baseUrl: string, fetchImpl: typeof fetch = (inp
     secrets: () => read<SecretsView>("/api/secrets"),
   };
 }
+
+/** How the top bar names the API: its host for an absolute URL, otherwise the URL as written. Never throws. */
+export function apiLabel(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+}

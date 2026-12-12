@@ -193,3 +193,16 @@ describe("service probes", () => {
     expect(result.observations).toHaveLength(1);
   });
 });
+
+describe("probe redirects (review fix)", () => {
+  it("asks fetch not to follow redirects, and treats a redirect as a failed probe", async () => {
+    const inits: RequestInit[] = [];
+    const result = await probeServices({ serviceUrl: (id) => (id === "gateway" ? "https://gateway.example" : null), production: true }, "gateway", async (_input, init) => {
+      inits.push(init ?? {});
+      return new Response(null, { status: 302, headers: { location: "https://elsewhere.example/health" } });
+    });
+    expect(inits.every((init) => init.redirect === "manual")).toBe(true);
+    expect(result.observations[0].state).toBe("unavailable");
+  });
+});
+

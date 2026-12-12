@@ -13,7 +13,10 @@ export type Env = {
   INFISICAL_PROJECT_ID?: string;
   INFISICAL_ENVIRONMENT?: string;
   INFISICAL_SITE_URL?: string;
-  /** From the Cloudflare Secrets Store; a plain string in local development. */
+  /** Universal Auth machine identity: preferred, because the Worker renews its own access tokens. */
+  INFISICAL_CLIENT_ID?: SecretStoreBinding | string;
+  INFISICAL_CLIENT_SECRET?: SecretStoreBinding | string;
+  /** A static access token, used only when no Universal Auth identity is bound. Access tokens expire. */
   INFISICAL_TOKEN?: SecretStoreBinding | string;
   /** Spine Fabric SQL plane (Neon) through Hyperdrive. */
   HYPERDRIVE?: { connectionString: string };

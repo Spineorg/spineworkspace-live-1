@@ -115,15 +115,75 @@ export type SecretRefCheck = {
 export type SecretRefResolution = {
   values: Record<string, string>
   resolved: string[]
+  /** Infisical answered that the secret does not exist. */
   missing: string[]
+  /** The secret could not be read: no access, an error, or no working token. */
+  unreadable: string[]
   refused: string[]
 }
 
-async function accessToken(access: InfisicalAccess): Promise<string | null> {
+/** Raised by a token source whose Infisical login was refused or failed; carries no credential. */
+export class InfisicalLoginError extends Error {
+  constructor(readonly status: number | null) {
+    super(`infisical_login_failed${status ? `_${status}` : ''}`)
+  }
+}
+
+type TokenOutcome = { token: string | null; failure: 'authentication_failed' | 'unavailable' | null }
+
+async function accessToken(access: InfisicalAccess): Promise<TokenOutcome> {
   const token = access.token
-  if (!token) return null
-  const value = typeof token === 'string' ? token : await token.get()
-  return value?.trim() || null
+  if (!token) return { token: null, failure: null }
+  try {
+    const value = typeof token === 'string' ? token : await token.get()
+    return { token: value?.trim() || null, failure: null }
+  } catch (error) {
+    const rejected = error instanceof InfisicalLoginError && (error.status === 400 || error.status === 401 || error.status === 403)
+    return { token: null, failure: rejected ? 'authentication_failed' : 'unavailable' }
+  }
+}
+
+async function readCredential(value: string | SecretStoreBinding | null | undefined): Promise<string | null> {
+  if (!value) return null
+  const text = typeof value === 'string' ? value : await value.get()
+  return text?.trim() || null
+}
+
+/**
+ * A token source for a machine identity using Infisical Universal Auth. It logs in with the client ID and
+ * secret, reuses the access token until a minute before it expires, then logs in again, so the token never
+ * goes stale in a long-lived Worker. It returns an empty token when the credentials are not configured.
+ */
+export function universalAuthToken(
+  credentials: { clientId: string | SecretStoreBinding | null | undefined; clientSecret: string | SecretStoreBinding | null | undefined; siteUrl?: string },
+  fetchImpl: typeof fetch = fetch,
+): SecretStoreBinding {
+  let cached: { token: string; expiresAt: number } | null = null
+  return {
+    async get() {
+      if (cached && Date.now() < cached.expiresAt - 60_000) return cached.token
+      const [clientId, clientSecret] = await Promise.all([readCredential(credentials.clientId), readCredential(credentials.clientSecret)])
+      if (!clientId || !clientSecret) return ''
+      const site = (credentials.siteUrl || 'https://app.infisical.com').replace(/\/$/, '')
+      let response: Response
+      try {
+        response = await fetchImpl(`${site}/api/v1/auth/universal-auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ clientId, clientSecret }),
+          signal: AbortSignal.timeout(10_000),
+        })
+      } catch {
+        throw new InfisicalLoginError(null)
+      }
+      if (!response.ok) { await response.body?.cancel(); throw new InfisicalLoginError(response.status) }
+      const body = await response.json() as { accessToken?: unknown; expiresIn?: unknown }
+      if (typeof body.accessToken !== 'string' || !body.accessToken) throw new InfisicalLoginError(response.status)
+      const lifetime = typeof body.expiresIn === 'number' && body.expiresIn > 0 ? body.expiresIn : 300
+      cached = { token: body.accessToken, expiresAt: Date.now() + lifetime * 1000 }
+      return cached.token
+    },
+  }
 }
 
 function secretUrl(access: InfisicalAccess, name: string, viewSecretValue: boolean): URL {
@@ -145,7 +205,10 @@ function request(token: string): RequestInit {
  * Without a token or project nothing is requested and every name stays not_checked.
  */
 export async function checkSecretRefs(access: InfisicalAccess, names: string[], fetchImpl: typeof fetch = fetch): Promise<SecretRefCheck> {
-  const token = await accessToken(access)
+  const { token, failure } = await accessToken(access)
+  if (failure) {
+    return { source: 'infisical', connection: failure, environment: access.environment, refs: names.map(name => ({ name, state: 'unreadable' as const })), checkedAt: new Date().toISOString() }
+  }
   if (!token || !access.projectId) {
     return { source: 'infisical', connection: 'not_configured', environment: access.environment, refs: names.map(name => ({ name, state: 'not_checked' as const })), checkedAt: null }
   }
@@ -175,28 +238,33 @@ export async function checkSecretRefs(access: InfisicalAccess, names: string[], 
  * and a secret that cannot be read is reported missing rather than guessed.
  */
 export async function resolveSecretRefs(access: InfisicalAccess, names: string[], declared: ReadonlySet<string>, fetchImpl: typeof fetch = fetch): Promise<SecretRefResolution> {
-  const result: SecretRefResolution = { values: {}, resolved: [], missing: [], refused: names.filter(name => !declared.has(name)) }
+  const result: SecretRefResolution = { values: {}, resolved: [], missing: [], unreadable: [], refused: names.filter(name => !declared.has(name)) }
   const wanted = names.filter(name => declared.has(name))
   if (!wanted.length) return result
-  const token = await accessToken(access)
+  const { token, failure } = await accessToken(access)
+  if (failure) {
+    result.unreadable = wanted
+    return result
+  }
   if (!token || !access.projectId) {
     result.missing = wanted
     return result
   }
-  const values = await Promise.all(wanted.map(async name => {
+  const values = await Promise.all(wanted.map(async (name): Promise<{ value: string } | 'missing' | 'unreadable'> => {
     try {
       const response = await fetchImpl(secretUrl(access, name, true), request(token))
-      if (!response.ok) { await response.body?.cancel(); return null }
+      if (!response.ok) { await response.body?.cancel(); return response.status === 404 ? 'missing' : 'unreadable' }
       const body = await response.json() as { secret?: { secretValue?: unknown } }
-      return typeof body.secret?.secretValue === 'string' ? body.secret.secretValue : null
+      return typeof body.secret?.secretValue === 'string' ? { value: body.secret.secretValue } : 'missing'
     } catch {
-      return null
+      return 'unreadable'
     }
   }))
   wanted.forEach((name, index) => {
-    const value = values[index]
-    if (value === null) result.missing.push(name)
-    else { result.values[name] = value; result.resolved.push(name) }
+    const outcome = values[index]
+    if (outcome === 'missing') result.missing.push(name)
+    else if (outcome === 'unreadable') result.unreadable.push(name)
+    else { result.values[name] = outcome.value; result.resolved.push(name) }
   })
   return result
 }

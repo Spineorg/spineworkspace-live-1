@@ -260,6 +260,18 @@ async function ensureCloudflareBinding(store: GovernedExecutionStore, scope: Sco
   });
 }
 
+const workerName = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+const pagesProjectName = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/;
+const deploymentId = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
+
+/** Names go into API paths, so only valid Cloudflare names pass; "..", slashes and spaces never do. */
+function validateActionInput(input: CloudflareActionInput) {
+  const valid = input.operation === "cloudflare.worker.subdomain.set"
+    ? workerName.test(input.scriptName) && typeof input.enabled === "boolean"
+    : pagesProjectName.test(input.projectName) && deploymentId.test(input.deploymentId);
+  if (!valid) throw new Error("invalid_cloudflare_action");
+}
+
 function actionPayload(input: CloudflareActionInput) {
   if (input.operation === "cloudflare.worker.subdomain.set") return { scriptName: input.scriptName };
   return { projectName: input.projectName, deploymentId: input.deploymentId };
@@ -273,6 +285,7 @@ async function sha256(value: string): Promise<string> {
 /** Reads the current state, then freezes a plan for approval. Nothing is changed in Cloudflare. */
 export async function planCloudflareAction(config: CloudflareConfig, principal: RuntimePrincipal, input: CloudflareActionInput, store: GovernedExecutionStore, fetchImpl: FetchImplementation = fetch): Promise<CloudflareActionPlanResult> {
   const scope = requireScope(principal);
+  validateActionInput(input);
   await requireControl(config, fetchImpl);
   const binding = await ensureCloudflareBinding(store, scope, principal, input.operation);
   const expectedState: Record<string, unknown> = input.operation === "cloudflare.worker.subdomain.set"
@@ -289,7 +302,8 @@ export async function planCloudflareAction(config: CloudflareConfig, principal: 
 
   const timestamp = new Date().toISOString();
   const payload = actionPayload(input);
-  const planHash = `sha256:${await sha256(JSON.stringify({ version: "cloudflare-action.v1", scope, bindingId: binding.id, operation: input.operation, payload, expectedState, createdBy: principal.subjectId, createdAt: timestamp }))}`;
+  // The nonce makes every plan hash unguessable, so a plan can only be executed by someone who was given its hash.
+  const planHash = `sha256:${await sha256(JSON.stringify({ version: "cloudflare-action.v1", scope, bindingId: binding.id, operation: input.operation, payload, expectedState, createdBy: principal.subjectId, createdAt: timestamp, nonce: crypto.randomUUID() }))}`;
   const plan: GovernedActionPlan = {
     planHash,
     tenantId: scope.tenantId,
@@ -312,13 +326,39 @@ export async function planCloudflareAction(config: CloudflareConfig, principal: 
   return { state: "approval_required", plan, dispatched: false, readback: "not_observed" };
 }
 
-function deploymentVerificationId(result: unknown, fallback: string) {
-  if (!result || typeof result !== "object") return null;
-  const value = result as Record<string, unknown>;
-  return typeof value.id === "string" ? value.id : typeof value.deployment_id === "string" ? value.deployment_id : fallback;
+const asRecord = (value: unknown): Record<string, unknown> | null => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null);
+
+/**
+ * Independent readback after Cloudflare accepted a change. Subdomain: the setting reads back as planned.
+ * Retry: the receipt names a new deployment, and that deployment reads back without a failed stage.
+ * Rollback: the receipt names a deployment, and the project's production deployment is now that one.
+ */
+async function readBack(config: CloudflareConfig, fetchImpl: FetchImplementation, plan: GovernedActionPlan, providerReceipt: unknown): Promise<{ matched: boolean; independentReadback: unknown }> {
+  if (plan.operation === "cloudflare.worker.subdomain.set") {
+    const scriptName = String(plan.payload.scriptName);
+    const independentReadback = (await requestCloudflare(config, fetchImpl, `/workers/scripts/${encodeURIComponent(scriptName)}/subdomain`)).result;
+    return { matched: asRecord(independentReadback)?.enabled === plan.expectedState.enabled, independentReadback };
+  }
+  const projectName = String(plan.payload.projectName);
+  const sourceDeploymentId = String(plan.payload.deploymentId);
+  const receiptId = asRecord(providerReceipt)?.id;
+  if (typeof receiptId !== "string" || !deploymentId.test(receiptId)) return { matched: false, independentReadback: null };
+  if (plan.operation === "cloudflare.pages.deployment.retry") {
+    if (receiptId === sourceDeploymentId) return { matched: false, independentReadback: null };
+    const independentReadback = (await requestCloudflare(config, fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}/deployments/${encodeURIComponent(receiptId)}`)).result;
+    const deployment = asRecord(independentReadback);
+    const stage = String(asRecord(deployment?.latest_stage)?.status ?? "");
+    return { matched: deployment?.id === receiptId && !["failure", "canceled"].includes(stage), independentReadback };
+  }
+  const independentReadback = (await requestCloudflare(config, fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}`)).result;
+  return { matched: asRecord(asRecord(independentReadback)?.canonical_deployment)?.id === receiptId, independentReadback };
 }
 
-/** Approves the frozen plan with the audit reason, executes it, and reconciles only on a matching readback. */
+/**
+ * Approves the frozen plan with the audit reason, executes it once, and reconciles only on a matching readback.
+ * Only a plan still in its proposal can be approved, and approval is claimed atomically by the store, so a plan
+ * is sent to Cloudflare at most once; asking again after it reconciled returns the existing receipt.
+ */
 export async function executeCloudflareAction(config: CloudflareConfig, principal: RuntimePrincipal, planHash: string, auditReason: string, store: GovernedExecutionStore, fetchImpl: FetchImplementation = fetch): Promise<CloudflareActionExecutionResult> {
   const scope = requireScope(principal);
   if (!auditReason.trim()) throw new Error("audit_reason_required");
@@ -327,41 +367,41 @@ export async function executeCloudflareAction(config: CloudflareConfig, principa
   if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId) throw new Error("plan_not_found");
   const existing = await store.getReceipt(planHash);
   if (existing?.stage === "reconciled") return { state: "reconciled", planHash, receipt: existing, readback: "matched" };
-  if (plan.state !== "proposal" && plan.state !== "approved") throw new Error("plan_not_approvable");
+  if (plan.state !== "proposal") throw new Error("plan_not_approvable");
   await store.markApproved(planHash, principal.subjectId ?? scope.tenantId, auditReason.trim());
   const timestamp = new Date().toISOString();
   const executing: GovernedExecutionReceipt = {
     id: `exe_${crypto.randomUUID()}`, planHash, provider: "cloudflare", idempotencyKey: planHash, stage: "executing", evidence: "observed", providerReceipt: null, independentReadback: null, canonicalVersion: null, createdAt: timestamp, updatedAt: timestamp,
   };
   await store.putReceipt(executing);
+  const journal = (state: string, suffix: string) => store.appendSync({ originEventId: `${planHash}:${suffix}`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: "cloudflare", connectionId: plan.bindingId, direction: "inbound", state, planHash });
 
+  let providerReceipt: unknown;
   try {
-    let providerReceipt: unknown;
-    let independentReadback: unknown;
-    let matched = false;
     if (plan.operation === "cloudflare.worker.subdomain.set") {
-      const scriptName = String(plan.payload.scriptName);
-      providerReceipt = (await requestCloudflare(config, fetchImpl, `/workers/scripts/${encodeURIComponent(scriptName)}/subdomain`, { method: "POST", body: JSON.stringify({ enabled: plan.expectedState.enabled }) })).result;
-      independentReadback = (await requestCloudflare(config, fetchImpl, `/workers/scripts/${encodeURIComponent(scriptName)}/subdomain`)).result;
-      matched = Boolean(independentReadback && typeof independentReadback === "object" && (independentReadback as Record<string, unknown>).enabled === plan.expectedState.enabled);
+      providerReceipt = (await requestCloudflare(config, fetchImpl, `/workers/scripts/${encodeURIComponent(String(plan.payload.scriptName))}/subdomain`, { method: "POST", body: JSON.stringify({ enabled: plan.expectedState.enabled }) })).result;
     } else {
-      const projectName = String(plan.payload.projectName);
-      const sourceDeploymentId = String(plan.payload.deploymentId);
       const action = plan.operation === "cloudflare.pages.deployment.retry" ? "retry" : "rollback";
-      providerReceipt = (await requestCloudflare(config, fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}/deployments/${encodeURIComponent(sourceDeploymentId)}/${action}`, { method: "POST" })).result;
-      const verificationId = deploymentVerificationId(providerReceipt, sourceDeploymentId);
-      if (!verificationId) throw new Error("cloudflare_deployment_verification_missing");
-      independentReadback = (await requestCloudflare(config, fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}/deployments/${encodeURIComponent(verificationId)}`)).result;
-      matched = Boolean(independentReadback && typeof independentReadback === "object" && deploymentVerificationId(independentReadback, verificationId) === verificationId);
+      providerReceipt = (await requestCloudflare(config, fetchImpl, `/pages/projects/${encodeURIComponent(String(plan.payload.projectName))}/deployments/${encodeURIComponent(String(plan.payload.deploymentId))}/${action}`, { method: "POST" })).result;
     }
-    const receipt: GovernedExecutionReceipt = { ...executing, stage: matched ? "reconciled" : "readback_failed", providerReceipt, independentReadback, updatedAt: new Date().toISOString() };
-    await store.putReceipt(receipt);
-    await store.appendSync({ originEventId: `${planHash}:readback`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: "cloudflare", connectionId: plan.bindingId, direction: "inbound", state: matched ? "provider_readback_matched" : "provider_readback_mismatch", planHash });
-    return { state: matched ? "reconciled" : "readback_failed", planHash, receipt, readback: matched ? "matched" : "mismatch" };
   } catch {
-    const receipt: GovernedExecutionReceipt = { ...executing, stage: "execution_failed", independentReadback: null, updatedAt: new Date().toISOString() };
+    const receipt: GovernedExecutionReceipt = { ...executing, stage: "execution_failed", updatedAt: new Date().toISOString() };
     await store.putReceipt(receipt);
-    await store.appendSync({ originEventId: `${planHash}:execution_failed`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: "cloudflare", connectionId: plan.bindingId, direction: "inbound", state: "execution_failed", planHash });
+    await journal("execution_failed", "execution_failed");
     return { state: "execution_failed", planHash, receipt, readback: "not_observed" };
   }
+
+  // Cloudflare accepted the change. From here a failure is a missing readback, never a failed execution,
+  // and the provider receipt is kept.
+  let observed: { matched: boolean; independentReadback: unknown } | null = null;
+  try {
+    observed = await readBack(config, fetchImpl, plan, providerReceipt);
+  } catch {
+    observed = null;
+  }
+  const matched = observed?.matched === true;
+  const receipt: GovernedExecutionReceipt = { ...executing, stage: matched ? "reconciled" : "readback_failed", providerReceipt, independentReadback: observed?.independentReadback ?? null, updatedAt: new Date().toISOString() };
+  await store.putReceipt(receipt);
+  await journal(matched ? "provider_readback_matched" : observed ? "provider_readback_mismatch" : "provider_readback_unavailable", "readback");
+  return { state: matched ? "reconciled" : "readback_failed", planHash, receipt, readback: matched ? "matched" : observed ? "mismatch" : "not_observed" };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHttpClient } from "../src/data/http";
+import { apiLabel, createHttpClient } from "../src/data/http";
 
 function api(handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) {
   const calls: { url: URL; init?: RequestInit }[] = [];
@@ -58,3 +58,11 @@ describe("HTTP client", () => {
     expect(await client.secrets()).toMatchObject({ ok: true, data: { connection: "verified" } });
   });
 });
+
+describe("API label", () => {
+  it("names an absolute API by host and shows a relative one as written, without throwing", () => {
+    expect(apiLabel("https://spine-service-management-api.nirmpapri.workers.dev")).toBe("spine-service-management-api.nirmpapri.workers.dev");
+    expect(apiLabel("/api")).toBe("/api");
+  });
+});
+

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Activity, Boxes, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
 import type { ServiceManagementClient } from "./data/client";
 import { ClientProvider } from "./data/context";
+import { apiLabel } from "./data/http";
 import { ObservationProvider } from "./data/observations";
 import { NotifyProvider } from "./notify";
 import { CloudflareScreen } from "./screens/Cloudflare";
@@ -58,7 +59,7 @@ function useRoute(): Route {
 
 function ConnectionChip({ client }: { client: ServiceManagementClient }) {
   if (client.mode === "preview") return <span className="connection-chip" title="This build has no control-plane API"><i aria-hidden="true" />Preview: declarations only</span>;
-  return <span className="connection-chip connection-api"><i aria-hidden="true" />API: {new URL(client.baseUrl ?? "").host}</span>;
+  return <span className="connection-chip connection-api"><i aria-hidden="true" />API: {apiLabel(client.baseUrl ?? "")}</span>;
 }
 
 export function App({ client }: { client: ServiceManagementClient }) {

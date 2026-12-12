@@ -209,3 +209,97 @@ describe("storage", () => {
     expect(await response.json()).toMatchObject({ state: "storage_not_configured" });
   });
 });
+
+describe("review fixes", () => {
+  const development = (overrides: Partial<Env> = {}) => env({ ENVIRONMENT: "development", CLOUDFLARE_CONTROL_ENABLED: "1", ...overrides });
+  const planBody = { operation: "cloudflare.worker.subdomain.set", scriptName: "worker-one", enabled: true };
+
+  it("refuses a POST that is not JSON, so a cross-site form or text/plain request cannot act", async () => {
+    const response = await app(upstream().fetchImpl).request("/api/models/delegate", { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ agentId: "evidence-review", prompt: "Review" }) }, development());
+    expect(response.status).toBe(415);
+    expect(await response.json()).toMatchObject({ state: "unsupported_media_type" });
+    expect(await db.query("select count(*)::int as count from agent_runs")).toMatchObject({ rows: [{ count: 0 }] });
+  });
+
+  it("refuses a POST from an origin that is not the UI", async () => {
+    const response = await app(upstream().fetchImpl).request("/api/cloudflare/plan", { ...json(planBody), headers: { "content-type": "application/json", origin: "https://evil.example" } }, development());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ state: "origin_not_allowed" });
+    const allowed = await app(upstream().fetchImpl).request("/api/cloudflare/plan", { ...json(planBody), headers: { "content-type": "application/json", origin: "https://ui.example" } }, development());
+    expect(allowed.status).toBe(200);
+  });
+
+  it("keeps the database client open for the whole request and closes it once afterwards", async () => {
+    let ended = 0;
+    let queriesAfterEnd = 0;
+    const connect = () => ({
+      client: { query: async (text: string, params?: unknown[]) => { if (ended) { queriesAfterEnd += 1; throw new Error("CONNECTION_ENDED"); } return (await db.query(text, params)).rows as never[]; } },
+      end: async () => { ended += 1; },
+    });
+    const waits: Promise<unknown>[] = [];
+    const executionCtx = { waitUntil: (promise: Promise<unknown>) => { waits.push(promise); }, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
+    const client = createApp({ connect, fetch: upstream().fetchImpl, secretCacheMs: 0 });
+    const response = await client.request("/api/cloudflare/plan", json(planBody), development({ HYPERDRIVE: { connectionString: "postgres://example.invalid/neondb" } }), executionCtx);
+    expect(response.status).toBe(200);
+    await Promise.all(waits);
+    expect(ended).toBe(1);
+    expect(queriesAfterEnd).toBe(0);
+  });
+
+  it("answers 400 for invalid Cloudflare names and out-of-range delegation input", async () => {
+    const client = app(upstream().fetchImpl);
+    const dots = await client.request("/api/cloudflare/plan", json({ ...planBody, scriptName: ".." }), development());
+    expect(dots.status).toBe(400);
+    const longModel = await client.request("/api/models/delegate", json({ agentId: "evidence-review", prompt: "Review", preferredModel: "x".repeat(97) }), development());
+    expect(longModel.status).toBe(400);
+    const hugeRevision = await client.request("/api/models/delegate", json({ agentId: "evidence-review", prompt: "Review", contextRevision: 2 ** 31 }), development());
+    expect(hugeRevision.status).toBe(400);
+  });
+
+  it("verifies the Cloudflare token once a minute at most for callers without a principal", async () => {
+    const { fetchImpl, calls } = upstream();
+    const client = app(fetchImpl);
+    await client.request("/api/cloudflare/inventory", {}, env());
+    await client.request("/api/cloudflare/inventory", {}, env());
+    expect(calls.filter((call) => call.url.pathname.endsWith("/tokens/verify"))).toHaveLength(1);
+  });
+
+  it("keeps a provider key through a transient Infisical failure and drops it only when Infisical says it is gone", async () => {
+    let mode: "present" | "error" | "missing" = "present";
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      const name = decodeURIComponent(url.pathname.split("/").pop() ?? "");
+      if (name !== "OPENAI_API_KEY") return new Response("{}", { status: 404 });
+      if (mode === "error") return new Response("{}", { status: 500 });
+      if (mode === "missing") return new Response("{}", { status: 404 });
+      return Response.json({ secret: { secretKey: name, secretValue: "test-only-openai" } });
+    };
+    const client = app(fetchImpl);
+    const configured = async () => ((await (await client.request("/api/models/catalog", {}, development())).json()) as { providers: { provider: string; credentialConfigured: boolean }[] }).providers.find((provider) => provider.provider === "openai")?.credentialConfigured;
+    expect(await configured()).toBe(true);
+    mode = "error";
+    expect(await configured()).toBe(true);
+    mode = "missing";
+    expect(await configured()).toBe(false);
+  });
+
+  it("logs in with Universal Auth and reads secrets with the access token it gets", async () => {
+    let logins = 0;
+    const authorizations: (string | null)[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/v1/auth/universal-auth/login") {
+        logins += 1;
+        return Response.json({ accessToken: "access-from-login", expiresIn: 7200 });
+      }
+      authorizations.push(new Headers(init?.headers).get("authorization"));
+      return Response.json({ secret: { secretKey: "CLOUDFLARE_API_TOKEN" } });
+    };
+    const client = app(fetchImpl);
+    const universal = env({ INFISICAL_TOKEN: undefined, INFISICAL_CLIENT_ID: "client-1", INFISICAL_CLIENT_SECRET: { get: async () => "client-secret-1" } });
+    expect(await (await client.request("/health/ready", {}, universal)).json()).toMatchObject({ checks: { secrets: "verified" } });
+    expect(await (await client.request("/api/secrets", {}, { ...universal, ENVIRONMENT: "development" })).json()).toMatchObject({ connection: "verified" });
+    expect(logins).toBe(1);
+    expect(authorizations.every((value) => value === "Bearer access-from-login")).toBe(true);
+  });
+});

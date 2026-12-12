@@ -154,3 +154,83 @@ describe("Cloudflare governed actions", () => {
     expect(result.readback).toBe("not_observed");
   });
 });
+
+describe("governed action safety (review fixes)", () => {
+  const control = () => config({ controlEnabled: true });
+  const subdomain = { operation: "cloudflare.worker.subdomain.set" as const, scriptName: "worker-one", enabled: true };
+
+  function workerApi() {
+    let enabled = false;
+    let posts = 0;
+    const fetchImpl = apiFetch((url, init) => {
+      if (url.pathname.endsWith("/subdomain") && init?.method === "POST") { posts += 1; enabled = true; return { result: { enabled: true } }; }
+      if (url.pathname.endsWith("/subdomain")) return { result: { enabled } };
+      return { result: { status: "active" } };
+    });
+    return { fetchImpl, posts: () => posts };
+  }
+
+  it("gives two plans for the same change different, unguessable hashes", async () => {
+    const store = memoryGovernedExecutionStore();
+    const { fetchImpl } = workerApi();
+    const first = await planCloudflareAction(control(), principal, subdomain, store, fetchImpl);
+    const second = await planCloudflareAction(control(), principal, subdomain, store, fetchImpl);
+    expect(first.plan!.planHash).not.toBe(second.plan!.planHash);
+  });
+
+  it("sends a plan to Cloudflare at most once, even when executed twice at the same time", async () => {
+    const store = memoryGovernedExecutionStore();
+    const { fetchImpl, posts } = workerApi();
+    const prepared = await planCloudflareAction(control(), principal, subdomain, store, fetchImpl);
+    const results = await Promise.allSettled([
+      executeCloudflareAction(control(), principal, prepared.plan!.planHash, "First approval", store, fetchImpl),
+      executeCloudflareAction(control(), principal, prepared.plan!.planHash, "Second approval", store, fetchImpl),
+    ]);
+    expect(posts()).toBe(1);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect((await store.getPlan(prepared.plan!.planHash))?.auditReason).toBe("First approval");
+    const again = await executeCloudflareAction(control(), principal, prepared.plan!.planHash, "Third approval", store, fetchImpl);
+    expect(again.state).toBe("reconciled");
+    expect(posts()).toBe(1);
+  });
+
+  it("does not reconcile a Pages retry whose receipt or readback lacks the new deployment", async () => {
+    for (const [receipt, readback] of [[{}, { id: "deployment-old" }], [{ id: "deployment-new" }, { note: "anything" }], [{ id: "deployment-new" }, { id: "deployment-new", latest_stage: { status: "failure" } }]] as const) {
+      const store = memoryGovernedExecutionStore();
+      const fetchImpl = apiFetch((url, init) => {
+        if (url.pathname.endsWith("/retry") && init?.method === "POST") return { result: receipt };
+        if (url.pathname.endsWith("/deployments/deployment-new")) return { result: readback };
+        if (url.pathname.endsWith("/deployments/deployment-old")) return { result: { id: "deployment-old" } };
+        return { result: { status: "active" } };
+      });
+      const prepared = await planCloudflareAction(control(), principal, { operation: "cloudflare.pages.deployment.retry", projectName: "pages-one", deploymentId: "deployment-old" }, store, fetchImpl);
+      const result = await executeCloudflareAction(control(), principal, prepared.plan!.planHash, "Retry the reviewed deployment", store, fetchImpl);
+      expect(result.state).toBe("readback_failed");
+    }
+  });
+
+  it("keeps the provider receipt and reports readback_failed when the readback fails after a successful change", async () => {
+    const store = memoryGovernedExecutionStore();
+    let posted = false;
+    const fetchImpl = apiFetch((url, init) => {
+      if (url.pathname.endsWith("/subdomain") && init?.method === "POST") { posted = true; return { result: { enabled: true } }; }
+      if (url.pathname.endsWith("/subdomain")) return posted ? { status: 500, success: false } : { result: { enabled: false } };
+      return { result: { status: "active" } };
+    });
+    const prepared = await planCloudflareAction(control(), principal, subdomain, store, fetchImpl);
+    const result = await executeCloudflareAction(control(), principal, prepared.plan!.planHash, "Enable the reviewed hostname", store, fetchImpl);
+    expect(result.state).toBe("readback_failed");
+    expect(result.readback).toBe("not_observed");
+    expect(result.receipt.providerReceipt).toEqual({ enabled: true });
+  });
+
+  it.each([
+    { operation: "cloudflare.worker.subdomain.set" as const, scriptName: "..", enabled: true },
+    { operation: "cloudflare.worker.subdomain.set" as const, scriptName: "Worker One", enabled: true },
+    { operation: "cloudflare.pages.deployment.retry" as const, projectName: "..", deploymentId: "deployment-old" },
+    { operation: "cloudflare.pages.deployment.rollback" as const, projectName: "pages-one", deploymentId: "../x" },
+  ])("refuses a name that is not a valid Cloudflare name: %o", async (input) => {
+    await expect(planCloudflareAction(control(), principal, input, memoryGovernedExecutionStore(), mustNotCall)).rejects.toThrow("invalid_cloudflare_action");
+  });
+});
+

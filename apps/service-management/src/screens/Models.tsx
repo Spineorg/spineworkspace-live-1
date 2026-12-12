@@ -121,9 +121,10 @@ export function ModelsScreen() {
         )}
 
         {section === "Run history" && (
-          <Panel title="Saved runs" meta="Runs for this tenant and workspace" state={history.length ? "executed" : "not_observed"} actions={<Button size="sm" disabled={runs.reloading} onClick={runs.reload}><RefreshCw size={14} />Refresh</Button>}>
+          <Panel title="Saved runs" meta="Runs for this tenant and workspace" state={runs.outcome?.ok ? (history.length ? "executed" : "not_observed") : runs.outcome ? "required" : "declared"} actions={<Button size="sm" disabled={runs.reloading} onClick={runs.reload}><RefreshCw size={14} />Refresh</Button>}>
+            {runs.outcome === null && <EmptyState title="Reading saved runs…" />}
             {runs.outcome && !runs.outcome.ok && <GateNotice gate={runs.outcome.gate} subject="saved runs" />}
-            {history.length === 0
+            {runs.outcome?.ok && (history.length === 0
               ? <EmptyState icon={<Bot size={22} aria-hidden="true" />} title="No runs yet">Runs appear here after a task is delegated. Another tenant can't read them, even by ID.</EmptyState>
               : <DataTable headers={["Run", "Agent", "Provider and model", "State", "Context", "Action"]} rows={history.map((run) => [
                   <span className="primary-cell"><strong>{run.id}</strong><small>{formatTime(run.createdAt)}</small></span>,
@@ -132,7 +133,7 @@ export function ModelsScreen() {
                   run.state,
                   <code>r{run.contextRevision}</code>,
                   <Button size="sm" onClick={(event) => { event.stopPropagation(); setSelectedRun(run); }}>Open</Button>,
-                ])} onRow={(index) => setSelectedRun(history[index])} rowLabel={(index) => `Open run ${history[index].id}`} />}
+                ])} onRow={(index) => setSelectedRun(history[index])} rowLabel={(index) => `Open run ${history[index].id}`} />)}
           </Panel>
         )}
       </>}

@@ -30,5 +30,5 @@ export async function getSecretStatus(access: InfisicalAccess, fetchImpl: typeof
   };
 }
 
-export { checkSecretRefs, resolveSecretRefs, type InfisicalAccess, type SecretStoreBinding, type SecretRefState } from "../../secrets/src/index";
+export { checkSecretRefs, resolveSecretRefs, universalAuthToken, type InfisicalAccess, type SecretStoreBinding, type SecretRefState } from "../../secrets/src/index";
 export { providers } from "../../models.dev/src/catalog";

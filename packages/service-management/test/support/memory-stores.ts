@@ -13,6 +13,7 @@ export function memoryGovernedExecutionStore(): GovernedExecutionStore {
   const update = (planHash: string, state: "approved" | "rejected", approvedBy: string, auditReason: string) => {
     const plan = plans.get(planHash);
     if (!plan) throw new Error("plan_not_found");
+    if (plan.state !== "proposal") throw new Error("plan_not_approvable");
     plans.set(planHash, { ...plan, state, approvedBy, auditReason, updatedAt: new Date().toISOString() });
   };
   return {

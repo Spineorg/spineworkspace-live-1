@@ -110,3 +110,46 @@ test('a Secrets Store binding can supply the Infisical token', async () => {
   assert.equal(result.connection, 'verified')
   assert.equal(calls[0].init.headers.authorization, 'Bearer store-token')
 })
+
+import { universalAuthToken } from '../dist/index.js'
+
+test('Universal Auth logs in once and reuses the access token until shortly before it expires', async () => {
+  let logins = 0
+  const fetchImpl = async (input, init) => {
+    const url = new URL(String(input))
+    if (url.pathname === '/api/v1/auth/universal-auth/login') {
+      logins += 1
+      assert.deepEqual(JSON.parse(init.body), { clientId: 'client-1', clientSecret: 'secret-1' })
+      return new Response(JSON.stringify({ accessToken: `access-${logins}`, expiresIn: 7200 }), { status: 200 })
+    }
+    return new Response('{}', { status: 404 })
+  }
+  const source = universalAuthToken({ clientId: 'client-1', clientSecret: { get: async () => 'secret-1' } }, fetchImpl)
+  assert.equal(await source.get(), 'access-1')
+  assert.equal(await source.get(), 'access-1')
+  assert.equal(logins, 1)
+})
+
+test('a rejected Universal Auth login reports authentication_failed and no value', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ message: 'Invalid credentials' }), { status: 401 })
+  const result = await checkSecretRefs({ ...access, token: universalAuthToken({ clientId: 'client-1', clientSecret: 'wrong-secret' }, fetchImpl) }, ['CLOUDFLARE_API_TOKEN'], fetchImpl)
+  assert.equal(result.connection, 'authentication_failed')
+  assert.ok(!JSON.stringify(result).includes('wrong-secret'))
+})
+
+test('a token source that fails is reported, not thrown', async () => {
+  const broken = { get: async () => { throw new Error('secrets store unavailable') } }
+  const checked = await checkSecretRefs({ ...access, token: broken }, ['CLOUDFLARE_API_TOKEN'], async () => new Response('{}'))
+  assert.equal(checked.connection, 'unavailable')
+  assert.deepEqual(checked.refs, [{ name: 'CLOUDFLARE_API_TOKEN', state: 'unreadable' }])
+  const resolved = await resolveSecretRefs({ ...access, token: broken }, ['OPENAI_API_KEY'], new Set(['OPENAI_API_KEY']), async () => new Response('{}'))
+  assert.deepEqual(resolved.unreadable, ['OPENAI_API_KEY'])
+  assert.deepEqual(resolved.missing, [])
+})
+
+test('resolving tells a secret Infisical says is missing from one it could not read', async () => {
+  const fetchImpl = async (input) => new URL(String(input)).pathname.endsWith('/XAI_API_KEY') ? new Response('{}', { status: 404 }) : new Response('{}', { status: 500 })
+  const result = await resolveSecretRefs(access, ['XAI_API_KEY', 'OPENAI_API_KEY'], new Set(['XAI_API_KEY', 'OPENAI_API_KEY']), fetchImpl)
+  assert.deepEqual(result.missing, ['XAI_API_KEY'])
+  assert.deepEqual(result.unreadable, ['OPENAI_API_KEY'])
+})

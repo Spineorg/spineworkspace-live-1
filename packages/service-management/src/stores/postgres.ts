@@ -14,7 +14,14 @@ export function migrationStatements(source: string): string[] {
 }
 
 const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : new Date(String(value)).toISOString());
+/** JSON travels as text and is cast in SQL ($n::text::text::jsonb), so every driver stores an object, never a JSON string. */
 const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
+/** Key order is not preserved by jsonb, so plans are compared with keys sorted. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value as Record<string, unknown>).sort().map((key) => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(",")}}`;
+  return JSON.stringify(value) ?? "null";
+}
 const parsed = (value: unknown) => (typeof value === "string" ? JSON.parse(value) as unknown : value ?? null);
 
 type BindingRow = { id: string; tenant_id: string; workspace_id: string; provider_id: string; subject_type: string; subject_id: string; transport: string; capability_id: string; lifecycle_stage: string; oauth_custody: string; credential_ref: string; readback_state: string };
@@ -53,9 +60,12 @@ const bindingColumns = "id, tenant_id, workspace_id, provider_id, subject_type, 
 const syncColumns = "id, origin_event_id, tenant_id, workspace_id, provider_id, connection_id, direction, state, plan_hash, created_at";
 
 export function createPostgresGovernedExecutionStore(sql: SqlClient): GovernedExecutionStore {
+  /** Decides a plan only while it is still a proposal; the update is the claim, so two callers cannot both win. */
   const setDecision = async (planHash: string, state: "approved" | "rejected", approvedBy: string, auditReason: string) => {
-    const rows = await sql.query(`update governed_action_plans set state = $2, approved_by = $3, audit_reason = $4, updated_at = now() where plan_hash = $1 returning plan_hash`, [planHash, state, approvedBy, auditReason]);
-    if (!rows.length) throw new Error("plan_not_found");
+    const rows = await sql.query(`update governed_action_plans set state = $2, approved_by = $3, audit_reason = $4, updated_at = now() where plan_hash = $1 and state = 'proposal' returning plan_hash`, [planHash, state, approvedBy, auditReason]);
+    if (rows.length) return;
+    const exists = await sql.query(`select 1 from governed_action_plans where plan_hash = $1`, [planHash]);
+    throw new Error(exists.length ? "plan_not_approvable" : "plan_not_found");
   };
   return {
     kind: "postgres",
@@ -77,12 +87,12 @@ export function createPostgresGovernedExecutionStore(sql: SqlClient): GovernedEx
     },
     async putPlan(value) {
       await sql.query(
-        `insert into governed_action_plans (${planColumns}) values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, $14, $15) on conflict (plan_hash) do nothing`,
+        `insert into governed_action_plans (${planColumns}) values ($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8::text::jsonb, $9, $10, $11, $12, $13, $14, $15) on conflict (plan_hash) do nothing`,
         [value.planHash, value.tenantId, value.workspaceId, value.bindingId, value.capabilityId, value.operation, json(value.payload), json(value.expectedState), value.state, value.correlationId, value.createdBy, value.approvedBy, value.auditReason, value.createdAt, value.updatedAt],
       );
       const stored = (await sql.query<PlanRow>(`select ${planColumns} from governed_action_plans where plan_hash = $1`, [value.planHash])).map(plan)[0];
       const same = stored && stored.tenantId === value.tenantId && stored.workspaceId === value.workspaceId && stored.bindingId === value.bindingId
-        && JSON.stringify(stored.payload) === JSON.stringify(value.payload) && JSON.stringify(stored.expectedState) === JSON.stringify(value.expectedState);
+        && stableJson(stored.payload) === stableJson(value.payload) && stableJson(stored.expectedState) === stableJson(value.expectedState);
       if (!same) throw new Error("plan_hash_conflict");
       return stored;
     },
@@ -103,7 +113,7 @@ export function createPostgresGovernedExecutionStore(sql: SqlClient): GovernedEx
     async putReceipt(value) {
       await sql.query(
         `insert into execution_receipts (id, plan_hash, provider, idempotency_key, stage, evidence, provider_receipt, independent_readback, canonical_version, created_at, updated_at)
-         values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, $11)
+         values ($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8::text::jsonb, $9, $10, $11)
          on conflict (idempotency_key) do update set stage = excluded.stage, provider_receipt = excluded.provider_receipt, independent_readback = excluded.independent_readback,
            canonical_version = excluded.canonical_version, updated_at = excluded.updated_at`,
         [value.id, value.planHash, value.provider, value.idempotencyKey, value.stage, value.evidence, json(value.providerReceipt), json(value.independentReadback), value.canonicalVersion, value.createdAt, value.updatedAt],
@@ -154,7 +164,7 @@ export function createPostgresModelDelegationStore(sql: SqlClient): ModelDelegat
       const trace: StoredTrace = { agentName: record.agentName, provider: record.provider, model: record.model, reason: record.reason, output: record.output, usage: record.usage, events: record.trace };
       await sql.query(
         `insert into agent_runs (id, work_id, agent_id, tenant_id, workspace_id, model_route_id, context_revision, autonomy, state, trace, created_at, updated_at)
-         values ($1, $2, $3, $4, $5, $6, $7, 'read', $8, $9::jsonb, $10, $11)
+         values ($1, $2, $3, $4, $5, $6, $7, 'read', $8, $9::text::jsonb, $10, $11)
          on conflict (id) do update set model_route_id = excluded.model_route_id, state = excluded.state, trace = excluded.trace, updated_at = excluded.updated_at
          where agent_runs.tenant_id = excluded.tenant_id and agent_runs.workspace_id = excluded.workspace_id`,
         [record.id, record.workId, record.agentId, record.tenantId, record.workspaceId, record.modelRouteId, record.contextRevision, record.state, json(trace), record.createdAt, record.updatedAt],

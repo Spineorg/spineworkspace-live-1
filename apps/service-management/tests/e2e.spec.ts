@@ -149,6 +149,22 @@ describe("connected to the API", () => {
   });
 });
 
+describe("without sign-in", () => {
+  it("shows the sign-in gate for saved runs instead of claiming there are none", async () => {
+    env.ENVIRONMENT = "production";
+    try {
+      const { page: view } = await page();
+      await openScreen(view, url, "models");
+      await view.getByRole("tab", { name: "Run history" }).click();
+      await view.getByText("Sign-in required").first().waitFor();
+      expect(await view.getByText("No runs yet").count()).toBe(0);
+      await view.close();
+    } finally {
+      env.ENVIRONMENT = "development";
+    }
+  });
+});
+
 describe("with the API stopped", () => {
   it.each(["overview", "services", "topology", "runners", "observations", "cloudflare", "models", "executions", "secrets"])("%s says the API is unavailable", async (route) => {
     if (api) { await api.close(); api = null; }

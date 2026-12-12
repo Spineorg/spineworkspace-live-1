@@ -113,6 +113,25 @@ describe("Postgres governed execution store", () => {
   });
 });
 
+describe("Postgres JSONB and approvals (review fixes)", () => {
+  it("stores plan payloads as JSON objects and accepts multi-key payloads", async () => {
+    const store = createPostgresGovernedExecutionStore(sql);
+    const pages = plan({ planHash: "sha256:pages-1", operation: "cloudflare.pages.deployment.retry", capabilityId: "cloudflare.pages.deployment.retry", payload: { projectName: "pages-one", deploymentId: "deployment-old" }, expectedState: { projectName: "pages-one", sourceDeploymentId: "deployment-old", action: "retry" } });
+    await expect(store.putPlan(pages)).resolves.toMatchObject({ planHash: "sha256:pages-1" });
+    await expect(store.putPlan(pages)).resolves.toMatchObject({ planHash: "sha256:pages-1" });
+    const types = await sql.query<{ payload: string; expected: string }>(`select jsonb_typeof(payload) as payload, jsonb_typeof(expected_state) as expected from governed_action_plans where plan_hash = $1`, ["sha256:pages-1"]);
+    expect(types[0]).toEqual({ payload: "object", expected: "object" });
+  });
+
+  it("approves a plan only once, from its proposal", async () => {
+    const store = createPostgresGovernedExecutionStore(sql);
+    await store.putPlan(plan());
+    await store.markApproved("sha256:plan-1", "approver-1", "First");
+    await expect(store.markApproved("sha256:plan-1", "approver-2", "Second")).rejects.toThrow("plan_not_approvable");
+    expect((await store.getPlan("sha256:plan-1"))?.auditReason).toBe("First");
+  });
+});
+
 describe("Postgres model delegation store", () => {
   it("updates a run in place and reads it back only inside its tenant and workspace", async () => {
     const store = createPostgresModelDelegationStore(sql);
