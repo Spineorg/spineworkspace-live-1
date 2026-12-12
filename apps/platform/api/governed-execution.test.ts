@@ -5,6 +5,7 @@ import { approveGovernedAction, authorizeTenantBinding, getExecutionReceipt, lis
 import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 import { createCapabilityTransport } from './services/capability-transport'
+import { getOrganizationMemoryProjection } from './services/organization-memory'
 
 const scope = { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
 let server: Server
@@ -120,6 +121,21 @@ describe('governed connector execution', () => {
 })
 
 describe('independent readback mismatch', () => {
+  it('does not reconcile an empty expectation against an empty readback', async () => {
+    const before = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
+    const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: {}, createdBy: 'test-approver', intent: 'Suspend binding' })
+    vi.spyOn(createCapabilityTransport(), 'read').mockResolvedValue({})
+
+    const result = await approveGovernedAction(scope, prepared.plan.planHash, 'Reviewed with no expected-state assertions', 'test-approver')
+
+    expect(result.state).toBe('readback_failed')
+    expect(result.receipt.stage).toBe('readback_failed')
+    expect(result.receipt.canonicalVersion).toBeNull()
+    expect(result.projection).toBeUndefined()
+    expect(result.audit.readback).toBe('mismatch')
+    expect((await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)).revision).toBe(before.revision)
+  })
+
   it('fails reconciliation and leaves canonical memory unchanged', async () => {
     server = createServer((request, response) => {
       if (request.url === '/api/v1/spine-network/tools/prepare_action') {

@@ -11,7 +11,8 @@ function assertBindingAuthorized(binding: TenantConnectorBinding) {
 }
 
 function matchesExpected(actual: Record<string, unknown>, expected: Record<string, unknown>) {
-  return Object.entries(expected).every(([key, value]) => JSON.stringify(actual[key]) === JSON.stringify(value))
+  const assertions = Object.entries(expected)
+  return assertions.length > 0 && assertions.every(([key, value]) => JSON.stringify(actual[key]) === JSON.stringify(value))
 }
 
 function executionEvidence(): GovernedExecutionReceipt['evidence'] {
