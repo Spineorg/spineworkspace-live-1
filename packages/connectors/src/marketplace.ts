@@ -29,6 +29,13 @@ export {
 
 export const MARKETPLACE_VERSION = "spine-marketplace.v1" as const;
 
+/**
+ * The only connectors the marketplace may show as able to run a live read (`liveRead`). An id goes on this list only
+ * once a real read has been observed for a tenant: a call that reached the provider and returned that tenant's data.
+ * Curation is not evidence. Empty until such a read is observed.
+ */
+export const VERIFIED_LIVE_READ_CONNECTOR_IDS: readonly string[] = [];
+
 /** How an app can be connected. `spine-connector` is Spine's own connector; the Composio routes use the person's account. */
 export type MarketplaceRoute = "spine-connector" | "composio-managed" | "composio-user-key";
 
@@ -58,7 +65,7 @@ export function buildMarketplace(internal: MarketplaceInternalSources) {
       domains: app.domains,
       routes,
       availability: routes.length ? ("available" as const) : ("not_available_yet" as const),
-      liveRead: app.liveRead,
+      liveRead: VERIFIED_LIVE_READ_CONNECTOR_IDS.includes(app.id),
       vetting: app.vetting,
     };
   });
