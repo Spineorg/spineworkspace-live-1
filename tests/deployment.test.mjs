@@ -227,3 +227,40 @@ test('a bare wrangler deploy never sends non-production settings to a production
   assert(production > 0, 'no wrangler config declares [env.prod] or [env.production]')
   assert.deepEqual(hazards, [], `${hazards.length} wrangler config(s) would push non-production settings onto a production Worker:\n${hazards.join('\n')}`)
 })
+
+const PRODUCTION_ENVIRONMENTS = ['prod', 'production']
+
+// The hostnames a deploy target claims: a named environment's own route or routes, or the top level's when it sets
+// neither (Wrangler inherits them). The top-level target is the one a bare `wrangler deploy` reaches.
+const claimedHosts = (config, env) => {
+  const source = env && (Object.hasOwn(env, 'routes') || Object.hasOwn(env, 'route')) ? env : config
+  return [source.routes ?? [], source.route ?? []].flat()
+    .map(route => (typeof route === 'string' ? route : route?.pattern))
+    .filter(Boolean)
+    .map(pattern => pattern.split('/')[0])
+}
+
+test('no non-production deploy target claims a hostname the production Worker serves', () => {
+  // A custom domain or route belongs to one Worker. A bare or test deploy that claims the production hostname moves
+  // that live domain off the production Worker, so only the production target may claim it.
+  const clashes = []
+  for (const path of wranglerConfigs(root)) {
+    const config = readWrangler(path)
+    for (const environment of PRODUCTION_ENVIRONMENTS) {
+      const env = config.env?.[environment]
+      if (!env) continue
+      const live = new Set(claimedHosts(config, env))
+      const others = [['top level', config.name, claimedHosts(config)]]
+      for (const [name, other] of Object.entries(config.env)) {
+        if (!PRODUCTION_ENVIRONMENTS.includes(name)) others.push([`[env.${name}]`, other.name, claimedHosts(config, other)])
+      }
+      for (const [target, worker, hosts] of others) {
+        if (worker === env.name) continue // the same Worker: the bare-deploy test above covers it
+        for (const host of hosts) {
+          if (live.has(host)) clashes.push(`${relative(root, path)}: ${target} (${worker}) claims ${host}, which [env.${environment}] (${env.name}) serves`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(clashes, [], `${clashes.length} non-production target(s) would take a production hostname:\n${clashes.join('\n')}`)
+})

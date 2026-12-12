@@ -53,9 +53,8 @@ binding = "REPO_SYNC_QUEUE"
 ENVIRONMENT = "dev"
 INGRESS_PUBLIC_BASE_URL = "https://ingress.dev.spineworkspace.com"
 
-[[routes]]
-pattern = "ingress.dev.spineworkspace.com"
-custom_domain = true
+# No route here: the live custom domain ingress.dev.spineworkspace.com belongs to the production Worker, so only
+# [env.prod] claims it. A bare or --env test deploy must not move it to another Worker.
 
 [env.test]
 # Deployed worker name matches the live estate + gateway WEBHOOK_INGRESS binding.
@@ -95,6 +94,8 @@ binding = "REPO_SYNC_QUEUE"
 
 [env.prod]
 name = "spineworkspace-webhook-ingress"
+# The live custom domain, stated here rather than inherited from the top level.
+routes = [{ pattern = "ingress.dev.spineworkspace.com", custom_domain = true }]
 
 [env.prod.vars]
 ENVIRONMENT = "production"
