@@ -9,6 +9,7 @@ const missing = []
 for (const file of files) {
   const source = readFileSync(join(root, file), 'utf8')
   for (const placeholder of placeholders) if (source.includes(placeholder)) missing.push({ file, placeholder })
+  if (/(?:database_id|id)\s*=\s*["']{2}/.test(source)) missing.push({ file, placeholder: 'unconfigured_resource_id' })
 }
 if (required && missing.length) {
   console.error(JSON.stringify({ state: 'configuration_required', missing, note: 'Replace placeholder D1 and KV resource IDs before deployment.' }, null, 2))

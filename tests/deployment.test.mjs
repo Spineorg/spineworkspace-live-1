@@ -30,6 +30,17 @@ test('every build hook exists and deployment remains unverified by default', () 
   }
 })
 
+test('GCP is an explicitly gated target with no implicit apply', () => {
+  assert.equal(config.targets.gcp.runtime, 'google-cloud-run')
+  assert.equal(config.targets.gcp.apply, 'separate-explicit-approval')
+  for (const profile of ['development', 'customer_zero', 'external']) {
+    assert(config.profiles[profile].allowedTargets.includes('gcp'))
+  }
+  const hook = readFileSync(join(root, 'infra/hooks/gcp.sh'), 'utf8')
+  assert(hook.includes('terraform -chdir=infra/gcp/terraform plan'))
+  assert(hook.includes('GCP_DEPLOY_APPROVED'))
+})
+
 test('Composio is not registered as a compute runtime', () => {
   assert.equal(config.targets.composio.compute, false)
   assert.equal(config.targets.composio.runtime, 'integration-oauth')

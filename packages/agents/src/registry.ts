@@ -26,13 +26,13 @@ export const agentRegistry: AgentDefinition[] = [
     id: 'twin-coordinator', name: 'Twin', family: 'coordinator', autonomy: 'propose', maxAutonomy: 'governed-act',
     allowedTools: ['get_my_continuity', 'get_active_context', 'get_my_focus', 'get_context', 'get_related', 'get_permitted_memory', 'get_relevant_knowledge', 'ask_twin', 'assign_twin', 'get_prepared_work', 'get_available_actions', 'prepare_action', 'get_action_plan', 'store_in_spine', 'get_goals', 'get_kpis', 'get_work', 'get_business_context', 'get_context_continuity'],
     routes: ['/api/organization-memory/projection', '/api/ingestion/context', '/api/ingestion/store', '/api/ingestion/assign', '/api/governed-execution/proposals'],
-    operations: ['account.health.update'], skills: ['spine-workspace', 'spine-context', 'spine-governance', 'payment-analysis'],
+    operations: ['account.health.update'], skills: ['spine-workspace', 'spine-context', 'spine-governance', 'payment-analysis', 'capability-proof'],
   },
   {
     id: 'connector-audit', name: 'Connector Audit Agent', family: 'platform', autonomy: 'propose', maxAutonomy: 'governed-act',
     allowedTools: ['get_context', 'get_entity_detail', 'get_evidence', 'get_action_plan', 'get_change_impact', 'get_impact_summary', 'prepare_action'],
     routes: ['/api/governed-execution/bindings', '/api/governed-execution/plans', '/api/governed-execution/receipts', '/api/ingestion/sync'],
-    operations: ['connector.binding.suspend'], skills: ['spine-workspace', 'spine-ingestion', 'spine-governance'],
+    operations: ['connector.binding.suspend'], skills: ['spine-workspace', 'spine-ingestion', 'spine-governance', 'capability-proof', 'connector-onboard', 'spineworkspace-runtime-migration'],
   },
   {
     id: 'renewal-context', name: 'Renewal Agent', family: 'domain', autonomy: 'read', maxAutonomy: 'read',
@@ -44,7 +44,7 @@ export const agentRegistry: AgentDefinition[] = [
     id: 'evidence-review', name: 'Evidence Agent', family: 'platform', autonomy: 'read', maxAutonomy: 'read',
     allowedTools: ['get_history', 'get_decisions', 'get_evidence', 'get_action_plan', 'get_change_impact', 'get_impact_summary'],
     routes: ['/api/governed-execution/plans', '/api/governed-execution/receipts'],
-    operations: [], skills: ['spine-governance', 'billing-operations'],
+    operations: [], skills: ['spine-governance', 'billing-operations', 'capability-proof', 'spineworkspace-runtime-migration'],
   },
   {
     id: 'churnshield', name: 'ChurnShield', family: 'domain', autonomy: 'propose', maxAutonomy: 'propose',
@@ -68,7 +68,7 @@ export const agentRegistry: AgentDefinition[] = [
     id: 'architectiq', name: 'ArchitectIQ', family: 'platform', autonomy: 'propose', maxAutonomy: 'propose',
     allowedTools: ['get_business_context', 'get_evidence', 'get_change_impact', 'get_impact_summary', 'prepare_action'],
     routes: ['/health', '/health/ready'],
-    operations: [], skills: ['spine-workspace', 'spine-release'],
+    operations: [], skills: ['spine-workspace', 'spine-release', 'spineworkspace-runtime-migration'],
   },
   {
     id: 'templateforge', name: 'TemplateForge', family: 'domain', autonomy: 'propose', maxAutonomy: 'propose',
@@ -92,7 +92,7 @@ export const agentRegistry: AgentDefinition[] = [
     id: 'marketplace-onboarding', name: 'Marketplace Onboarding Agent', family: 'platform', autonomy: 'propose', maxAutonomy: 'governed-act',
     allowedTools: ['get_business_context', 'get_entity_detail', 'get_evidence', 'get_available_actions', 'get_action_plan', 'prepare_action'],
     routes: ['/api/marketplace-onboarding/listings', '/api/marketplace-onboarding/publications', '/api/marketplace-onboarding/activations', '/api/marketplace-onboarding/workspace-access', '/api/governed-execution/bindings'],
-    operations: ['marketplace.connection.publish', 'connector.binding.activate'], skills: ['spine-workspace', 'spine-governance'],
+    operations: ['marketplace.connection.publish', 'connector.binding.activate'], skills: ['spine-workspace', 'spine-governance', 'connector-onboard'],
   },
 ]
 

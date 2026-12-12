@@ -16,6 +16,7 @@ import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
 import { mappingStudioRoutes } from "./routes/mapping-studio";
 import { createRateLimit } from "./lib/rate-limit";
+import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -91,6 +92,11 @@ app.get("/health/ready", (c) => {
     status: observedAt ? "healthy" : "not_observed",
     evidence: observedAt ? "observed" : "declaration_only",
   });
+});
+app.get("/api/health", (c) => c.json(observePlatformLiveness()));
+app.get("/api/health/ready", async (c) => {
+  const observation = await observePlatformReadiness();
+  return c.json(observation, observation.ready ? 200 : 503);
 });
 app.use("/api/trpc/*", async (c) => {
   return fetchRequestHandler({

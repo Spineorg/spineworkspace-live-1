@@ -50,3 +50,23 @@ export type TwinContextResult = {
     nextAction: 'review_pending_proposals' | 'ingest_provider_changes' | 'verify_readback'
   }
 }
+
+
+export type KimiHostObservationInput = {
+  provider: 'github' | 'notion' | 'google-drive' | 'slack' | 'mailchimp'
+  providerObjectId: string
+  title: string
+  body: string
+  sourceRevision: string
+  planHash: `sha256:${string}`
+  readback: 'matched' | 'not_observed'
+  evidenceRefs: string[]
+}
+
+export type KimiHostObservationResult = {
+  state: 'pending_governed_review' | 'deduplicated'
+  host: 'kimi'
+  canonicalWrite: 'not_permitted'
+  projection: OrganizationMemoryProjection
+  journal: { duplicatePrevented: boolean; outboundWriteTriggered: false }
+}

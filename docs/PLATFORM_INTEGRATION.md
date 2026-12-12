@@ -1,6 +1,6 @@
 # Spine Platform consolidation and integration ledger
 
-Last verified: 2026-12-11T17:09:31Z (2026-12-12T01:09:31+08:00)
+Last verified: 2026-12-12T13:37:52Z (2026-12-12T21:37:52+08:00)
 
 ## Purpose and boundaries
 
@@ -128,9 +128,16 @@ The skipped Pipeline tests require real PostgreSQL test configuration. They must
 - Authenticated GitHub read access independently observed target remote head `83bdd71045cd5136ba5711f166368efe2231240c` before the local commit.
 - Shell-based fetch/push could not authenticate to the private repository over HTTPS, and no usable SSH key or GitHub CLI session is available. Therefore the local commit is verified and ready, but remote publication is not claimed in this ledger.
 
+## Publication completed — 2026-12-12
+
+- Full consolidated history is published on branch `consolidated-spine-platform` at commit `654c9ff678e3f9f06d419874c235a481e489957c`. No force-push or main-branch merge was performed.
+- Independent GitHub readback confirms that branch head and key source hashes match the local commit exactly, including the architecture decision register and Kimi host connector.
+- `b320bc7`, `8b24aec`, `8ac2ee8`, and `654c9ff` are all present in that published history. The remote `main` branch remains unchanged at `83bdd710` until separate review and merge approval.
+- The Kimi host fixture is independently verified on `kimi-host-observation-ae016851` with source blob `43b0b6df1d0e90f9222e06032c537ff9dfdb8646` and commit `42831dfe4ec40ae140f55ceee4ad445b5254307a`.
+
 ## Evidence not established by this batch
 
-- No remote push or remote-tree match is established for `b320bc7f747d8849e106b04efa9e53e83c8fc98b`.
+- No merge into remote `main`, production deployment, or production reconciliation is established.
 - No Replit pull, conflict resolution, or Replit publication occurred; the Replit connection is unavailable.
 - No remote push is implied by a local commit or by authenticated read access to GitHub.
 - No Cloudflare token replacement, production mutation, new deployment, or canonical promotion occurred in this batch.
@@ -141,8 +148,48 @@ The skipped Pipeline tests require real PostgreSQL test configuration. They must
 
 ## Next controlled steps
 
-1. Commit this verified runtime consolidation locally and publish through an authenticated, non-force path that preserves remote commit `83bdd710` and all later remote changes.
-2. Independently compare the published remote tree and rerun the public 29-tool parity check against that source.
-3. Finish and separately preview the standalone Service Management application.
-4. Resume the bottom-to-top build only after consolidation: runtime/memory fabric, model and agent runtime, Agentic Home, connectors/integrations/MCP federation, then Workbench and solutions.
-5. Reconcile genuine Replit changes only after Replit is reconnected and its current state can be inspected.
+1. Review `consolidated-spine-platform` for a separately approved pull request into `main`; do not merge automatically.
+2. Save and verify the unified application preview while keeping preview and production activation separate.
+3. Resume the bottom-to-top build from the consolidated source: runtime/memory fabric, model and agent runtime, Agentic Home, connectors/integrations/MCP federation, then Workbench and solutions.
+4. Reconcile genuine Replit changes only after Replit is reconnected and its current state can be inspected.
+
+
+## Unified application and directory consolidation — 2026-12-12
+
+The scattered worktrees, applications, recovered runtimes, QA evidence, and generated artifacts have now been classified and reconciled. The canonical source is one operations application at `apps/platform`, with compatibility surfaces and services in the same monorepo. After verification, the canonical directory itself is renamed to `/mnt/agents/output/app`; its Git history remains in `/mnt/agents/output/.work/spineworkspace.git`.
+
+### Source disposition ledger
+
+| Original directory | Disposition |
+| --- | --- |
+| `app` (standalone Service Management) | Confirmed duplicate of the canonical Service Management surface and adapters. Preserved as `archive/backups/service-management-standalone`; the active surface remains in Platform. |
+| `spine-guide` | Merged as `services/spine-guide`, with a repository-relative root, service manifest, Buildx runner, and honest unsupported health state. Original preserved as `archive/sources/spine-guide-original`. |
+| `first-agent` | Empty; preserved as `archive/backups/first-agent-empty`. |
+| `customer-zero-qa` | QA evidence only; preserved as `archive/qa/customer-zero`. |
+| `1a2627a3-2ae2-894a-8000-0f40faca6db3` | Activation Center recommendations merged into `docs/planning`. |
+| Pitch Deck project and screenshots | Generated commercial assets; preserved under `archive/assets`. |
+| `spine_gtm_work` | GTM source and generated QA artifacts; preserved as `archive/assets/gtm-work`. |
+| `SpineWorkspace-Live` | Selectively reviewed. The older Agentic Home is a placeholder, Admin depends on missing packages, and the 400-screen registry is a design archive rather than a compatible runtime. Generic vendored skills and outdated brand/domain rules were not activated. Original preserved as `archive/sources/nextjs-workspace-overlay`. |
+| `spineworkspace-live-1` | Canonical application and runtime source. Platform now embeds Workbench, Customer Zero, Service Management, and Work Dashboard. |
+| `google-cloud-runtime` | Modular Terraform, ADR, and evidence consolidated under `infra/gcp/terraform` and `docs`. Original preserved as `archive/sources/google-cloud-runtime-original`; the older compressed root is preserved as `archive/backups/gcp-root-before-unification`. |
+| `app-standalone-backup` | Older marketing backup; preserved as `archive/backups/marketing-standalone-backup`. |
+| `websites` | Full dashboard data, component, styles, PWA assets, and public artifacts merged. Shared data now lives in `apps/platform/src/work-dashboard/data.ts`; original preserved as `archive/sources/marketing-work-dashboard-original`. |
+| `.work` recovery directories | Already-incorporated mapping snippets, previous previews, original sources, and QA moved into `archive/backups`, `archive/sources`, or `archive/qa`. Bare Git metadata remains in `.work`. |
+
+### Unified application structure
+
+- `apps/platform` is the single operations application with 74 registered modules, including Workbench, Customer Zero, Service Management, and Work Dashboard.
+- `apps/platform/src/workbench` owns the Workbench implementation and its same-origin API client. `apps/workbench` is only a thin compatibility wrapper with re-exports.
+- `apps/platform/src/work-dashboard/data.ts` is the single business/work dashboard data source. Platform and Marketing render separate projections of the same goals, KPIs, workstreams, deliverables, financial plan, launch gates, and source map.
+- `services/spine-guide` remains a Python/container service rather than being forced into the JavaScript frontend build. Google ADK integration and provider sessions are unverified.
+- Three recovered skills—capability proof, connector onboarding, and runtime migration—were adapted to the current architecture. The active registry has 13 skills, 12 agents, and 39 scoped bindings without granting self-approval or expanding tool authority.
+- Obsolete worktrees and generated artifacts are preserved in the archive, not deleted or included in the runtime bundle.
+
+### Verification evidence for this batch
+
+- Complete workspace production build and full Node 22 `npm test` pass, including `tests/consolidation.test.mjs`.
+- Platform: 108 tests across 14 files. Service Management: 10 tests. Python agent: 10 unit tests. Google Cloud: 31 source assertions plus 6 repository tests.
+- Release manifests regenerate and pass drift checks. Skill index: 13 skills and 39 bindings pass deterministic validation.
+- Production dependency audit retains zero critical/high findings.
+- Desktop and mobile browser checks cover Work Dashboard, embedded Workbench, Customer Zero, Service Management, and Marketing Dashboard. Corrected same-origin Workbench requests return HTTP 200 with zero browser errors and no horizontal overflow.
+- No Google ADK integration test, Terraform apply, production deployment, live-provider session, payment activation, or remote publication is claimed by this evidence.

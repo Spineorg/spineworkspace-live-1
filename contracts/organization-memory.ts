@@ -34,6 +34,10 @@ export type OrganizationMemoryEvent = {
     state: string
     readback: string
     dispatched: boolean
+    body?: string
+    sourceRevision?: string
+    evidenceRefs?: string[]
+    host?: string
   }
 }
 

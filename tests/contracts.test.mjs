@@ -6,9 +6,10 @@ import { join } from 'node:path'
 const root = new URL('..', import.meta.url).pathname
 const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
 
-test('three independent applications and eight microservices exist', () => {
+test('application surfaces and registered runtime services exist', () => {
   for (const app of ['marketing', 'platform', 'workbench']) assert(existsSync(join(root, `apps/${app}/package.json`)))
   for (const service of ['gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']) assert(existsSync(join(root, `services/${service}/src/index.ts`)))
+  assert(existsSync(join(root, 'services/spine-guide/app/fast_api_app.py')))
   assert.equal(read('apps/marketing/package.json').name, '@spineworkspace/marketing')
   assert.equal(read('apps/platform/package.json').name, '@spineworkspace/platform')
   assert.equal(read('apps/workbench/package.json').name, '@spineworkspace/workbench')
@@ -130,7 +131,7 @@ test('all four Develop and Consume modules are registered with real screens', ()
     assert(existsSync(join(root, `apps/platform/src/flow/${page}`)), `${page} is missing`)
   }
   const count = (registry.match(/module\('/g) || []).length
-  assert.equal(count, 71)
+  assert.equal(count, 76)
   assert(registry.includes("if (flow === 'develop') return ['sdk-manager', 'schema-registry', 'entity360', 'documentation']"))
 })
 
