@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "manifestId": "canonical-sync-manifest.v1",
+  "source": {
+    "repository": "iworg/spineworkspace-live",
+    "branch": "main",
+    "syncBotCommitMarker": "[skip-canonical-sync]"
+  },
+  "consumers": {
+    "archive-to-app-bridge-85": {
+      "repository": "NirmalPrinceJ/archive-to-app-bridge-85",
+      "lovableProjectId": "801cd4e6-d812-43c6-809c-4a0bbb6bc210",
+      "lovableEditorUrl": "https://lovable.dev/projects/801cd4e6-d812-43c6-809c-4a0bbb6bc210",
+      "defaultBranch": "main",
+      "deliveryMode": "pr_then_lovable_git_sync",
+      "lockFile": "spine-contract.lock.json",
+      "syncManifestFile": "spine-sync.manifest.json",
+      "validationCommands": ["vite build", "eslint .", "tsc --noEmit", "vitest run"]
+    },
+    "account-success": {
+      "repository": "NirmalPrinceJ/account-success",
+      "lovableProjectId": "7961e42c-9b6e-465a-aaa1-e798fdba1f14",
+      "lovableEditorUrl": "https://lovable.dev/projects/7961e42c-9b6e-465a-aaa1-e798fdba1f14",
+      "defaultBranch": "main",
+      "deliveryMode": "pr_then_application_release",
+      "lockFile": "spine-contract.lock.json",
+      "syncManifestFile": "spine-sync.manifest.json",
+      "validationCommands": ["pnpm run build", "pnpm run typecheck", "pnpm test"]
+    }
+  },
+  "forbiddenPaths": [
+    "services/gateway/src/",
+    "services/pipeline/",
+    "services/hermes/",
+    "services/govern/",
+    "services/connector/",
+    "services/mcp-pool/",
+    "services/webhook-ingress/",
+    "sql-migrations/",
+    ".env",
+    "SecretStore",
+    "wrangler.toml"
+  ],
+  "breakingChangeReviewPaths": [
+    "services/gateway/src/platform-contract.json",
+    "contracts/frontend-pairing/pairing-profile.v1.json",
+    "packages/contracts/src/mcp-provisioning.ts",
+    "packages/contracts/src/mcp-effective-tools.ts"
+  ],
+  "docsOnlyPrefixes": [
+    "docs/",
+    "README.md",
+    "AGENTS.md",
+    "CLAUDE.md"
+  ],
+  "packages": [
+    {
+      "id": "gateway-sdk",
+      "watchPaths": ["packages/gateway-sdk/"],
+      "consumers": ["archive-to-app-bridge-85", "account-success"],
+      "exportMode": "generated_or_package"
+    },
+    {
+      "id": "contracts",
+      "watchPaths": [
+        "packages/contracts/",
+        "contracts/frontend-pairing/",
+        "services/gateway/src/platform-contract.json"
+      ],
+      "consumers": ["archive-to-app-bridge-85", "account-success"],
+      "exportMode": "frontend_safe_contract_bundle"
+    },
+    {
+      "id": "one-auth",
+      "watchPaths": ["packages/auth/", "packages/one-access-ui/", "packages/rbac/"],
+      "consumers": ["archive-to-app-bridge-85", "account-success"],
+      "exportMode": "package_safe_subset"
+    },
+    {
+      "id": "design-system",
+      "watchPaths": ["packages/design-system/"],
+      "consumers": ["archive-to-app-bridge-85", "account-success"],
+      "exportMode": "design_tokens_and_primitives"
+    },
+    {
+      "id": "mcp-registry-contracts",
+      "watchPaths": [
+        "packages/contracts/src/mcp-provisioning.ts",
+        "packages/contracts/src/mcp-effective-tools.ts",
+        "packages/contracts/src/mcp-discovery.ts",
+        "packages/contracts/src/platform/workbench-mcp-pool-evidence.ts"
+      ],
+      "consumers": ["archive-to-app-bridge-85", "account-success"],
+      "exportMode": "frontend_safe_contract_bundle"
+    },
+    {
+      "id": "integration-contracts",
+      "watchPaths": ["packages/connector-contracts/"],
+      "consumers": ["archive-to-app-bridge-85", "account-success"],
+      "exportMode": "package_safe_subset"
+    },
+    {
+      "id": "projection-contracts",
+      "watchPaths": ["packages/projection-contracts/"],
+      "consumers": ["archive-to-app-bridge-85", "account-success"],
+      "exportMode": "package_safe_subset"
+    },
+    {
+      "id": "platform-components",
+      "watchPaths": ["apps/platform/lib/navigation-catalog.ts", "packages/platform-mfe/"],
+      "consumers": ["archive-to-app-bridge-85"],
+      "exportMode": "frontend_safe_contract_bundle"
+    },
+    {
+      "id": "workbench",
+      "watchPaths": ["packages/workbenches/", "packages/workbench-config/"],
+      "consumers": ["account-success"],
+      "optionalConsumers": ["archive-to-app-bridge-85"],
+      "exportMode": "workbench_manifest_bundle"
+    },
+    {
+      "id": "account-success",
+      "watchPaths": ["packages/workbenches/src/account-success/", "packages/domain-shells/account-success"],
+      "consumers": ["account-success"],
+      "optionalConsumers": ["archive-to-app-bridge-85"],
+      "exportMode": "workbench_manifest_bundle"
+    },
+    {
+      "id": "tam",
+      "watchPaths": ["packages/workbenches/src/technical-account-success/"],
+      "consumers": ["account-success"],
+      "optionalConsumers": ["archive-to-app-bridge-85"],
+      "exportMode": "workbench_manifest_bundle"
+    },
+    {
+      "id": "canvas",
+      "watchPaths": ["packages/ui/", "packages/knowledge-bank-ui/"],
+      "consumers": ["account-success"],
+      "optionalConsumers": ["archive-to-app-bridge-85"],
+      "exportMode": "package_safe_subset"
+    }
+  ]
+}
