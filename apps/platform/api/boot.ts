@@ -15,6 +15,7 @@ import { marketplaceOnboardingRoutes } from "./routes/marketplace-onboarding";
 import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
 import { mappingStudioRoutes } from "./routes/mapping-studio";
+import { profileToolkitRoutes } from "./routes/profile-toolkit";
 import { createRateLimit } from "./lib/rate-limit";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
 
@@ -113,6 +114,7 @@ app.route("/api/marketplace-onboarding", marketplaceOnboardingRoutes);
 app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
 app.route("/api/v1/mapping-studio", mappingStudioRoutes);
+app.route("/api/profile-toolkit", profileToolkitRoutes);
 
 // Browser-side log sink (see lib/clientlog.ts). Must be registered before the
 // /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the

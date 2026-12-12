@@ -1,5 +1,7 @@
 // packages/spine-schema/src/workbenches.ts
 
+import { BOOK_OF_RECORDS_WORKBENCH } from "./book-of-records.js";
+
 export type WorkbenchId =
   | "founder"
   | "sales"
@@ -8,7 +10,8 @@ export type WorkbenchId =
   | "finance"
   | "engineering"
   | "operations"
-  | "personal";
+  | "personal"
+  | "book-of-records";
 
 export interface WorkbenchCapability {
   id: string;
@@ -105,4 +108,5 @@ export const WORKBENCH_DEFINITIONS: WorkbenchDefinition[] = [
     continuity: { conversations: true },
     widgets: [{ id: "tasks" }, { id: "calendar" }, { id: "memory" }],
   },
+  BOOK_OF_RECORDS_WORKBENCH,
 ];

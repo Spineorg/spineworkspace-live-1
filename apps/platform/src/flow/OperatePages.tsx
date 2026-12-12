@@ -34,7 +34,7 @@ export function AppsPage() {
   </div>
 }
 
-const moduleRows: Record<string, [string, string, string, string][]> = {
+export const moduleRows: Record<string, [string, string, string, string][]> = {
   usage: [['Connector synchronizations', 'Current month · Metering events', '12,480 sample / 25,000 plan', 'Measured sample'], ['Context Bundles served', 'Current month · Metering events', '3,842 sample / 10,000 plan', 'Measured sample'], ['Governed executions', 'Current month · Execution receipts', '184 sample / 1,000 plan', 'Measured sample'], ['AI model tokens', 'Current month · No live meter', 'Not observed', 'Unavailable']],
   configuration: [['Production · v2.4.1', 'Declared configuration', 'Stable · no current observation', 'Declared'], ['Staging · v2.5.0-rc', '2 sample drifted keys', 'Promotion requires approval', 'Drifted'], ['Sandbox · v2.6.0-dev.12', 'Mutable local preview', 'No environment changed', 'Draft']],
   capabilities: [['context.bundle.read', 'Spine Context · Read', 'Revision 14 · 3 host grants', 'Verified sample'], ['crm.account.update', 'Salesforce MCP · Governed Act', 'Approval required', 'Not executable in chat'], ['billing.invoice.list', 'Stripe MCP · Read', 'Missing connector', 'Contract required']],

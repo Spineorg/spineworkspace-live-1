@@ -25,6 +25,7 @@ export * from "./object-kind.js";
 export * from "./entity-policy.js";
 export * from "./field-semantics.js";
 export * from "./workbenches.js";
+export * from "./book-of-records.js";
 export * from "./registry.js";
 // G-18: versioned field-mapping plane
 export * from "./mapping.js";

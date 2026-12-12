@@ -1,14 +1,18 @@
 import { createHash } from "node:crypto";
 import type { OnboardingInput, OnboardingPlan } from "../../contracts/platform";
 import { resolveOneAuthPrincipal } from "./one-auth";
-import { createOnboardingStore, type TenantWorkspaceScope } from "./onboarding-store";
+import { createOnboardingStore, type OnboardingStore, type TenantWorkspaceScope } from "./onboarding-store";
 
-const store = createOnboardingStore();
+let store: OnboardingStore | undefined;
+function getStore() {
+  store ??= createOnboardingStore();
+  return store;
+}
 type ScopeResolver = (organization: string, workspace: string) => Promise<TenantWorkspaceScope>;
 
 export async function resolveOnboardingPlanScope(
   plan: OnboardingPlan,
-  resolveScope: ScopeResolver = (organization, workspace) => store.resolveScope(organization, workspace),
+  resolveScope: ScopeResolver = (organization, workspace) => getStore().resolveScope(organization, workspace),
 ): Promise<TenantWorkspaceScope> {
   if (plan.tenantId?.trim() && plan.workspaceId?.trim()) {
     return { tenantId: plan.tenantId, workspaceId: plan.workspaceId };
@@ -18,7 +22,7 @@ export async function resolveOnboardingPlanScope(
 
 export async function freezeOnboardingPlan(input: OnboardingInput, request: Request): Promise<OnboardingPlan> {
   const { principal } = await resolveOneAuthPrincipal(request);
-  const scope = await store.resolveScope(input.organization, input.workspace);
+  const scope = await getStore().resolveScope(input.organization, input.workspace);
   const normalized = { ...input, ...scope, requestedProfile: principal?.profile ?? input.requestedProfile };
   const planHash = `sha256:${createHash("sha256").update(JSON.stringify({ version: "spine-onboarding-plan.v1", ...normalized })).digest("hex")}`;
   const plan: OnboardingPlan = {
@@ -26,12 +30,12 @@ export async function freezeOnboardingPlan(input: OnboardingInput, request: Requ
     runtimeProfileVerified: Boolean(principal), createdAt: new Date().toISOString(),
     note: principal ? "Verified scope is frozen. Platform execution and independent readback are still required." : "Preview plan only. Requested profile is not verified identity or authority. One Auth and Platform provisioning are required before workspace creation.",
   };
-  await store.put(plan);
+  await getStore().put(plan);
   return plan;
 }
 
 export async function getOnboardingReadiness(planHash: string) {
-  const plan = await store.get(planHash);
+  const plan = await getStore().get(planHash);
   if (!plan) return { state: "plan_not_found" as const, planHash, checks: [] };
   return {
     state: "readiness_required" as const, planHash, provisioned: false,
@@ -47,7 +51,7 @@ export async function getOnboardingReadiness(planHash: string) {
 }
 
 export async function provisionOnboarding(planHash: string, request: Request) {
-  const plan = await store.get(planHash);
+  const plan = await getStore().get(planHash);
   if (!plan) return { state: "plan_not_found" as const, planHash, provisioned: false };
   const { principal, reason } = await resolveOneAuthPrincipal(request);
   if (!principal) return { state: "authentication_required" as const, planHash, provisioned: false, reason: reason ?? "one_auth_required" };

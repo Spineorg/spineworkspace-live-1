@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { getEnvironmentConfiguration, observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
 
 const environmentKeys = ["NODE_ENV", "REPLIT_DEPLOYMENT", "DATABASE_URL", "DEV_DATABASE_URL", "ONE_AUTH_JWKS_URL", "ONE_AUTH_ISSUER", "ONE_AUTH_AUDIENCE", "GATEWAY_HEALTH_URL"];
@@ -79,6 +80,34 @@ describe("environment and deployment bindings", () => {
     expect(readiness.checks.find(check => check.id === "gateway")?.state).toBe("configuration_invalid");
     expect(JSON.stringify(readiness)).not.toContain("secret");
   });
+
+  it("boots production without a database and reports configuration-required instead of crashing", async () => {
+    const cwd = new URL("../../../", import.meta.url).pathname;
+    const child = spawn(process.execPath, ["--import", "tsx", "apps/platform/api/boot.ts"], {
+      cwd,
+      env: { ...process.env, NODE_ENV: "production", PORT: "3106", DATABASE_URL: "", DEV_DATABASE_URL: "", ONE_AUTH_JWKS_URL: "", ONE_AUTH_ISSUER: "", ONE_AUTH_AUDIENCE: "", REPLIT_DEPLOYMENT: "0" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    child.stdout.on("data", chunk => { output += String(chunk).slice(-4000); });
+    child.stderr.on("data", chunk => { output += String(chunk).slice(-4000); });
+    try {
+      let healthy = false;
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        try {
+          const response = await fetch("http://127.0.0.1:3106/api/health");
+          if (response.ok) { healthy = true; break; }
+        } catch { /* production listener is starting */ }
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      expect(healthy, output).toBe(true);
+      const readiness = await fetch("http://127.0.0.1:3106/api/health/ready");
+      expect(readiness.status).toBe(503);
+      expect(await readiness.json()).toMatchObject({ service: "platform", status: "configuration_required", ready: false });
+    } finally {
+      child.kill("SIGTERM");
+    }
+  }, 20_000);
 
   it("serves real liveness and readiness endpoints without exposing configuration secrets", async () => {
     process.env.NODE_ENV = "test";

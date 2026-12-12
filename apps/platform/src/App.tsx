@@ -23,6 +23,7 @@ import { ServiceManagementPage } from './flow/ServiceManagementPage'
 import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
 import { EnvironmentConfigurationPage } from './flow/EnvironmentConfigurationPage'
 import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
+import { ProfileToolkitPage } from './flow/ProfileToolkitPage'
 import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 const WorkbenchAppLazy = lazy(() => import('./workbench/WorkbenchApp'))
@@ -159,6 +160,7 @@ export default function App() {
       case 'bindings': return <BindingsPage />
       case 'hosts': return <HostsPage />
       case 'memory': return <MemoryPage />
+      case 'fabric': return <ProfileToolkitPage />
       case 'bundles': return <BundlesPage />
       case 'twin': return <TwinPage />
       case 'approvals': return <ApprovalsPage />

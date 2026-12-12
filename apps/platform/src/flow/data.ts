@@ -125,7 +125,7 @@ export const connectorFixtures = [
 export const aiHosts = [
   ['Kimi', 'Host-connected tools + MCP', 'Observed · readback matched'], ['ChatGPT', 'Manifest + MCP', 'Not configured'], ['Claude', 'MCP connector', 'Sample session'], ['Gemini', 'Extension package', 'Not configured'],
   ['Cursor', 'MCP configuration', 'Sample session'], ['GitHub Copilot', 'Extension package', 'Not configured'], ['Microsoft 365 Copilot', 'Declarative agent', 'Not configured'],
-  ['Windsurf', 'MCP configuration', 'Not configured'], ['Perplexity', 'Connector package', 'Not configured'], ['Grok', 'MCP configuration', 'Not configured'],
+  ['Windsurf', 'MCP configuration', 'Sample session'], ['Perplexity', 'Connector package', 'Not configured'], ['Grok', 'MCP configuration', 'Not configured'],
 ]
 
 export const livingNotes = [
