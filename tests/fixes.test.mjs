@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
@@ -56,8 +56,8 @@ test('onboarding persistence is idempotent and does not require a database', () 
   assert(store.includes('ON DUPLICATE KEY UPDATE'))
   assert(store.includes('createOnboardingStore'))
   const service = read('apps/platform/api/services/onboarding.ts')
-  assert(service.includes('await store.get'))
-  assert(service.includes('await store.put'))
+  assert(service.includes('await getStore().get'))
+  assert(service.includes('await getStore().put'))
 })
 
 
