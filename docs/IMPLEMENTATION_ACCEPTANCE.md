@@ -1,6 +1,6 @@
 # Implementation acceptance and review matrix
 
-Last verified: 2026-12-12
+Last verified: 2026-12-13
 
 This matrix maps the supplied HTML/Claude analysis to the current implementation. It distinguishes implemented source, preview evidence, and acceptance still requiring a live environment.
 
@@ -9,7 +9,7 @@ This matrix maps the supplied HTML/Claude analysis to the current implementation
 | Review finding | Current disposition | Evidence and remaining gate |
 | --- | --- | --- |
 | Browser session lacked verified identity | **Implemented in source.** Clerk session tokens are forwarded as Bearer tokens through tRPC, and One Auth verifies issuer, audience, profile, tenant, and workspace claims. The standalone One Auth service remains discovery metadata, not the session authority. | Production acceptance still requires a real user and authoritative membership projection. |
-| Onboarding used display names where foreign keys require IDs | **Fixed.** Plans resolve display names into canonical `tenantId` and `workspaceId` before hashing and persistence. MySQL resolves existing scopes by slug/name; unknown production scopes fail closed instead of being written under invalid foreign keys. Development previews use deterministic IDs only. | A real MySQL provisioning/readback acceptance is still required. |
+| Onboarding used display names where foreign keys require IDs | **Fixed.** Plans resolve display names into canonical `tenantId` and `workspaceId` before hashing and persistence. Legacy plans that predate those fields resolve the same scope before principal comparison and provisioning without mutating the frozen plan hash. MySQL resolves existing scopes by slug/name; unknown production scopes fail closed instead of being written under invalid foreign keys. Development previews use deterministic IDs only. | A real MySQL provisioning/readback acceptance is still required. |
 | Execution could claim reconciliation without provider evidence | **Implemented with an explicit real transport path.** Preview transport remains development-only and labeled as such. Governed execution now requires frozen plan → approval → provider execution → independent readback → reconciliation. | A live provider execution and independent readback remain unverified. |
 | CI fixtures and deployment proof were incomplete | **Fixed.** Sandbox fixture files are tracked. Clean builds and the full Node 22 regression pass. Cloudflare zero/blank D1 and KV IDs now fail closed before deployment. | Real resource IDs and deployed acceptance are still required. No deployment is inferred from dry-run or preview state. |
 | Marketplace compile and activation were limited | **Preserved as an honest boundary.** Current compiled catalogs report zero installable listings. Connector cards remain preview fixtures rather than a live tenant catalog. | Production connector activation and tenant-owned OAuth remain acceptance work. |
@@ -37,7 +37,7 @@ All 37 reference modules now have a mapped product surface. Four modules previou
 - Headless tRPC, REST, MCP, SDK, and host-observation routes.
 - Liveness/readiness endpoints and an optional real gateway health probe.
 - Vercel, v0, Lovable, Mintlify, Figma Make, Replit, and custom frontend-tool contracts. These tools consume the published headless contract rather than a hidden backend.
-- GCP as an explicitly gated target: validate → plan → separately approved apply. No implicit apply is allowed.
+- GCP as an explicitly gated target: validate → plan → separately approved apply. The hook exports its declared project, region, and Bitbucket inputs to Terraform; no implicit apply is allowed.
 
 ## Customer Zero tenancy
 
@@ -50,7 +50,7 @@ Customer Zero is the first tenant of the unified Platform, embedded at `#/platfo
 ## Final verification evidence
 
 - Complete monorepo build from clean outputs: passed.
-- Complete Node 22 `npm test`: passed, including 120 Platform API tests across 16 files.
+- Complete Node 22 `npm test`: passed, including 123 Platform API tests across 17 files.
 - Google Cloud: 31 source assertions and 6 repository tests passed.
 - Python agent: 10 unit tests passed.
 - Release manifests, skill index, deployment contracts, security suite, and consolidation suite: passed.

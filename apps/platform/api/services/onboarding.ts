@@ -1,9 +1,20 @@
 import { createHash } from "node:crypto";
 import type { OnboardingInput, OnboardingPlan } from "../../contracts/platform";
 import { resolveOneAuthPrincipal } from "./one-auth";
-import { createOnboardingStore } from "./onboarding-store";
+import { createOnboardingStore, type TenantWorkspaceScope } from "./onboarding-store";
 
 const store = createOnboardingStore();
+type ScopeResolver = (organization: string, workspace: string) => Promise<TenantWorkspaceScope>;
+
+export async function resolveOnboardingPlanScope(
+  plan: OnboardingPlan,
+  resolveScope: ScopeResolver = (organization, workspace) => store.resolveScope(organization, workspace),
+): Promise<TenantWorkspaceScope> {
+  if (plan.tenantId?.trim() && plan.workspaceId?.trim()) {
+    return { tenantId: plan.tenantId, workspaceId: plan.workspaceId };
+  }
+  return resolveScope(plan.organization, plan.workspace);
+}
 
 export async function freezeOnboardingPlan(input: OnboardingInput, request: Request): Promise<OnboardingPlan> {
   const { principal } = await resolveOneAuthPrincipal(request);
@@ -41,16 +52,23 @@ export async function provisionOnboarding(planHash: string, request: Request) {
   const { principal, reason } = await resolveOneAuthPrincipal(request);
   if (!principal) return { state: "authentication_required" as const, planHash, provisioned: false, reason: reason ?? "one_auth_required" };
   if (principal.profile !== plan.requestedProfile) return { state: "profile_scope_mismatch" as const, planHash, provisioned: false, reason: "onboarding_profile_changed" };
-  if (principal.tenantId !== plan.tenantId || principal.workspaceId !== plan.workspaceId) {
+  let scope: TenantWorkspaceScope;
+  try {
+    scope = await resolveOnboardingPlanScope(plan);
+  } catch {
+    return { state: "unavailable" as const, planHash, provisioned: false, reason: "onboarding_scope_not_found" };
+  }
+  if (principal.tenantId !== scope.tenantId || principal.workspaceId !== scope.workspaceId) {
     return { state: "runtime_scope_mismatch" as const, planHash, provisioned: false, reason: "onboarding_scope_mismatch" };
   }
+  const scopedPlan = { ...plan, ...scope };
   const provisioningUrl = process.env.PLATFORM_PROVISIONING_URL;
   if (!provisioningUrl) return { state: "unavailable" as const, planHash, provisioned: false, reason: "platform_provisioning_not_configured" };
   try {
     const response = await fetch(provisioningUrl, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", authorization: request.headers.get("authorization") ?? "", "idempotency-key": plan.planHash, "x-spine-plan-hash": plan.planHash },
-      body: JSON.stringify({ version: plan.version, plan }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ version: plan.version, plan: scopedPlan }), signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) return { state: "failed" as const, planHash, provisioned: false, reason: "platform_provisioning_rejected", status: response.status };
     const execution = await response.json() as Record<string, unknown>;
