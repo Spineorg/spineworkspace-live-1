@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { buildPersistentSpineFabricProjection, buildSpineFabricProjection } from '../dist/index.js'
 import { customerZeroFixtureRecords } from '../../integrations/dist/index.js'
 
-const customerZeroProfile = { tenantId: 'tenant-customer-zero', workspaceId: 'workspace-customer-zero' }
+const customerZeroProfile = { tenantId: 'iw-customer-zero', workspaceId: 'workspace-customer-zero' }
 
 async function fixtureRecords() {
   return customerZeroFixtureRecords()
