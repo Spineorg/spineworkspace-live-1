@@ -1,12 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { validateReplitConfig } from '../tools/replit-config.mjs'
+import { checkBindings } from '../apps/platform/scripts/compile-bindings.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
+const bindingPath = join(root, 'apps/platform/contracts/marketplace-bindings')
+const sha256 = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
+const readSnapshot = (directory, filename) => JSON.parse(readFileSync(join(directory, filename), 'utf8'))
+const writeSnapshot = (directory, filename, value) => writeFileSync(join(directory, filename), JSON.stringify(value, null, 2) + '\n')
+function copiedSnapshot(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'spine-binding-check-'))
+  cpSync(bindingPath, directory, { recursive: true })
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  return directory
+}
+function updateTestPin(directory, ...filenames) {
+  const lock = readSnapshot(directory, 'snapshot-lock.json')
+  for (const filename of filenames) lock.files[filename] = sha256(readFileSync(join(directory, filename)))
+  writeSnapshot(directory, 'snapshot-lock.json', lock)
+}
 
 test('Replit configuration rejects HTML responses before deployment preflight', () => {
   const config = read('.replit')
@@ -87,16 +105,82 @@ test('host ingestion and Twin Loop Flow reuse governed memory without duplicate 
 })
 
 
-test('compile-time projections stay deterministic and runtime tool calling uses persisted bindings', () => {
+test('pinned compile-time projections retain integrity and runtime tool calling uses persisted bindings', () => {
   const compiler = read('apps/platform/scripts/compile-bindings.mjs')
   assert(!compiler.includes('/mnt/agents/output/websites/'))
   assert(compiler.includes('SPINE_MARKETPLACE_REVISION'))
-  const compiled = spawnSync(process.execPath, ['apps/platform/scripts/compile-bindings.mjs'], { cwd: root, encoding: 'utf8' })
-  assert.equal(compiled.status, 0, compiled.stderr)
+  const checked = spawnSync(process.execPath, ['apps/platform/scripts/compile-bindings.mjs', '--check'], { cwd: root, encoding: 'utf8' })
+  assert.equal(checked.status, 0, checked.stderr)
+  const evidence = JSON.parse(checked.stdout)
+  assert.equal(evidence.state, 'snapshot_verified')
+  assert.equal(evidence.catalogRegenerated, false)
+  assert.equal(evidence.providerReadback, 'not_observed')
   const index = JSON.parse(read('apps/platform/contracts/marketplace-bindings/index.json'))
   assert.equal(index.source.revision, 'f280b53e8f77b9182da70d585d5a7b2fe9825506')
   const resolver = read('apps/platform/api/services/governed-execution.ts')
   assert(resolver.includes('resolvePersistedBinding'))
   assert(resolver.includes("state: 'eligible_for_governed_dispatch'") === false)
   assert(resolver.includes("execution: { eligible: executionEligible }") === false)
+})
+
+test('snapshot check is read-only and independent of an external catalog path', t => {
+  const directory = copiedSnapshot(t)
+  const lock = readSnapshot(directory, 'snapshot-lock.json')
+  const before = Object.fromEntries(Object.keys(lock.files).map(filename => [filename, readFileSync(join(directory, filename))]))
+  const result = checkBindings({ directory })
+  assert.equal(result.catalogRegenerated, false)
+  for (const [filename, bytes] of Object.entries(before)) assert.deepEqual(readFileSync(join(directory, filename)), bytes)
+  const checked = spawnSync(process.execPath, [join(root, 'apps/platform/scripts/compile-bindings.mjs'), '--check'], {
+    cwd: directory, encoding: 'utf8', env: { ...process.env, SPINE_MARKETPLACE_ROOT: join(directory, 'missing-catalog'), SPINE_MARKETPLACE_REVISION: lock.catalogRevision },
+  })
+  assert.equal(checked.status, 0, checked.stderr)
+  assert.equal(JSON.parse(checked.stdout).state, 'snapshot_verified')
+})
+
+test('independent snapshot pin rejects coordinated package and index checksum changes', t => {
+  const directory = copiedSnapshot(t)
+  const document = readSnapshot(directory, 'development.json')
+  const index = readSnapshot(directory, 'index.json')
+  document.packages[0].name = 'altered listing'
+  document.checksum = sha256(JSON.stringify(document.packages))
+  index.profiles[0].checksum = document.checksum
+  writeSnapshot(directory, 'development.json', document)
+  writeSnapshot(directory, 'index.json', index)
+  assert.throws(() => checkBindings({ directory }), /Pinned snapshot drift/)
+})
+
+test('snapshot check refuses a different requested catalog revision', t => {
+  const directory = copiedSnapshot(t)
+  assert.throws(() => checkBindings({ directory, expectedRevision: '0'.repeat(40) }), /Requested catalog revision differs/)
+})
+
+test('snapshot check rejects authorization grants even if the file pin is refreshed', t => {
+  const directory = copiedSnapshot(t)
+  const document = readSnapshot(directory, 'development.json')
+  document.authority.executionGranted = true
+  writeSnapshot(directory, 'development.json', document)
+  updateTestPin(directory, 'development.json')
+  assert.throws(() => checkBindings({ directory }), /executionGranted must remain false/)
+})
+
+test('snapshot check rejects weaker runtime gates even if checksums and pins are refreshed', t => {
+  const directory = copiedSnapshot(t)
+  const document = readSnapshot(directory, 'development.json')
+  const index = readSnapshot(directory, 'index.json')
+  document.packages[0].runtimeGate.requiredLevel = 0
+  document.checksum = sha256(JSON.stringify(document.packages))
+  index.profiles[0].checksum = document.checksum
+  writeSnapshot(directory, 'development.json', document)
+  writeSnapshot(directory, 'index.json', index)
+  updateTestPin(directory, 'development.json', 'index.json')
+  assert.throws(() => checkBindings({ directory }), /runtime gate drift/)
+})
+
+test('catalog regeneration requires an explicit source instead of a sibling checkout fallback', () => {
+  const env = { ...process.env }
+  delete env.SPINE_MARKETPLACE_ROOT
+  delete env.SPINE_MARKETPLACE_REVISION
+  const compiled = spawnSync(process.execPath, ['apps/platform/scripts/compile-bindings.mjs', '--compile'], { cwd: root, encoding: 'utf8', env })
+  assert.notEqual(compiled.status, 0)
+  assert.match(compiled.stderr, /Catalog regeneration requires an explicitly authorized SPINE_MARKETPLACE_ROOT/)
 })
