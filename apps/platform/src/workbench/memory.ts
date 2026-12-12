@@ -44,11 +44,11 @@ export function platformModuleUrl(moduleId: string) {
   return `${platformUrl}/#/platform/${moduleId}`
 }
 
-export async function syncHostRecord(bindingId: string) {
+export async function syncHostRecord(bindingId: string, accountId: string) {
   const response = await fetch(`${platformUrl}/api/ingestion/sync`, {
     method: 'POST',
     headers: await headers(),
-    body: JSON.stringify({ bindingId }),
+    body: JSON.stringify({ bindingId, accountId }),
   })
   return parse<import('../../../../contracts/ingestion').IngestionResult>(response)
 }
@@ -67,11 +67,11 @@ export async function getTwinContext() {
   return parse<import('../../../../contracts/ingestion').TwinContextResult>(response)
 }
 
-export async function assignTwinObjective(objective: string) {
+export async function assignTwinObjective(input: import('../../../../contracts/ingestion').TwinAssignment) {
   const response = await fetch(`${platformUrl}/api/ingestion/assign`, {
     method: 'POST',
     headers: await headers(),
-    body: JSON.stringify({ objective }),
+    body: JSON.stringify(input),
   })
   return parse<{ state: 'approval_required'; plan: { planHash: string }; dispatched: false; readback: 'not_observed' }>(response)
 }

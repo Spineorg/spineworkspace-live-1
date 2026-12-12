@@ -130,7 +130,7 @@ function WorkbenchApp() {
     <div className="wb-context"><div><span>Organization</span><strong>{projection?.profile.organization || 'Projection loading'}</strong><small>{projection ? `${projection.profile.tenantId} · ${projection.profile.workspaceId} · ${role}` : 'Loading the organization memory projection'}</small></div><div className="wb-kpis">{kpis.map(item => <span key={item.id}><strong>{item.target}</strong><small>{item.label}</small></span>)}</div></div>
 
     <MemoryPanel projection={projection} status={status} error={error} onRefresh={() => { void refresh() }} onAdd={() => setAddOpen(true)} />
-    <TwinActions onProjection={setProjection} />
+    <TwinActions key={JSON.stringify([projection?.profile.tenantId, projection?.profile.workspaceId])} onProjection={setProjection} />
 
     <nav className="wb-domain-tabs" aria-label="Authorized workbench domains">{domains.map(id => <button key={id} className={domainId === id ? 'active' : ''} onClick={() => selectDomain(id)}>{domainViews[id]?.[0]?.domainLabel ?? id}</button>)}</nav>
     <div className="wb-modebar"><div><button className={mode === 'Application' ? 'active' : ''} onClick={() => setMode('Application')}><LayoutDashboard size={14} />Application Mode</button><button className={mode === 'Canvas' ? 'active' : ''} onClick={() => setMode('Canvas')}><FileText size={14} />Canvas Mode</button></div><span>{domains.length} authorized domains · same records in both modes</span></div>

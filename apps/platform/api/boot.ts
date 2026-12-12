@@ -12,7 +12,7 @@ import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { createOrganizationMemoryRoutes, organizationMemoryRoutes } from "./routes/organization-memory";
 import { createGovernedExecutionRoutes, governedExecutionRoutes } from "./routes/governed-execution";
-import { ingestionRoutes } from "./routes/ingestion";
+import { createIngestionRoutes, ingestionRoutes } from "./routes/ingestion";
 import { marketplaceOnboardingRoutes } from "./routes/marketplace-onboarding";
 import { marketplaceCatalogRoutes } from "./routes/marketplace-catalog";
 import { createWorkbenchBffRoutes, createWorkbenchSessionRoutes } from "./routes/workbench-bff";
@@ -140,7 +140,7 @@ app.use("/api/trpc/*", async (c) => {
 });
 app.route("/api/organization-memory", options.executionAuthority ? createOrganizationMemoryRoutes(options.executionAuthority) : organizationMemoryRoutes);
 app.route("/api/governed-execution", options.executionAuthority ? createGovernedExecutionRoutes(options.executionAuthority) : governedExecutionRoutes);
-app.route("/api/ingestion", ingestionRoutes);
+app.route("/api/ingestion", options.executionAuthority ? createIngestionRoutes(options.executionAuthority) : ingestionRoutes);
 app.route("/api/marketplace-onboarding", marketplaceOnboardingRoutes);
 app.route("/api/marketplace-catalog", marketplaceCatalogRoutes);
 app.route("/api/session", createWorkbenchSessionRoutes(options.executionAuthority));

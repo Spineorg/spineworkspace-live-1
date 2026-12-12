@@ -1,3 +1,5 @@
+import type { WorkbenchSource, TwinAssignment } from '@contracts/ingestion'
+import type { GovernedActionPlan } from '@contracts/governed-execution'
 import type { AddOrganizationConnectorInput, OrganizationMemoryProjection } from '@contracts/organization-memory'
 import { getSessionToken } from './auth'
 import { platformUrl } from './api-origin'
@@ -43,11 +45,18 @@ export function platformModuleUrl(moduleId: string) {
 }
 
 
-export async function syncHostRecord(bindingId: string) {
+export async function fetchWorkbenchSources(): Promise<WorkbenchSource[]> {
+  const response = await fetch(`${platformUrl}/api/ingestion/sources`, {
+    headers: await headers(), cache: 'no-store', redirect: 'error',
+  })
+  return (await parse<{ sources: WorkbenchSource[] }>(response)).sources
+}
+
+export async function syncHostRecord(bindingId: string, accountId: string) {
   const response = await fetch(`${platformUrl}/api/ingestion/sync`, {
     method: 'POST',
     headers: await headers(),
-    body: JSON.stringify({ bindingId }),
+    body: JSON.stringify({ bindingId, accountId }),
   })
   return parse<import('@contracts/ingestion').IngestionResult>(response)
 }
@@ -66,13 +75,13 @@ export async function getTwinContext() {
   return parse<import('@contracts/ingestion').TwinContextResult>(response)
 }
 
-export async function assignTwinObjective(objective: string) {
+export async function assignTwinObjective(input: TwinAssignment) {
   const response = await fetch(`${platformUrl}/api/ingestion/assign`, {
     method: 'POST',
     headers: await headers(),
-    body: JSON.stringify({ objective }),
+    body: JSON.stringify(input),
   })
-  return parse<{ state: 'approval_required'; plan: { planHash: string }; dispatched: false; readback: 'not_observed' }>(response)
+  return parse<{ state: 'approval_required'; plan: GovernedActionPlan; dispatched: false; readback: 'not_observed' }>(response)
 }
 
 
@@ -83,4 +92,13 @@ export async function approveTwinPlan(planHash: string, auditReason: string) {
     body: JSON.stringify({ auditReason }),
   })
   return parse<{ state: string; receipt: { stage: string; independentReadback: unknown }; projection?: OrganizationMemoryProjection }>(response)
+}
+
+export async function rejectTwinPlan(planHash: string, auditReason: string) {
+  const response = await fetch(`${platformUrl}/api/governed-execution/approvals/${encodeURIComponent(planHash)}/reject`, {
+    method: 'POST',
+    headers: await headers(),
+    body: JSON.stringify({ auditReason }),
+  })
+  return parse<{ state: string; dispatched: boolean }>(response)
 }
