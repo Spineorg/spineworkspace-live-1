@@ -104,3 +104,7 @@ through the operator boundary. Validate and plan the foundation without applying
 services. Then implement that workload's deterministic image, binding adapters, authenticated
 dispatch, authorization denial tests, acceptance journey, rollback evidence, and deployment
 ownership update in a separately reviewed change.
+
+## Amendment, 2026-12-12
+
+Neon Auth is retired. Clerk is the only identity provider, for people and AI hosts alike (founder decision, 12 December 2026), so the "transitional compatibility path" for Neon Auth described above no longer applies.
