@@ -1,0 +1,977 @@
+# Historical root name matches production. Do not deploy without an explicit env.
+# Remote dev publication requires a separately configured env.dev target.
+name = "spineworkspace-gateway"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2026-07-14"
+# enable_ctx_exports removed: default since 2025-11-17, specifying it is now an error.
+compatibility_flags = ["nodejs_compat"]
+
+# No custom-domain route at top level; this is not an isolated dev identity.
+# gateway.spineworkspace.com is owned exclusively by [env.prod].
+
+[[ratelimits]]
+name = "TENANT_RATE_LIMITER"
+namespace_id = "7941000"
+simple = { limit = 100, period = 60 }
+
+# ─── D1 Database (auth reads tenant/user records) ───
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# ─── Hyperdrive — pooled TCP to the Neon Business Context Spine ───
+# Config: spineworkspace-neon. Credentials live in the Hyperdrive config, not here.
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+id = "41b0649f6f274b589bccc9d2e6690637"
+
+
+# Observability — traces and logs
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# ─── Secrets from Cloudflare Secrets Store ───
+# Store ID: 1fd83fc5881e4cd296ae3c2fbe80693c
+# NOTE: FORTRESS_DATABASE_URL, FORTRESS_DATABASE_AUTH_TOKEN, TOKEN_ENCRYPTION_KEY
+# are regular Worker secrets via `wrangler secret put` (not secrets_store_secrets).
+
+# --- Webhook verification secrets ---
+
+
+
+
+
+
+
+# --- Descope (session validation) ---
+# [[secrets_store_secrets]]
+# binding = "DESCOPE_MANAGEMENT_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DESCOPE_MANAGEMENT_KEY_TEST"
+# HMAC key for edge-signed JWTs — env-bound, never a source literal.
+# [[env.prod.secrets_store_secrets]]
+# binding = "OAUTH_HS256_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_HS256_SECRET"
+# HMAC key for edge-signed JWTs — env-bound, never a source literal.
+# [[env.test.secrets_store_secrets]]
+# binding = "OAUTH_HS256_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_HS256_SECRET"
+# HMAC key for edge-signed JWTs — env-bound, never a source literal.
+# [[secrets_store_secrets]]
+# binding = "OAUTH_HS256_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_HS256_SECRET"
+
+# --- OAuth Provider Credentials (required by embedded Tenants service) ---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# OAUTH_PRIVATE_KEY — RS256 private key for JWT signing (fail-closed if missing)
+
+
+
+
+
+
+
+
+
+# ═══════════════════════════════════════════════
+# DEV (explicit `wrangler deploy --env dev` only)
+# Worker: spineworkspace-gateway-dev
+# The historical root also names production; never use bare wrangler deploy.
+# ═══════════════════════════════════════════════
+
+[env.dev]
+name = "spineworkspace-gateway-dev"
+
+[[env.dev.ratelimits]]
+name = "TENANT_RATE_LIMITER"
+namespace_id = "7941001"
+simple = { limit = 100, period = 60 }
+
+[vars]
+CANONICAL_REGISTRATION_TARGET = "hyperdrive:41b0649f6f274b589bccc9d2e6690637:platform.tenants:v1"
+OAUTH_ISSUER = "https://auth.spineworkspace.com"
+OAUTH_RESOURCE = "https://mcp.spineworkspace.com"
+ENVIRONMENT = "dev"
+TENANT_HEADER = "x-tenant-id"
+AI_GATEWAY_ID = "spineworkspace-ai-gateway"
+AI_GATEWAY_ACCOUNT_ID = "3b815e3cd31a7ce892c2c65ea8873387"
+# (dev) AI Gateway — was spineworkspace-ai-dev (non-existent); corrected to real gateway
+LOG_LEVEL = "debug"
+ENABLE_SIGNALS = "true"
+# Same compiled EffectiveConfig boot as env.test and env.prod. Unset authority stays legacy in code (G-26 fleet default is a separate activation).
+EFFECTIVE_CONFIG_AUTHORITY = "compiled"
+EFFECTIVE_CONFIG_USE_EMBEDDED = "true"
+ALLOWED_ORIGINS = "http://localhost:3099,http://localhost:5173,http://localhost:8786,https://app.spineworkspace.com,https://app.spineworkspace.com,https://preview.spineworkspace.com"
+
+# PUBLIC_FORM_ORIGINS — route-scoped, credential-less CORS for the two PUBLIC
+# form routes ONLY (POST /api/v1/public/contact, /api/v1/public/newsletter).
+# These are the marketing website origins; they are NOT in ALLOWED_ORIGINS and
+# get NO credentials and NO allowance on any other route. Local: the Next.js
+# marketing dev server. Never add localhost to the prod list.
+PUBLIC_FORM_ORIGINS = "http://localhost:3000"
+
+# Product identity is Neon Auth. The Descope project ID remains for legacy
+# host access-key and native MCP token verification until those paths migrate.
+# Development Neon Auth issuer (project square-cloud-14153916), isolated from
+# the production auth project long-lake-80169625 used by env.test and env.prod.
+# JWKS is this URL plus /.well-known/jwks.json. Matches Vercel Development
+# NEXT_PUBLIC_NEON_AUTH_URL so local dev tokens verify here and nowhere else.
+NEON_AUTH_URL = "https://ep-young-dream-b7m5yj7w.neonauth.c-13.us-east-1.aws.neon.tech/neondb/auth"
+DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt"
+
+# Service bindings to sibling Workers (dev instances)
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[services]]
+binding = "PIPELINE_MEMORY_REVIEW"
+service = "spineworkspace-pipeline"
+entrypoint = "MemoryReviewService"
+
+[[services]]
+binding = "AGENT_RUNTIME"
+service = "spineworkspace-agent-runtime"
+
+[[services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[services]]
+binding = "MCP_CONNECTOR"
+service = "spineworkspace-mcp-connector"
+
+[[services]]
+binding = "CONNECTOR_SYNC"
+service = "spineworkspace-connector-sync"
+
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+# Canonical Spine read plane — the Business Context route issues
+# /api/v1/spine/* reads through this binding; without it dev requests
+# reach an undefined fetcher and degrade to 503.
+[[services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[services]]
+binding = "BFF"
+service = "spineworkspace-workflow"
+
+[[services]]
+binding = "WEBHOOK_INGRESS"
+service = "spineworkspace-webhook-ingress"
+
+[[services]]
+binding = "MCP_POOL"
+service = "spineworkspace-mcp-pool"
+
+[[services]]
+binding = "DEV_MCP"
+service = "spineworkspace-dev-mcp"
+
+# MarketplaceInstallation state machine. Owns the governed onboarding sequence
+# for every entry channel (connected-tool OAuth, MCP workbench, plugin host).
+# consent_required is a governance gate; only this service enforces it.
+[[services]]
+binding = "MARKETPLACE_INSTALLATION"
+service = "spineworkspace-marketplace-installation"
+
+[[services]]
+binding = "HUB_CONTROLLER"
+service = "hub-controller-api"
+
+[[services]]
+binding = "ADMIN"
+service = "spineworkspace-admin"
+
+[[services]]
+binding = "BILLING"
+service = "spineworkspace-billing"
+
+[[services]]
+binding = "TENANTS"
+service = "spineworkspace-tenants"
+
+[[services]]
+binding = "FOLDER_WATCHER"
+service = "spineworkspace-folder-watcher"
+
+[[services]]
+binding = "HERMES"
+service = "spineworkspace-hermes"
+
+[[services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+# [[services]]
+# binding = "AGENT_REGISTRY"
+# service = "spineworkspace-agent-registry"
+
+# [[services]]
+# binding = "CONTINUITY"
+# service = "continuity"
+
+# F-V16: continuity assembler is a governed internal surface reached through
+# the Gateway trust boundary (the service verifies the Gateway assertion).
+[[services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+# Bounded active context assembly (G08) — forwards signed context-fetch requests.
+[[services]]
+binding = "CONTEXT_FETCH"
+service = "spineworkspace-context-fetch"
+
+# One Access — trusted claims producers for the projection boundary.
+# Co-hosted on this worker (see AuthorityResolver / AudienceResolver exports in
+# src/index.ts): the account is at the Workers plan limit, and the resolvers
+# must read the same tenant store this Gateway writes.
+[[services]]
+binding = "PROJECTION_AUTHORITY"
+service = "spineworkspace-gateway"
+entrypoint = "AuthorityResolver"
+
+[[services]]
+binding = "PROJECTION_AUDIENCE"
+service = "spineworkspace-gateway"
+entrypoint = "AudienceResolver"
+
+# [[services]]
+# binding = "LOADER"
+# service = "spineworkspace-loader"
+
+# [[services]]
+# binding = "STORE"
+# service = "spineworkspace-store"
+
+# [[services]]
+# binding = "SIGNALS"
+# service = "spineworkspace-signals"
+
+# [[services]]
+# binding = "TELEMETRY"
+# service = "spineworkspace-telemetry"
+
+# [[services]]
+# binding = "TWIN_ORCHESTRATOR"
+# service = "spineworkspace-twin-orchestrator"
+
+[[services]]
+binding = "INTEGRATION_MANAGEMENT_MCP"
+service = "spineworkspace-integration-management-mcp"
+
+# [[services]]
+# binding = "PROVIDER_MANAGEMENT_MCP"
+# service = "spineworkspace-provider-management-mcp"
+
+# Onboarding schema route (/api/v1/onboarding/schema) -> Schema AI's
+# /schema/versions endpoints, authenticated with SCHEMA_AI_INTERNAL_TOKEN on both
+# Workers. Locally the dev mesh runs schema-ai under this top-level name.
+[[services]]
+binding = "SCHEMA_AI"
+service = "spineworkspace-schema-ai"
+
+# [[services]]
+# binding = "TASK_MANAGEMENT"
+# service = "spineworkspace-task-management"
+
+# [[services]]
+
+# AI binding (routes through AI Gateway in code)
+[ai]
+binding = "AI"
+
+# KV for rate limiting + session cache
+[[kv_namespaces]]
+binding = "RATE_LIMITS"
+id = "2540bfdb552f42c7b2b5201186787b03"
+
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "e9653f2864d04f98894f56435a3a2fb3"
+
+[[kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[kv_namespaces]]
+binding = "SIGNAL_CACHE"
+id = "5afa97f0b0b548e99d7c9cf92e84cf00"
+
+[[kv_namespaces]]
+binding = "METRICS"
+id = "60991805587b49cbbc0fc3f66d928217"
+
+[[kv_namespaces]]
+binding = "OAUTH_STATE_KV"
+id = "8498704bf5ce4fcb869dfaf14336e338"
+
+# Custom domain for dev
+
+[dev]
+inspector_port = 9246
+port = 8786
+
+# ═══════════════════════════════════════════════
+# TEST ENVIRONMENT
+# Deploy: wrangler deploy --env=test
+# ═══════════════════════════════════════════════
+
+# Accepted wrangler warnings on env.test (decision 2026-10-09, until go-live):
+# ADMIN, BFF, BILLING, TENANTS, FOLDER_WATCHER, MCP_POOL and MARKETPLACE_INSTALLATION
+# are bound at the top level (dev) but intentionally NOT on env.test: their TEST
+# workers do not exist and will not be provisioned before go-live, and TEST must
+# never bind a prod worker. PROJECTION_AUTHORITY / PROJECTION_AUDIENCE are served
+# in-process on TEST (PROJECTION_INLINE_RESOLVERS). TEST gateway deploys therefore
+# run `pnpm run release:deploy -- --environment test --service gateway
+# --allow-wrangler-warnings`, only when the warning set is exactly these 9.
+# Any new warning is a real gap: fix it, do not widen this list.
+[env.test]
+name = "gateway-test"
+workers_dev = true
+routes = [
+  { pattern = "gateway.test.spineworkspace.com", custom_domain = true },
+  { pattern = "auth.test.spineworkspace.com", custom_domain = true },
+]
+
+[env.test.vars]
+CANONICAL_REGISTRATION_TARGET = "hyperdrive:833d7d40b45b4c529fd98e43cadbe4fa:platform.tenants:v1"
+OAUTH_ISSUER = "https://auth.test.spineworkspace.com"
+OAUTH_RESOURCE = "https://mcp.test.spineworkspace.com"
+AUTH_ISSUER = "https://auth.test.spineworkspace.com"
+AUTH_AUDIENCE = "https://app.test.spineworkspace.com"
+ENVIRONMENT = "test"
+TENANT_HEADER = "x-tenant-id"
+AI_GATEWAY_ID = "iw-cognition"
+AI_GATEWAY_ACCOUNT_ID = "3b815e3cd31a7ce892c2c65ea8873387"
+LOG_LEVEL = "info"
+ENABLE_SIGNALS = "true"
+# TEST lane: co-hosted AuthorityResolver/AudienceResolver on this worker (no external PA worker).
+# Inline entrypoints when ctx.exports loopback is unavailable; same process as gateway-test.
+PROJECTION_INLINE_RESOLVERS = "true"
+# Test-lane web shell (worker spineworkspace-web-test) origins are appended explicitly — TEST ONLY.
+ALLOWED_ORIGINS = "https://app.spineworkspace.com,https://app.spineworkspace.com,https://preview.spineworkspace.com,https://gateway.spineworkspace.com,http://localhost:3099,http://localhost:5173,http://localhost:8786,https://account-success.test.spineworkspace.com,https://technical-account-success.test.spineworkspace.com,https://businessops.test.spineworkspace.com,https://finance.test.spineworkspace.com,https://sales.test.spineworkspace.com,https://marketing.test.spineworkspace.com,https://content.test.spineworkspace.com,https://service.test.spineworkspace.com,https://productengineering.test.spineworkspace.com,https://personal.test.spineworkspace.com,https://humanresources.test.spineworkspace.com,https://legal.test.spineworkspace.com,https://support.test.spineworkspace.com,https://founderops.test.spineworkspace.com,https://ops.test.spineworkspace.com,https://onboarding.test.spineworkspace.com,https://activation.test.spineworkspace.com,https://platform.test.spineworkspace.com,https://marketplace.test.spineworkspace.com,https://connector.test.spineworkspace.com,https://app.test.spineworkspace.com"
+# TEST marketing may submit public forms, without credentialed API access.
+# marketing.test is a workbench domain; marketing-site.test is the product site.
+PUBLIC_FORM_ORIGINS = "http://localhost:3000,https://marketing-site.test.spineworkspace.com"
+# TEST lane identity is Descope project P3KIm (2026-10-06). Dev and prod stay on P3HJ until prod cutover.
+# Public Neon Auth issuer for project SpineWorkspace (long-lake-80169625),
+# branch main (br-shiny-cake-aw351ziq). JWKS is this URL plus /.well-known/jwks.json.
+# Trusted redirect domains: auth, app, apex, and www on spineworkspace.com.
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+CLERK_ISSUER = "https://clerk.spineworkspace.com"
+CLERK_API_URL = "https://api.clerk.com"
+CLERK_JWKS_URL = "https://clerk.spineworkspace.com/.well-known/jwks.json"
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsuc3BpbmV3b3Jrc3BhY2UuY29tJA"
+DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt"
+EFFECTIVE_CONFIG_AUTHORITY = "compiled"
+EFFECTIVE_CONFIG_USE_EMBEDDED = "true"
+TWIN_SERVICE_PRINCIPAL_ID = "svc:twin-orchestrator"
+
+# --- Descope (session validation) ---
+# TEST-scoped Secrets Store entry — the shared DESCOPE_MANAGEMENT_KEY entry is
+# bound by env.prod and carries the prod key, so TEST binds its own lane secret
+# (comment in store: "TEST lane only").
+# [[env.test.secrets_store_secrets]]
+# binding = "DESCOPE_MANAGEMENT_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DESCOPE_MANAGEMENT_KEY_TEST"
+
+# Private assertion shared with mcp-connector — authenticates the
+# gateway-forwarded actor headers (host tools facade, continuity bridge).
+# [[env.test.secrets_store_secrets]]
+# binding = "GATEWAY_CONNECTOR_AUTH_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "GATEWAY_CONNECTOR_AUTH_SECRET"
+
+# Signs context-fetch requests (same Secrets Store name as prod — one operator vault).
+# [[env.test.secrets_store_secrets]]
+# binding = "CONTEXT_FETCH_ASSERTION_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "CONTEXT_FETCH_ASSERTION_SECRET"
+
+# Governed capability chain on TEST (E2E-01 fix 1). Existing Secrets Store
+# entries, same names other services use — no new secrets, no value changes.
+# NANGO_SECRET_KEY: user-confirmed non-prod Nango environment (2026-10-09);
+# signs Nango-backed plans (resolvePlanSigningSecret) and enables provider
+# runtime resolution. SERVICE_SECRET: Govern → Hermes governed dispatch
+# (canDispatchViaGovernedChain). dev/prod gateway bindings intentionally unchanged.
+# [[env.test.secrets_store_secrets]]
+# binding = "NANGO_SECRET_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "NANGO_SECRET_KEY"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "SERVICE_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SERVICE_SECRET"
+
+# AI binding
+[env.test.ai]
+binding = "AI"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "PIPELINE_MEMORY_REVIEW"
+service = "pipeline-test"
+entrypoint = "MemoryReviewService"
+
+[[env.test.services]]
+binding = "AGENT_RUNTIME"
+service = "iw-agent-runtime-test"
+
+[[env.test.services]]
+binding = "INTELLIGENCE"
+service = "intelligence-test"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.test.services]]
+binding = "MCP_CONNECTOR"
+service = "mcp-connector-test"
+
+# CONNECTOR_SYNC: target restored live (connector-sync-test present in the
+# deployed inventory, 2026-10-08) — binding re-enabled to clear the wrangler
+# env.test warning that blocked the TEST gateway deploy.
+[[env.test.services]]
+binding = "CONNECTOR_SYNC"
+service = "connector-sync-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+# SPINE → spineworkspace-spine-test (services/spine [env.test]): the canonical
+# KPI/Signal/Work readers over the Neon TEST plane. Replaces the legacy
+# integratewise-spine-test worker, which has no /api/v1/spine/kpis|signals|work.
+[[env.test.services]]
+binding = "SPINE"
+service = "spineworkspace-spine-test"
+
+# Missing live worker (2026-10-05) — restore when workflow-test is provisioned
+# [[env.test.services]]
+# binding = "BFF"
+# service = "workflow-test"
+
+[[env.test.services]]
+binding = "WEBHOOK_INGRESS"
+service = "webhook-ingress-test"
+
+
+[[env.test.services]]
+binding = "HUB_CONTROLLER"
+service = "hub-controller-api-test"
+
+# Missing live worker (2026-10-05) — spineworkspace-admin-staging / integratewise-admin-staging absent
+# Do not bind prod spineworkspace-admin (breaks test isolation). Restore when staging exists.
+# [[env.test.services]]
+# binding = "ADMIN"
+# service = "spineworkspace-admin-staging"
+
+# Missing live worker (2026-10-05) — *-billing-staging absent; do not bind prod billing
+# [[env.test.services]]
+# binding = "BILLING"
+# service = "spineworkspace-billing-staging"
+
+# Missing live worker (2026-10-05) — *-tenants-staging / spineworkspace-tenants-test absent
+# [[env.test.services]]
+# binding = "TENANTS"
+# service = "spineworkspace-tenants-staging"
+
+# Missing live worker (2026-10-05) — folder-watcher-test absent (only folder-watcher-prod live)
+# [[env.test.services]]
+# binding = "FOLDER_WATCHER"
+# service = "folder-watcher-test"
+
+# Missing live worker (2026-10-05) — spineworkspace/integratewise mcp-pool-test absent (prod only)
+# [[env.test.services]]
+# binding = "MCP_POOL"
+# service = "spineworkspace-mcp-pool-test"
+
+# Missing live worker (2026-10-05) — marketplace-installation-test absent (prod only)
+# [[env.test.services]]
+# binding = "MARKETPLACE_INSTALLATION"
+# service = "spineworkspace-marketplace-installation-test"
+
+# TEST inventory reconciled 2026-10-27; bindings must match named targets.
+[[env.test.services]]
+binding = "INTEGRATION_MANAGEMENT_MCP"
+service = "spineworkspace-integration-management-mcp-test"
+[[env.test.services]]
+binding = "HERMES"
+service = "spineworkspace-hermes-test"
+
+# GOVERN → govern-test (services/govern [env.test]; live, D1 spineworkspace-spine-test).
+# Never bind prod spineworkspace-govern here. The governed Govern → Hermes chain
+# stays inert on TEST until SERVICE_SECRET is bound (canDispatchViaGovernedChain).
+[[env.test.services]]
+binding = "GOVERN"
+service = "govern-test"
+
+# [[env.test.services]] removed — target slated for deletion
+[[env.test.services]]
+binding = "CONTINUITY"
+service = "continuity-test"
+
+# [[env.test.services]] removed — target slated for deletion
+# [[env.test.services]] removed — target slated for deletion
+[[env.test.services]]
+binding = "SIGNALS"
+service = "spineworkspace-signals-test"
+
+# [[env.test.services]] removed — target slated for deletion
+[[env.test.services]]
+binding = "TWIN_ORCHESTRATOR"
+service = "twin-orchestrator-test"
+
+# [[env.test.services]] removed — target slated for deletion
+# [[env.test.services]] removed — target slated for deletion
+# [[env.test.services]] removed — target slated for deletion
+# [[env.test.services]] removed — target slated for deletion
+# CONTEXT_FETCH → context-fetch-test (isolated test worker; see
+# services/context-fetch/wrangler.toml [env.test]). Must NOT target the prod
+# worker spineworkspace-context-fetch.
+[[env.test.services]]
+binding = "CONTEXT_FETCH"
+service = "context-fetch-test"
+
+# SCHEMA_AI -> spineworkspace-schema-ai-test (services/schema-ai [env.test]).
+# Must NOT target the prod worker spineworkspace-schema-ai.
+[[env.test.services]]
+binding = "SCHEMA_AI"
+service = "spineworkspace-schema-ai-test"
+
+# PROJECTION_AUTHORITY / PROJECTION_AUDIENCE: co-hosted on gateway-test via
+# enable_ctx_exports + PROJECTION_INLINE_RESOLVERS (no self-service binding;
+# gateway-test#* fails at runtime without registry write).
+
+# [[env.test.services]] PROJECTION_AUDIENCE removed — use loopback/inline resolvers above.
+
+[[env.test.ratelimits]]
+name = "TENANT_RATE_LIMITER"
+namespace_id = "7941002"
+simple = { limit = 100, period = 60 }
+
+[[env.test.kv_namespaces]]
+binding = "RATE_LIMITS"
+id = "bf51e71dc0b845b9979fd66635a5ed0e"
+
+[[env.test.kv_namespaces]]
+binding = "SESSIONS"
+id = "e238944846654019a549a954cf736911"
+
+[[env.test.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "ef7c584a2a354e94b840a8e1b72b58be"
+
+[[env.test.kv_namespaces]]
+binding = "SIGNAL_CACHE"
+id = "df0dab8b742e43a4bc802cff97144ed8"
+
+[[env.test.kv_namespaces]]
+binding = "METRICS"
+id = "a7a042b7d5524b7594f0c27af51229a5"
+
+[[env.test.kv_namespaces]]
+binding = "OAUTH_STATE_KV"
+id = "b38db77644964ef185e445cf60a6fc26"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+# ─── Hyperdrive — pooled TCP to the Neon TEST branch ───
+# Config: spineworkspace-neon-test → cz-test branch of iw-evolutional-memory.
+# Isolated from the prod canonical pool (env.prod binds spineworkspace-neon)
+# per storage doctrine: test and prod never share canonical pools.
+[[env.test.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "833d7d40b45b4c529fd98e43cadbe4fa"
+
+# ═══════════════════════════════════════════════
+# PROD ENVIRONMENT
+# Deploy: wrangler deploy --env=prod
+# ═══════════════════════════════════════════════
+
+[env.prod]
+name = "spineworkspace-gateway"
+routes = [
+  { pattern = "gateway.spineworkspace.com", custom_domain = true },
+  { pattern = "auth.spineworkspace.com", custom_domain = true },
+]
+
+[env.prod.vars]
+# Nonsecret registration target identity. Keep in sync with the Hyperdrive
+# binding and bump the tenant schema revision if its registration contract changes.
+# A fresh binding/runtime still revalidates a completed registration.
+CANONICAL_REGISTRATION_TARGET = "hyperdrive:41b0649f6f274b589bccc9d2e6690637:platform.tenants:v1"
+OAUTH_ISSUER = "https://auth.spineworkspace.com"
+OAUTH_RESOURCE = "https://mcp.spineworkspace.com"
+ENVIRONMENT = "prod"
+MANAGED_CONNECTION_ENVIRONMENT = "production"
+TENANT_HEADER = "x-tenant-id"
+AI_GATEWAY_ID = "spineworkspace-ai-gateway"
+AI_GATEWAY_ACCOUNT_ID = "3b815e3cd31a7ce892c2c65ea8873387"
+LOG_LEVEL = "warn"
+ENABLE_SIGNALS = "true"
+
+# CORS allowlist — frontend origins that may call the gateway cross-origin.
+# Without this, the gateway sends no Access-Control-Allow-Origin, so the
+# browser blocks even 401 responses as a NetworkError (e.g. "Unable to Load Connectors").
+ALLOWED_ORIGINS = "https://platform.spineworkspace.com,https://app.spineworkspace.com,https://cs.spineworkspace.com,https://preview.spineworkspace.com,https://gateway.spineworkspace.com,https://archive-to-app-bridge-85.lovable.app,https://account-success.lovable.app,https://id-preview--801cd4e6-d812-43c6-809c-4a0bbb6bc210.lovable.app,https://id-preview--7961e42c-9b6e-465a-aaa1-e798fdba1f14.lovable.app,http://localhost:3099,http://localhost:5173,http://localhost:8786"
+
+# PUBLIC_FORM_ORIGINS (PROD) — the marketing website's real production hosts
+# ONLY (apex + www, per apps/marketing/wrangler.jsonc env.prod routes). These
+# get credential-less CORS on the two PUBLIC form routes and nothing else; they
+# are intentionally NOT in ALLOWED_ORIGINS. Never add localhost here. Empty this
+# value to roll back the public-form CORS grant.
+PUBLIC_FORM_ORIGINS = "https://spineworkspace.com,https://www.spineworkspace.com,https://account-success.spineworkspace.com,https://technical-account-success.spineworkspace.com,https://sales.spineworkspace.com,https://revops.spineworkspace.com,https://marketing.spineworkspace.com,https://content.spineworkspace.com,https://service.spineworkspace.com,https://support.spineworkspace.com,https://productengineering.spineworkspace.com,https://finance.spineworkspace.com,https://humanresources.spineworkspace.com,https://legal.spineworkspace.com,https://founderops.spineworkspace.com,https://businessops.spineworkspace.com,https://personal.spineworkspace.com,https://ops.spineworkspace.com"
+
+# Product identity is Neon Auth. The Descope project ID remains for legacy
+# host access-key and native MCP token verification until those paths migrate.
+# Public Neon Auth issuer for project SpineWorkspace (long-lake-80169625),
+# branch main (br-shiny-cake-aw351ziq). JWKS is this URL plus /.well-known/jwks.json.
+# Trusted redirect domains: auth, app, apex, and www on spineworkspace.com.
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+CLERK_ISSUER = "https://clerk.spineworkspace.com"
+CLERK_API_URL = "https://api.clerk.com"
+CLERK_JWKS_URL = "https://clerk.spineworkspace.com/.well-known/jwks.json"
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsuc3BpbmV3b3Jrc3BhY2UuY29tJA"
+DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt"
+EFFECTIVE_CONFIG_AUTHORITY = "compiled"
+EFFECTIVE_CONFIG_USE_EMBEDDED = "true"
+TWIN_SERVICE_PRINCIPAL_ID = "svc:twin-orchestrator"
+
+# Organization installations brokered by Vercel Connect. The Vercel `connect`
+# runtime authenticates with its project OIDC token; issuer, audience, subject,
+# project and team must all match. Connector and installation values are
+# identifiers, not credentials: tokens are minted only inside that Vercel
+# project. CONNECT_OPERATOR_TENANT_ID stays unset until the operator tenant is
+# confirmed, so binding fails closed (installation_unconfigured) until then.
+VERCEL_OIDC_ISSUER = "https://oidc.vercel.com/spineinnovtech-4270"
+CONNECT_SERVICE_AUDIENCE = "https://gateway.spineworkspace.com/internal/connect"
+CONNECT_SERVICE_SUBJECTS = "owner:spineinnovtech-4270:project:spineworkspace-live:environment:production"
+VERCEL_CONNECT_PROJECT_ID = "prj_aphJ2tBFllAtmWD2TRH4wNbW3ozz"
+VERCEL_CONNECT_OWNER_ID = "team_tO80yAzA2FhGVFvXl0k3lSZL"
+CONNECT_GITHUB_CONNECTOR_UID = "github/spineworkspace-live"
+CONNECT_GITHUB_OPERATOR_INSTALLATION_ID = "177736886"
+CONNECT_SYNC_INTERVAL_MINUTES = "360"
+
+# AI binding
+[env.prod.ai]
+binding = "AI"
+
+# ─── Hyperdrive — pooled TCP to the Neon Business Context Spine ───
+# Canonical write/read authority for prod (spineworkspace-neon). env.test binds
+# a separate isolated pool (spineworkspace-neon-test → cz-test branch) — test
+# and prod never share canonical pools.
+[[env.prod.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "41b0649f6f274b589bccc9d2e6690637"
+
+# Secrets Store Secrets for prod
+
+
+
+
+
+
+# --- Descope (session validation) ---
+# [[env.prod.secrets_store_secrets]]
+# binding = "DESCOPE_MANAGEMENT_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DESCOPE_MANAGEMENT_KEY_TEST"
+# [[env.prod.secrets_store_secrets]]
+# binding = "GATEWAY_CONNECTOR_AUTH_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "GATEWAY_CONNECTOR_AUTH_SECRET"
+# [[env.prod.secrets_store_secrets]]
+# binding = "OAUTH_PRIVATE_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "OAUTH_PRIVATE_KEY"
+# [[env.prod.secrets_store_secrets]]
+# binding = "STRIPE_WEBHOOK_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "STRIPE_WEBHOOK_SECRET"
+# [[env.prod.secrets_store_secrets]]
+# binding = "CONTEXT_FETCH_ASSERTION_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "CONTEXT_FETCH_ASSERTION_SECRET"
+
+# Clerk is the canonical browser identity authority. The Gateway validates its
+# session token and resolves tenant membership before any route is dispatched.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "PIPELINE_MEMORY_REVIEW"
+service = "spineworkspace-pipeline"
+entrypoint = "MemoryReviewService"
+
+[[env.prod.services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.prod.services]]
+binding = "MCP_CONNECTOR"
+service = "spineworkspace-mcp-connector"
+
+[[env.prod.services]]
+binding = "CONNECTOR_SYNC"
+service = "spineworkspace-connector-sync"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[env.prod.services]]
+binding = "BFF"
+service = "spineworkspace-workflow"
+
+[[env.prod.services]]
+binding = "AGENT_RUNTIME"
+service = "spineworkspace-agent-runtime"
+
+[[env.prod.services]]
+binding = "WEBHOOK_INGRESS"
+service = "spineworkspace-webhook-ingress"
+
+[[env.prod.services]]
+binding = "HUB_CONTROLLER"
+service = "hub-controller-api"
+
+[[env.prod.services]]
+binding = "ADMIN"
+service = "spineworkspace-admin"
+
+[[env.prod.services]]
+binding = "BILLING"
+service = "spineworkspace-billing"
+
+[[env.prod.services]]
+binding = "TENANTS"
+service = "spineworkspace-tenants"
+
+
+[[env.prod.services]]
+binding = "HERMES"
+service = "spineworkspace-hermes"
+
+[[env.prod.services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+# [[env.prod.services]] — AGENT_REGISTRY unbound: spineworkspace-agent-registry-prod not deployed (only -test deployed)
+# binding = "AGENT_REGISTRY"
+# service = "spineworkspace-agent-registry-prod"
+
+[[env.prod.services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[env.prod.services]]
+binding = "LOADER"
+service = "spineworkspace-loader"
+
+[[env.prod.services]]
+binding = "STORE"
+service = "spineworkspace-store"
+
+[[env.prod.services]]
+binding = "SIGNALS"
+service = "spineworkspace-signals"
+
+[[env.prod.services]]
+binding = "TELEMETRY"
+service = "spineworkspace-telemetry"
+
+[[env.prod.services]]
+binding = "TWIN_ORCHESTRATOR"
+service = "spineworkspace-twin-orchestrator"
+
+[[env.prod.services]]
+binding = "SCHEMA_AI"
+service = "spineworkspace-schema-ai"
+
+[[env.prod.services]]
+binding = "INTEGRATION_MANAGEMENT_MCP"
+service = "spineworkspace-integration-management-mcp"
+
+[[env.prod.services]]
+binding = "PROVIDER_MANAGEMENT_MCP"
+service = "spineworkspace-provider-management-mcp"
+
+# SCHEMA_AI (onboarding schema route) is bound in local dev and test. In prod it
+# stays commented until spineworkspace-schema-ai (services/schema-ai [env.prod])
+# is deployed, as this file does for every binding to an undeployed Worker
+# (TASK_MANAGEMENT below is the same). Until then the route answers
+# 503 schema_service_unavailable. Go-live order, in services/schema-ai/README.md:
+# D1 migrations, SCHEMA_AI_INTERNAL_TOKEN on both Workers, deploy schema-ai,
+# then uncomment this block and release the Gateway.
+# [[env.prod.services]]
+# binding = "SCHEMA_AI"
+# service = "spineworkspace-schema-ai"
+
+# [[env.prod.services]] — TASK_MANAGEMENT unbound: spineworkspace-task-management not deployed (only -test deployed)
+# binding = "TASK_MANAGEMENT"
+# service = "spineworkspace-task-management"
+
+[[env.prod.services]]
+binding = "FOLDER_WATCHER"
+service = "spineworkspace-folder-watcher"
+
+[[env.prod.services]]
+binding = "MCP_POOL"
+service = "spineworkspace-mcp-pool"
+
+[[env.prod.services]]
+binding = "DEV_MCP"
+service = "spineworkspace-dev-mcp"
+
+[[env.prod.services]]
+binding = "CONTEXT_FETCH"
+service = "spineworkspace-context-fetch"
+
+# One Access — trusted claims producers for the projection boundary.
+[[env.prod.services]]
+binding = "PROJECTION_AUTHORITY"
+service = "spineworkspace-gateway"
+entrypoint = "AuthorityResolver"
+
+[[env.prod.services]]
+binding = "PROJECTION_AUDIENCE"
+service = "spineworkspace-gateway"
+entrypoint = "AudienceResolver"
+
+[[env.prod.services]]
+binding = "MARKETPLACE_INSTALLATION"
+service = "spineworkspace-marketplace-installation"
+
+# Burst-safe authenticated traffic throttle, independent of IP/AI KV defenses.
+# This is per Cloudflare location, not an exact global usage/billing quota.
+[[env.prod.ratelimits]]
+name = "TENANT_RATE_LIMITER"
+namespace_id = "7941003"
+simple = { limit = 100, period = 60 }
+
+[[env.prod.kv_namespaces]]
+binding = "RATE_LIMITS"
+id = "2540bfdb552f42c7b2b5201186787b03"
+
+[[env.prod.kv_namespaces]]
+binding = "SESSIONS"
+id = "e9653f2864d04f98894f56435a3a2fb3"
+
+[[env.prod.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.kv_namespaces]]
+binding = "SIGNAL_CACHE"
+id = "5afa97f0b0b548e99d7c9cf92e84cf00"
+
+[[env.prod.kv_namespaces]]
+binding = "METRICS"
+id = "60991805587b49cbbc0fc3f66d928217"
+
+[[env.prod.kv_namespaces]]
+binding = "OAUTH_STATE_KV"
+id = "8498704bf5ce4fcb869dfaf14336e338"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Producer only: organization installation records enter Pipeline through its
+# scoped admission path (workspace, binding and deterministic envelope).
+[[env.prod.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+# env.prod FILES removed — R2 not enabled on this account (10136) and no code
+# references env.FILES. Restore when R2 is activated.
