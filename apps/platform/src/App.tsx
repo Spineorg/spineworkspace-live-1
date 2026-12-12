@@ -160,6 +160,7 @@ export default function App() {
       case 'bindings': return <BindingsPage />
       case 'hosts': return <HostsPage />
       case 'memory': return <MemoryPage />
+      case 'fabric': return <ProfileToolkitPage />
       case 'bundles': return <BundlesPage />
       case 'twin': return <TwinPage />
       case 'approvals': return <ApprovalsPage />
@@ -193,7 +194,6 @@ export default function App() {
       case 'workbench': return <Suspense fallback={<div className="flow-page">Loading Workbench…</div>}><WorkbenchAppLazy /></Suspense>
       case 'customer-zero': return <Suspense fallback={<div className="flow-page">Loading Customer Zero…</div>}><CustomerZeroWorkspaceLazy /></Suspense>
       case 'work-dashboard': return <WorkDashboardPage />
-      case 'profile-toolkit': return <ProfileToolkitPage />
       default: return <GenericModulePage routeId={routeId} />
     }
   })()

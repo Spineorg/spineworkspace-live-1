@@ -131,7 +131,7 @@ test('all four Develop and Consume modules are registered with real screens', ()
     assert(existsSync(join(root, `apps/platform/src/flow/${page}`)), `${page} is missing`)
   }
   const count = (registry.match(/module\('/g) || []).length
-  assert.equal(count, 77)
+  assert.equal(count, 76)
   assert(registry.includes("if (flow === 'develop') return ['sdk-manager', 'schema-registry', 'entity360', 'documentation']"))
 })
 

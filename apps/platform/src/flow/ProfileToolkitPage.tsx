@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { BookOpen, Building2, GitBranch, RefreshCw, ShieldCheck, UserRound } from 'lucide-react'
 import { trpc } from '../providers/trpc'
 import { useFlow } from './context'
+import { moduleRows } from './OperatePages'
 import { Button, DataTable, DefinitionList, Notice, PageHeader, Panel, Pill, Tabs } from './ui'
 
-const sections = ['Books', 'Lifecycle hooks', 'Sync projections']
+const sections = ['Books', 'Lifecycle hooks', 'Sync projections', 'Canonical records']
 
 export function ProfileToolkitPage() {
   const { navigate } = useFlow()
@@ -21,7 +22,7 @@ export function ProfileToolkitPage() {
   return <div className="flow-page">
     <PageHeader
       eyebrow="Context & Twin · Profile toolkit"
-      title="Books, hooks and sync for every profile"
+      title="Book of Records & Profile Toolkit"
       description="Inspect organization and personal memory through one revisioned, evidence-scoped projection. Private and shared memory remain separate, and nothing here writes canonical truth."
       actions={<div className="compact-segment" aria-label="Profile scope">
         <button className={kind === 'organization' ? 'active' : ''} onClick={() => setKind('organization')}><Building2 size={14} />Organization</button>
@@ -106,6 +107,13 @@ export function ProfileToolkitPage() {
             item.outbound,
           ])}
         />}
+      </Panel>}
+
+      {section === 'Canonical records' && <Panel title="Canonical Fabric records" meta="Existing Fabric registry preserved inside the consolidated flow">
+        <DataTable
+          headers={['Name / ID', 'Scope / source', 'Evidence / revision', 'State']}
+          rows={moduleRows.fabric.map(row => [<span className="primary-cell"><strong>{row[0]}</strong><small>Sample registry entry</small></span>, row[1], row[2], <Pill>{row[3]}</Pill>])}
+        />
       </Panel>}
     </>}
   </div>
