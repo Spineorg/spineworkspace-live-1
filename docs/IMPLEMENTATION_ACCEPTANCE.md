@@ -55,6 +55,7 @@ Customer Zero is the first tenant of the unified Platform, embedded at `#/platfo
 - Google Cloud: 31 source assertions and 6 repository tests passed.
 - Python agent: 10 unit tests passed.
 - Release manifests, skill index, deployment contracts, security suite, and consolidation suite: passed.
+- CI contracts: GitHub Actions and Bitbucket Pipelines use frozen installs and moderate-or-higher audit gates. The Docker smoke path includes a disposable Compose stack, real migration bundle, readiness checks, and cleanup. Runner execution is not observed in this sandbox.
 - Browser checks: unified Work Dashboard, Workbench, Customer Zero, Service Management, Kimi observation, and responsive layouts passed with no browser errors or horizontal overflow. Profile Toolkit Organization/Personal switching, Books/Hooks/Sync tabs, book inspection, Personal empty state, and approval navigation also passed at desktop and 375px widths with zero console errors.
 
-No production deployment, live tenant OAuth, payment collection, Terraform apply, Google ADK integration, or canonical reconciliation is claimed by this acceptance record.
+No production deployment, live tenant OAuth, payment collection, Terraform apply, Google ADK integration, canonical reconciliation, or successful GitHub-hosted/Bitbucket runner execution is claimed by this acceptance record.
