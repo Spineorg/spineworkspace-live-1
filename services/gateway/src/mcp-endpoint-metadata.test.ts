@@ -2,7 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
 import gateway from "./index";
-import connector from "../../mcp-connector/src/index";
+// The live spineworkspace-mcp-connector Worker. Canonical names it src/index; here src/index is the Node app.
+import connector from "../../mcp-connector/src/worker";
 import { signJWT } from "./lib/jwt";
 
 afterEach(() => vi.unstubAllGlobals());
