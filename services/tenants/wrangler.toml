@@ -1,0 +1,102 @@
+name = "spineworkspace-tenants"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# ─── D1 Database (tenants, tenant_users, workspaces) ───
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+migrations_dir = "migrations"
+
+# ─── Secrets from Cloudflare Secrets Store ───
+# Store ID: 1fd83fc5881e4cd296ae3c2fbe80693c (see docs/SECRETS_STORE_SETUP.md)
+# Tenants is a separate authority reached by Gateway's TENANTS binding.
+# CONTEXT_GATEWAY_ASSERTION_SECRET must already be provisioned on this Worker
+# with the same value as Gateway's TENANTS_GATEWAY_ASSERTION_SECRET. Release
+# preflight checks binding metadata; it does not create or expose credentials.
+
+# --- Secrets from Cloudflare Secrets Store (commented out until store provisioned) ---
+# Store ID: 1fd83fc5881e4cd296ae3c2fbe80693c
+
+# Legacy OAuth state and sync bindings were unused after those routes moved to
+# their retained owners. This removes declarations only, never remote resources.
+
+[env.test]
+# Test-lane D1 — same id as gateway [env.test] (UAT / gateway-test).
+# Apply migrations: wrangler d1 migrations apply spineworkspace-spine-test --remote --env test
+name = "spineworkspace-tenants-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+# Retired OAuth/sync paths use their retained owners; no broker binding is created.
+kv_namespaces = []
+services = []
+
+[env.test.vars]
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+migrations_dir = "migrations"
+
+[env.staging]
+name = "spineworkspace-tenants-staging"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+migrations_dir = "migrations"
+
+[env.production]
+name = "spineworkspace-tenants"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+kv_namespaces = []
+services = []
+
+[env.production.vars]
+ENVIRONMENT = "production"
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+migrations_dir = "migrations"
+
+[env.prod]
+name = "spineworkspace-tenants"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+kv_namespaces = []
+services = []
+
+[env.prod.vars]
+ENVIRONMENT = "production"
+NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+migrations_dir = "migrations"
+
+[dev]
+inspector_port = 9257
+port = 8797
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
