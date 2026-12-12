@@ -1,6 +1,6 @@
 # Spine Platform consolidation and integration ledger
 
-Last verified: 2026-12-11T17:09:31Z (2026-12-12T01:09:31+08:00)
+Last verified: 2026-12-12T13:37:52Z (2026-12-12T21:37:52+08:00)
 
 ## Purpose and boundaries
 
@@ -128,9 +128,16 @@ The skipped Pipeline tests require real PostgreSQL test configuration. They must
 - Authenticated GitHub read access independently observed target remote head `83bdd71045cd5136ba5711f166368efe2231240c` before the local commit.
 - Shell-based fetch/push could not authenticate to the private repository over HTTPS, and no usable SSH key or GitHub CLI session is available. Therefore the local commit is verified and ready, but remote publication is not claimed in this ledger.
 
+## Publication completed — 2026-12-12
+
+- Full consolidated history is published on branch `consolidated-spine-platform` at commit `654c9ff678e3f9f06d419874c235a481e489957c`. No force-push or main-branch merge was performed.
+- Independent GitHub readback confirms that branch head and key source hashes match the local commit exactly, including the architecture decision register and Kimi host connector.
+- `b320bc7`, `8b24aec`, `8ac2ee8`, and `654c9ff` are all present in that published history. The remote `main` branch remains unchanged at `83bdd710` until separate review and merge approval.
+- The Kimi host fixture is independently verified on `kimi-host-observation-ae016851` with source blob `43b0b6df1d0e90f9222e06032c537ff9dfdb8646` and commit `42831dfe4ec40ae140f55ceee4ad445b5254307a`.
+
 ## Evidence not established by this batch
 
-- No remote push or remote-tree match is established for `b320bc7f747d8849e106b04efa9e53e83c8fc98b`.
+- No merge into remote `main`, production deployment, or production reconciliation is established.
 - No Replit pull, conflict resolution, or Replit publication occurred; the Replit connection is unavailable.
 - No remote push is implied by a local commit or by authenticated read access to GitHub.
 - No Cloudflare token replacement, production mutation, new deployment, or canonical promotion occurred in this batch.
@@ -141,11 +148,10 @@ The skipped Pipeline tests require real PostgreSQL test configuration. They must
 
 ## Next controlled steps
 
-1. Commit this verified runtime consolidation locally and publish through an authenticated, non-force path that preserves remote commit `83bdd710` and all later remote changes.
-2. Independently compare the published remote tree and rerun the public 29-tool parity check against that source.
-3. Finish and separately preview the standalone Service Management application.
-4. Resume the bottom-to-top build only after consolidation: runtime/memory fabric, model and agent runtime, Agentic Home, connectors/integrations/MCP federation, then Workbench and solutions.
-5. Reconcile genuine Replit changes only after Replit is reconnected and its current state can be inspected.
+1. Review `consolidated-spine-platform` for a separately approved pull request into `main`; do not merge automatically.
+2. Save and verify the unified application preview while keeping preview and production activation separate.
+3. Resume the bottom-to-top build from the consolidated source: runtime/memory fabric, model and agent runtime, Agentic Home, connectors/integrations/MCP federation, then Workbench and solutions.
+4. Reconcile genuine Replit changes only after Replit is reconnected and its current state can be inspected.
 
 
 ## Unified application and directory consolidation — 2026-12-12
