@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import './App.css'
+import './workbench/index.css'
 import { FlowContext, type Connection, type Execution, type GovernedProposalInput, type Proposal, type WorkspaceScope } from './flow/context'
 import type { GatewayObservation, RuntimeProfile } from '../contracts/platform'
 import { moduleRegistry } from './flow/data'
@@ -19,7 +20,12 @@ import { MarketplacePage } from './flow/MarketplacePage'
 import { BillingPage } from './flow/BillingPage'
 import { MappingStudioPage } from './flow/MappingStudioPage'
 import { ServiceManagementPage } from './flow/ServiceManagementPage'
+import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
+import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
 import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
+
+const WorkbenchAppLazy = lazy(() => import('./workbench/WorkbenchApp'))
+const CustomerZeroWorkspaceLazy = lazy(() => import('./workbench/CustomerZeroWorkspace'))
 
 function routeFromHash() {
   if (window.location.hash.startsWith('#/onboarding')) return 'onboarding'
@@ -28,6 +34,8 @@ function routeFromHash() {
   if (window.location.hash.startsWith('#/welcome')) return 'welcome'
   if (window.location.hash.startsWith('#/platform/module-index')) return 'module-index'
   if (window.location.hash.startsWith('#/platform/workspace-handoff')) return 'workspace-handoff'
+  if (window.location.hash.startsWith('#/workbench')) return 'workbench'
+  if (window.location.hash.startsWith('#/customer-zero')) return 'customer-zero'
   const match = window.location.hash.match(/^#\/platform\/([^/?]+)/)
   if (match && moduleRegistry.some(item => item.id === match[1])) return match[1]
   return 'welcome'
@@ -157,6 +165,7 @@ export default function App() {
       case 'audit': return <AuditPage />
       case 'observability': return <ObservabilityPage />
       case 'services': return <ServiceManagementPage />
+      case 'architecture-decisions': return <ArchitectureDecisionsPage />
       case 'access': return <AccessPage />
       case 'apps': return <AppsPage />
       case 'sdk-manager': return <SdkManagerPage />
@@ -178,6 +187,9 @@ export default function App() {
       case 'login': return <OneAuthPage />
       case 'accept-invite': return <InvitationPage />
       case 'workspace-handoff': return <WorkspaceHandoffPage />
+      case 'workbench': return <Suspense fallback={<div className="flow-page">Loading Workbench…</div>}><WorkbenchAppLazy /></Suspense>
+      case 'customer-zero': return <Suspense fallback={<div className="flow-page">Loading Customer Zero…</div>}><CustomerZeroWorkspaceLazy /></Suspense>
+      case 'work-dashboard': return <WorkDashboardPage />
       default: return <GenericModulePage routeId={routeId} />
     }
   })()

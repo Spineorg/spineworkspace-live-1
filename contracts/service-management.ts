@@ -82,6 +82,11 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     contract: 'provider-neutral-billing.v1', version: 'manifest', health: '/health', readiness: '/health/ready', source: 'service_manifest',
     dependencies: [{ serviceId: 'platform', relationship: 'runtime', detail: 'PLATFORM_BILLING_URL billing application lifecycle' }],
   },
+  'spine-guide': {
+    kind: 'microservice', layer: 'Capability', description: 'Engineering Delivery Copilot with deterministic metadata tools.', packageName: 'spine-guide', port: 8080,
+    contract: 'spine-guide.v1', version: '0.1.0', health: null, readiness: null, source: 'service_manifest',
+    dependencies: [],
+  },
   database: {
     kind: 'infrastructure', layer: 'Infrastructure', description: 'MySQL 8.4 persistence resource used by deployment manifests.', packageName: 'mysql:8.4', port: 3306,
     contract: 'mysql.v8.4', version: '8.4', health: null, readiness: null, source: 'deployment_manifest', dependencies: [],
@@ -102,17 +107,18 @@ export type DeploymentRunner = {
 
 const deployableServiceIds = ['platform', 'marketing', 'workbench', 'gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
 const microserviceIds = ['gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
+const containerBuildableIds = ['spine-guide']
 
 export const deploymentRunners: DeploymentRunner[] = [
   {
     id: 'node-development', label: 'Node development processes', kind: 'local_process', environment: 'Development', serviceIds: deployableServiceIds,
     coverage: 'full', evidence: 'declared', command: 'npx --yes pnpm@9.15.9 -r --parallel dev',
-    note: 'Package development commands and default ports are declared. Running processes are not inferred.',
+    note: 'Package development commands and default ports are declared. Running processes are not inferred. Python services are not started by pnpm.',
   },
   {
     id: 'docker-compose-prod', label: 'Docker Compose production profile', kind: 'container', environment: 'Production / self-hosted', serviceIds: [...deployableServiceIds, 'database'],
-    coverage: 'full', evidence: 'declared', command: 'docker compose -f infra/docker/docker-compose.prod.yml up --build',
-    note: 'Includes all applications, eight microservices, and MySQL. Container health must be observed independently.',
+    coverage: 'partial', evidence: 'declared', command: 'docker compose -f infra/docker/docker-compose.prod.yml up --build',
+    note: 'Includes all Node applications, eight microservices, and MySQL. spine-guide is not wired in docker-compose.prod.yml yet. Container health must be observed independently.',
   },
   {
     id: 'replit-autoscale', label: 'Replit autoscale runner', kind: 'cloud_runtime', environment: 'Replit', serviceIds: ['platform'],
@@ -135,9 +141,9 @@ export const deploymentRunners: DeploymentRunner[] = [
     note: 'The root preview package starts the Platform application. This is a preview runner, not production activation.',
   },
   {
-    id: 'buildx-cloud', label: 'Docker Buildx Cloud', kind: 'build_job', environment: 'Cloud build', serviceIds: deployableServiceIds,
+    id: 'buildx-cloud', label: 'Docker Buildx Cloud', kind: 'build_job', environment: 'Cloud build', serviceIds: [...deployableServiceIds, ...containerBuildableIds],
     coverage: 'full', evidence: 'declared',
-    note: 'Build-only runner for declared image builds. A completed image build does not prove an active service runner.',
+    note: 'Build-only runner for declared image builds. spine-guide has a Dockerfile but is not verified in docker-compose.prod.yml. A completed image build does not prove an active service runner.',
   },
 ]
 

@@ -1,13 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 const root = new URL('..', import.meta.url).pathname
-const main = readFileSync(join(root, 'infra/gcp/main.tf'), 'utf8')
-const variables = readFileSync(join(root, 'infra/gcp/variables.tf'), 'utf8')
+const terraformRoot = join(root, 'infra/gcp/terraform')
 const readme = readFileSync(join(root, 'infra/gcp/README.md'), 'utf8')
+
+const terraformFiles = readdirSync(terraformRoot)
+  .filter(name => name.endsWith('.tf'))
+  .sort()
+
+const allTerraform = terraformFiles
+  .map(name => readFileSync(join(terraformRoot, name), 'utf8'))
+  .join('\n')
+
+const variables = readFileSync(join(terraformRoot, 'variables.tf'), 'utf8')
 
 test('Google Cloud foundation passes the repository validator', () => {
   const result = spawnSync(process.execPath, ['tools/gcp-validate.mjs'], { cwd: root, encoding: 'utf8' })
@@ -15,27 +24,37 @@ test('Google Cloud foundation passes the repository validator', () => {
   assert(result.stdout.includes('validated'))
 })
 
+test('Terraform root is split into reviewable modular files', () => {
+  assert(terraformFiles.length >= 5, `Expected at least 5 .tf files, found ${terraformFiles.length}`)
+  assert(terraformFiles.includes('main.tf'))
+  assert(terraformFiles.includes('variables.tf'))
+  assert(terraformFiles.includes('outputs.tf'))
+  assert(terraformFiles.includes('versions.tf'))
+  assert(terraformFiles.includes('cloud_run.tf'))
+  assert(terraformFiles.includes('iam.tf'))
+})
+
 test('Cloud Run is optional and anonymous access is disabled by default', () => {
-  assert(variables.includes('default     = {}'))
-  assert(variables.includes('default     = false'))
-  assert(main.includes('for_each = local.cloud_run_services'))
-  assert(main.includes('for_each = var.allow_unauthenticated ? local.cloud_run_services : {}'))
+  assert(/variable "services"[\s\S]*?default\s*=\s*\{\}/.test(variables))
+  assert(variables.includes('invoker_members    = optional(set(string), [])'))
+  assert(!/allUsers|allAuthenticatedUsers/.test(allTerraform))
+  assert(allTerraform.includes('for_each = var.services'))
 })
 
 test('Google Cloud foundation uses references and identities rather than secrets or keys', () => {
-  assert(main.includes('secret_key_ref'))
-  assert(main.includes('google_iam_workload_identity_pool'))
-  assert(main.includes('roles/iam.workloadIdentityUser'))
-  assert(!main.includes('google_service_account_key'))
-  assert(!main.includes('google_secret_manager_secret_version'))
-  assert(!main.includes('secret_string'))
+  assert(allTerraform.includes('secret_key_ref'))
+  assert(allTerraform.includes('google_iam_workload_identity_pool'))
+  assert(allTerraform.includes('roles/iam.workloadIdentityUser'))
+  assert(!allTerraform.includes('google_service_account_key'))
+  assert(!allTerraform.includes('google_secret_manager_secret_version'))
+  assert(!allTerraform.includes('secret_string'))
 })
 
 test('Bitbucket OIDC is scoped to the declared workspace and repository', () => {
-  assert(main.includes('pipelines-config/identity/oidc'))
-  assert(main.includes('allowed_audiences'))
-  assert(main.includes('attribute.repository'))
-  assert(main.includes('roles/iam.workloadIdentityUser'))
+  assert(allTerraform.includes('pipelines-config/identity/oidc'))
+  assert(allTerraform.includes('allowed_audiences'))
+  assert(allTerraform.includes('attribute.repository_uuid'))
+  assert(allTerraform.includes('roles/iam.workloadIdentityUser'))
 })
 
 test('runtime migration preserves Cloudflare, Neon, and Clerk/One Access boundaries', () => {

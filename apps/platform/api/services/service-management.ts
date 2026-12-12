@@ -6,6 +6,7 @@ import fabricManifest from "../../../../services/spine-fabric/service.json";
 import executionManifest from "../../../../services/execution/service.json";
 import mcpConnectorManifest from "../../../../services/mcp-connector/service.json";
 import paymentGatewayManifest from "../../../../services/payment-gateway/service.json";
+import spineGuideManifest from "../../../../services/spine-guide/service.json";
 import {
   deploymentRunners,
   serviceBlueprints,
@@ -35,6 +36,7 @@ const manifests: Record<string, ServiceManifest> = {
   execution: executionManifest,
   "mcp-connector": mcpConnectorManifest,
   "payment-gateway": paymentGatewayManifest,
+  "spine-guide": spineGuideManifest,
 };
 
 const applicationManifests: Record<string, ServiceManifest> = {
@@ -44,12 +46,14 @@ const applicationManifests: Record<string, ServiceManifest> = {
   database: { name: "database", owner: "Data Platform", contract: "mysql.v8.4", version: "8.4", entry: "infra/docker/docker-compose.prod.yml" },
 };
 
-const serviceOrder = ["platform", "marketing", "workbench", "gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway", "database"];
+const serviceOrder = ["platform", "marketing", "workbench", "gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway", "spine-guide", "database"];
 
 function emptyObservation(serviceId: string): ServiceObservation {
+  const blueprint = serviceBlueprints[serviceId];
+  const unsupported = blueprint ? !blueprint.health && !blueprint.readiness : false;
   return {
     serviceId,
-    state: serviceId === "database" ? "unsupported" : "not_configured",
+    state: unsupported ? "unsupported" : "not_configured",
     configured: false,
     observedAt: null,
     health: null,

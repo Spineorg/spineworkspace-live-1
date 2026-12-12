@@ -268,7 +268,7 @@ export function ServiceManagementPage() {
         Health probes use only operator-configured server-side URLs. No arbitrary browser URL input, credential forwarding, process control, or fabricated runner state.
       </Notice>
       <div className="metric-grid">
-        <Metric label="Microservices" value={String(services.filter((service) => service.kind === "microservice").length)} note="Eight service manifests" source="Service inventory" />
+        <Metric label="Microservices" value={String(services.filter((service) => service.kind === "microservice").length)} note={`${services.filter((service) => service.kind === "microservice").length} service manifests`} source="Service inventory" />
         <Metric label="Applications" value={String(services.filter((service) => service.kind === "application").length)} note="Platform, Marketing, Workbench" source="Application inventory" />
         <Metric label="Observed reachable" value={String(observedCount)} note={`${issueCount} needing attention`} source="On-demand probes" />
         <Metric label="Runner bindings" value={String(inventory?.runners.length ?? 0)} note={`${inventory?.workloads.length ?? 0} internal workloads`} source="Deployment declarations" />

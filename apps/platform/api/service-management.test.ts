@@ -46,8 +46,9 @@ describe("service management inventory", () => {
       "execution",
       "mcp-connector",
       "payment-gateway",
+      "spine-guide",
     ]);
-    expect(inventory.services).toHaveLength(12);
+    expect(inventory.services).toHaveLength(13);
     expect(inventory.runners.map((runner) => runner.id)).toContain("docker-compose-prod");
     expect(inventory.workloads.map((runner) => runner.id)).toContain("agent-runner");
   });
@@ -70,6 +71,8 @@ describe("service management inventory", () => {
     expect(inventory.observationPolicy.history).toBe("not_persisted");
     expect(inventory.services.find((service) => service.id === "gateway")?.observation.state).toBe("not_configured");
     expect(inventory.services.find((service) => service.id === "database")?.observation.state).toBe("unsupported");
+    expect(inventory.services.find((service) => service.id === "spine-guide")?.observation.state).toBe("unsupported");
+    expect(inventory.services.find((service) => service.id === "spine-guide")?.runnerIds).toContain("buildx-cloud");
   });
 });
 

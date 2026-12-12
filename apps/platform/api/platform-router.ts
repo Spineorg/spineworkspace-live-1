@@ -11,6 +11,7 @@ import { integrationManifest } from "./services/integration";
 import { getServiceManagementInventory, probeServices } from "./services/service-management";
 import { executeCloudflareAction, getCloudflareInventory, planCloudflareAction } from "./services/cloudflare";
 import { delegateModelTask, getModelDelegation, getModelDelegationCatalog, listModelDelegations } from "./services/model-delegation";
+import { getArchitectureDecisions } from "./services/architecture-decisions";
 
 const profileSchema = z.enum(["development", "customer_zero", "external"]);
 const onboardingSchema = z.object({
@@ -84,6 +85,9 @@ export const platformRouter = createRouter({
   mappingStudio: createRouter({
     catalog: publicQuery.query(() => mappingCatalog()),
     preview: publicQuery.input(mappingPreviewSchema).mutation(({ input }) => mappingPreview(input)),
+  }),
+  architecture: createRouter({
+    decisions: publicQuery.query(() => getArchitectureDecisions()),
   }),
   serviceManagement: createRouter({
     inventory: publicQuery.query(() => getServiceManagementInventory()),

@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router'
 import SiteShell from './components/SiteShell'
 import Company from './pages/Company'
+import Dashboard from './pages/Dashboard'
 import Home from './pages/Home'
 import NotFound from './pages/NotFound'
 import Platform from './pages/Platform'
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="/workbench" element={<Workbench />} />
         <Route path="/solutions" element={<Solutions />} />
         <Route path="/company" element={<Company />} />
+        <Route path="/dashboard/*" element={<Dashboard />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </SiteShell>

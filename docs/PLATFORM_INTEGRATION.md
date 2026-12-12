@@ -146,3 +146,44 @@ The skipped Pipeline tests require real PostgreSQL test configuration. They must
 3. Finish and separately preview the standalone Service Management application.
 4. Resume the bottom-to-top build only after consolidation: runtime/memory fabric, model and agent runtime, Agentic Home, connectors/integrations/MCP federation, then Workbench and solutions.
 5. Reconcile genuine Replit changes only after Replit is reconnected and its current state can be inspected.
+
+
+## Unified application and directory consolidation — 2026-12-12
+
+The scattered worktrees, applications, recovered runtimes, QA evidence, and generated artifacts have now been classified and reconciled. The canonical source is one operations application at `apps/platform`, with compatibility surfaces and services in the same monorepo. After verification, the canonical directory itself is renamed to `/mnt/agents/output/app`; its Git history remains in `/mnt/agents/output/.work/spineworkspace.git`.
+
+### Source disposition ledger
+
+| Original directory | Disposition |
+| --- | --- |
+| `app` (standalone Service Management) | Confirmed duplicate of the canonical Service Management surface and adapters. Preserved as `archive/backups/service-management-standalone`; the active surface remains in Platform. |
+| `spine-guide` | Merged as `services/spine-guide`, with a repository-relative root, service manifest, Buildx runner, and honest unsupported health state. Original preserved as `archive/sources/spine-guide-original`. |
+| `first-agent` | Empty; preserved as `archive/backups/first-agent-empty`. |
+| `customer-zero-qa` | QA evidence only; preserved as `archive/qa/customer-zero`. |
+| `1a2627a3-2ae2-894a-8000-0f40faca6db3` | Activation Center recommendations merged into `docs/planning`. |
+| Pitch Deck project and screenshots | Generated commercial assets; preserved under `archive/assets`. |
+| `spine_gtm_work` | GTM source and generated QA artifacts; preserved as `archive/assets/gtm-work`. |
+| `SpineWorkspace-Live` | Selectively reviewed. The older Agentic Home is a placeholder, Admin depends on missing packages, and the 400-screen registry is a design archive rather than a compatible runtime. Generic vendored skills and outdated brand/domain rules were not activated. Original preserved as `archive/sources/nextjs-workspace-overlay`. |
+| `spineworkspace-live-1` | Canonical application and runtime source. Platform now embeds Workbench, Customer Zero, Service Management, and Work Dashboard. |
+| `google-cloud-runtime` | Modular Terraform, ADR, and evidence consolidated under `infra/gcp/terraform` and `docs`. Original preserved as `archive/sources/google-cloud-runtime-original`; the older compressed root is preserved as `archive/backups/gcp-root-before-unification`. |
+| `app-standalone-backup` | Older marketing backup; preserved as `archive/backups/marketing-standalone-backup`. |
+| `websites` | Full dashboard data, component, styles, PWA assets, and public artifacts merged. Shared data now lives in `apps/platform/src/work-dashboard/data.ts`; original preserved as `archive/sources/marketing-work-dashboard-original`. |
+| `.work` recovery directories | Already-incorporated mapping snippets, previous previews, original sources, and QA moved into `archive/backups`, `archive/sources`, or `archive/qa`. Bare Git metadata remains in `.work`. |
+
+### Unified application structure
+
+- `apps/platform` is the single operations application with 74 registered modules, including Workbench, Customer Zero, Service Management, and Work Dashboard.
+- `apps/platform/src/workbench` owns the Workbench implementation and its same-origin API client. `apps/workbench` is only a thin compatibility wrapper with re-exports.
+- `apps/platform/src/work-dashboard/data.ts` is the single business/work dashboard data source. Platform and Marketing render separate projections of the same goals, KPIs, workstreams, deliverables, financial plan, launch gates, and source map.
+- `services/spine-guide` remains a Python/container service rather than being forced into the JavaScript frontend build. Google ADK integration and provider sessions are unverified.
+- Three recovered skills—capability proof, connector onboarding, and runtime migration—were adapted to the current architecture. The active registry has 13 skills, 12 agents, and 39 scoped bindings without granting self-approval or expanding tool authority.
+- Obsolete worktrees and generated artifacts are preserved in the archive, not deleted or included in the runtime bundle.
+
+### Verification evidence for this batch
+
+- Complete workspace production build and full Node 22 `npm test` pass, including `tests/consolidation.test.mjs`.
+- Platform: 108 tests across 14 files. Service Management: 10 tests. Python agent: 10 unit tests. Google Cloud: 31 source assertions plus 6 repository tests.
+- Release manifests regenerate and pass drift checks. Skill index: 13 skills and 39 bindings pass deterministic validation.
+- Production dependency audit retains zero critical/high findings.
+- Desktop and mobile browser checks cover Work Dashboard, embedded Workbench, Customer Zero, Service Management, and Marketing Dashboard. Corrected same-origin Workbench requests return HTTP 200 with zero browser errors and no horizontal overflow.
+- No Google ADK integration test, Terraform apply, production deployment, live-provider session, payment activation, or remote publication is claimed by this evidence.
