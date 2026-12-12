@@ -234,14 +234,14 @@ function requireScope(principal: RuntimePrincipal): Scope {
   return scope;
 }
 
-function bindingIdFor(operation: GovernedOperation) {
-  if (operation === "cloudflare.worker.subdomain.set") return "conn_cloudflare_worker_subdomain";
-  if (operation === "cloudflare.pages.deployment.retry") return "conn_cloudflare_pages_retry";
-  return "conn_cloudflare_pages_rollback";
+/** Binding IDs are a global key in the canonical table, so each tenant and workspace gets its own. */
+async function bindingIdFor(operation: GovernedOperation, scope: Scope) {
+  const base = operation === "cloudflare.worker.subdomain.set" ? "conn_cloudflare_worker_subdomain" : operation === "cloudflare.pages.deployment.retry" ? "conn_cloudflare_pages_retry" : "conn_cloudflare_pages_rollback";
+  return `${base}_${(await sha256(`${scope.tenantId}/${scope.workspaceId}`)).slice(0, 16)}`;
 }
 
 async function ensureCloudflareBinding(store: GovernedExecutionStore, scope: Scope, principal: RuntimePrincipal, operation: GovernedOperation) {
-  const id = bindingIdFor(operation);
+  const id = await bindingIdFor(operation, scope);
   const existing = await store.getBinding(scope.tenantId, scope.workspaceId, id);
   if (existing) return existing;
   return store.putBinding({
