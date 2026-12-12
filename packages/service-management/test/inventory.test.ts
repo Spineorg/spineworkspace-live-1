@@ -41,7 +41,7 @@ describe("service inventory", () => {
     for (const id of workerServices) expect(ids).toContain(id);
     expect(ids).toContain("service-management");
     expect(ids).toContain("service-management-api");
-    expect(inventory.services).toHaveLength(26);
+    expect(inventory.services).toHaveLength(27);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
