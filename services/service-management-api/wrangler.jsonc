@@ -1,6 +1,6 @@
-// Service Management control-plane API. No secret values live here: the Infisical token comes from the
-// Cloudflare Secrets Store, every other secret is resolved from Infisical at run time, and the database
-// credentials are held by the Hyperdrive configuration.
+// Service Management control-plane API. No secret values live here: the Infisical machine identity (Universal
+// Auth client ID and secret) comes from the Cloudflare Secrets Store, every other secret is resolved from
+// Infisical at run time, and the database credentials are held by the Hyperdrive configuration.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "spine-service-management-api",
@@ -16,8 +16,12 @@
     "INFISICAL_ENVIRONMENT": "prod"
   },
   // Spine Fabric SQL plane: Neon (spineworkspace-neon-test), the canonical store, through Hyperdrive.
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "833d7d40b45b4c529fd98e43cadbe4fa" }],
-  "secrets_store_secrets": [
-    { "binding": "INFISICAL_TOKEN", "store_id": "0be1d3541f7b4e259d71a988f867e968", "secret_name": "INFISICAL_TOKEN" }
-  ]
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "833d7d40b45b4c529fd98e43cadbe4fa" }]
+  // Infisical machine identity (Universal Auth). Cloudflare refuses a deploy whose Secrets Store bindings name
+  // secrets that do not exist yet, so these stay off until both secrets are in default_secrets_store with
+  // Workers scope. Until then the API reports its secrets as not_configured.
+  // "secrets_store_secrets": [
+  //   { "binding": "INFISICAL_CLIENT_ID", "store_id": "0be1d3541f7b4e259d71a988f867e968", "secret_name": "SERVICE_MANAGEMENT_INFISICAL_CLIENT_ID" },
+  //   { "binding": "INFISICAL_CLIENT_SECRET", "store_id": "0be1d3541f7b4e259d71a988f867e968", "secret_name": "SERVICE_MANAGEMENT_INFISICAL_CLIENT_SECRET" }
+  // ]
 }

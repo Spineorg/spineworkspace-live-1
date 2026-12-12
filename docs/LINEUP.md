@@ -199,17 +199,18 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
     - Cloudflare binding IDs are scoped per tenant, so one tenant's plans no longer point at another tenant's binding;
     - inventory groups that can only be declared no longer mark a working inventory as unavailable.
   - Deployed (12 Dec):
-    - The API Worker is live at `https://spine-service-management-api.nirmpapri.workers.dev`. Smoke results:
+    - The API Worker is live at `https://spine-service-management-api.nirmpapri.workers.dev`, version `34d0c298`, after the review fixes. Smoke results:
       - `/health` answers ok.
-      - `/health/ready` reports the database ready through Hyperdrive, with all 5 tables answering.
-      - Secrets are unavailable, because the `INFISICAL_TOKEN` copied from Infisical is an access token that expired on 6 Nov 2026.
+      - `/health/ready` reports the database ready through Hyperdrive, with all 5 tables answering. Secrets are `not_configured`, because no Infisical identity is bound yet.
       - It serves 23 services and a topology of 28 nodes and 40 edges.
-      - Execute and secrets answer 401 without a principal.
-      - Preflight is allowed only from `https://spine-service-management.pages.dev`.
+      - Execute without a principal answers 401.
+      - A `text/plain` POST answers 415, and a POST from another origin answers 403.
+      - Preflight and POSTs from `https://spine-service-management.pages.dev` are allowed.
       - Probes report `not_configured`, because no probe URLs are set yet.
-    - The Pages project `spine-service-management` (`spine-service-management.pages.dev`) is created, and the UI is built against the API. The upload can't run from the build sandbox, whose proxy rewrites Pages' upload token, so the first upload is pending.
+    - The Pages project `spine-service-management` is created, and the UI is built against the API. The upload can't run from the build sandbox, whose proxy rewrites Pages' upload token, so the first upload is pending.
+    - A whole-branch review found 12 defects (6 important), reproduced on workerd, Postgres 16 and PGlite. All are fixed with tests that failed first. The connection lifecycle and JSONB fixes were re-verified with postgres.js on Postgres 16.
   - Still open:
-    - a non-expiring Infisical credential for the Worker;
+    - an Infisical Universal Auth identity, kept in the Secrets Store as `SERVICE_MANAGEMENT_INFISICAL_CLIENT_ID` and `SERVICE_MANAGEMENT_INFISICAL_CLIENT_SECRET`; its bindings are ready, commented out in `wrangler.jsonc`;
     - the first Pages upload;
     - the 8 layer names still differ from the channels;
     - the Console keeps its own Service Management page until it switches to this app.
