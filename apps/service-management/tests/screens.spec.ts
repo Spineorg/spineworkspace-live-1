@@ -7,6 +7,7 @@ import { buildApp, horizontalOverflow, openScreen, serveApp, watchErrors } from 
 
 const screens = [
   { route: "overview", heading: "Overview" },
+  { route: "readiness", heading: "Release checks" },
   { route: "services", heading: "Services" },
   { route: "topology", heading: "Topology" },
   { route: "runners", heading: "Runners" },
@@ -47,6 +48,33 @@ describe.each([375, 1440])("every screen at %i px", (width) => {
 });
 
 describe("declared data without an API", () => {
+  it("separates service counts from apps and database and links to the right inventory", async () => {
+    const page = await browser.newPage();
+    await openScreen(page, url, "overview");
+    const counts = page.locator(".component-counts a");
+    expect(await counts.allTextContents()).toEqual(["18Services", "4Applications", "1Infrastructure"]);
+    await counts.filter({ hasText: "Applications" }).click();
+    await page.locator("[data-service-id]").first().waitFor();
+    const ids = await page.locator("[data-service-id]").evaluateAll(rows => rows.map(r => r.getAttribute("data-service-id")));
+    expect(ids.sort()).toEqual(["marketing", "platform", "service-management", "workbench"]);
+    await page.close();
+  });
+
+  it("browses contracts without sending any API requests from preview", async () => {
+    const page = await browser.newPage();
+    const requests: string[] = [];
+    page.on("request", req => { if (/\/(api|health)\//.test(req.url())) requests.push(req.url()); });
+    await openScreen(page, url, "readiness");
+    expect(await page.locator("main").innerText()).toContain("Preview only");
+    expect(await page.locator(".release-route").count()).toBe(16);
+    await page.getByLabel("Filter access").selectOption("operator");
+    await page.locator("summary").filter({ hasText: "/api/services/probe" }).click();
+    expect(await page.locator("details[open]").innerText()).toContain("service-management.probe");
+    expect(await page.locator(".release-check[data-passed=true]").count()).toBe(0);
+    expect(requests).toEqual([]);
+    await page.close();
+  });
+
   it("Services lists every declared service", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await openScreen(page, url, "services");

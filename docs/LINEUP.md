@@ -40,7 +40,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
 - **Next:**
   - Fold the root `contracts/` folder into a package.
   - Plan one contracts home in place of today's five (root `contracts/`, `contracts`, `context-contracts`, `projection-contracts`, `connector-contracts`).
-  - Extend the [Endpoint Registry](../contracts/service-management-endpoints.json) beyond Service Management. Its first contract covers the 15 API routes, their access rules, selected response fields and the nine screens that use them. Health checks and the individual model run lookup are API-only. The catalog describes source, independently of deployments.
+  - Extend the [Endpoint Registry](../contracts/service-management-endpoints.json) beyond Service Management. Its first contract covers the 16 API routes, their access rules, selected response fields and the ten screens that use them. The liveness probe and individual model run lookup are API-only. The catalog describes source, independently of deployments.
 
 ## C2 · Data and infrastructure — diagram 15
 
@@ -179,7 +179,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
   - The platform repo has a parallel Service Manager (Next.js, Dec 2–10).
 - **Built after the line-up, Service Management as its own app (CS, 11–12 Dec):**
   - `packages/service-management` is the control-plane core. It holds:
-    - the service map, now 23 services, including the 9 Workers from their Wrangler files;
+    - the service map with 23 components, including 9 additional Worker implementations identified by their Wrangler files,
     - 5 binding targets outside this repository;
     - topology from declared dependencies and service bindings;
     - probes with a 4 s timeout;
@@ -202,13 +202,17 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
     - The API Worker is live at `https://spine-service-management-api.nirmpapri.workers.dev`, version `34d0c298`, after the review fixes. Smoke results:
       - `/health` answers ok.
       - `/health/ready` reports the database ready through Hyperdrive, with all 5 tables answering. Secrets are `not_configured`, because no Infisical identity is bound yet.
-      - It serves 23 services and a topology of 28 nodes and 40 edges.
+      - It serves 23 components (18 services, 4 applications and 1 infrastructure resource) and a topology of 28 nodes and 40 edges.
       - Execute without a principal answers 401.
       - A `text/plain` POST answers 415, and a POST from another origin answers 403.
       - Preflight and POSTs from `https://spine-service-management.pages.dev` are allowed.
       - Probes report `not_configured`, because no probe URLs are set yet.
     - The Pages project `spine-service-management` is created, and the UI is built against the API. The upload can't run from the build sandbox, whose proxy rewrites Pages' upload token, so the first upload is pending.
     - A whole-branch review found 12 defects (6 important), reproduced on workerd, Postgres 16 and PGlite. All are fixed with tests that failed first. The connection lifecycle and JSONB fixes were re-verified with postgres.js on Postgres 16.
+  - Draft continuation after that deployment:
+    - The standalone Overview separates the 18 services, 4 applications and database. Each count opens a filtered inventory.
+    - Release checks reads database, secret manager and identity evidence. The session endpoint exposes only the effective probe permission and sign-in state. Its presence in source does not establish deployment.
+    - Ten screens and sixteen API contracts are available for inspection in the offline build. The connected build needs a matching API and the configured sign-in provider.
   - Still open:
     - an Infisical Universal Auth identity, kept in the Secrets Store as `SERVICE_MANAGEMENT_INFISICAL_CLIENT_ID` and `SERVICE_MANAGEMENT_INFISICAL_CLIENT_SECRET`; its bindings are ready, commented out in `wrangler.jsonc`;
     - the first Pages upload;

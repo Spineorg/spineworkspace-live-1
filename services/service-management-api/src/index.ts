@@ -120,12 +120,14 @@ export function createApp(dependencies: Dependencies = {}) {
     if (!sql) throw new RequestError(503, "storage_not_configured", "hyperdrive_binding_missing");
     return { governed: createPostgresGovernedExecutionStore(sql), runs: createPostgresModelDelegationStore(sql) };
   };
-  const requirePrincipal = async (context: AppContext, permission?: Parameters<typeof resolvePrincipal>[2]): Promise<RuntimePrincipal> => {
+  const requireAccess = async (context: AppContext, permission?: Parameters<typeof resolvePrincipal>[2]) => {
     context.header("Cache-Control", "private, no-store");
     const access = await resolvePrincipal(context.req.raw, context.env, permission);
     if (!access.principal) throw new RequestError(access.status, access.status === 503 ? "identity_unavailable" : "authorization_required", access.reason);
-    return access.principal;
+    return access;
   };
+  const requirePrincipal = async (context: AppContext, permission?: Parameters<typeof resolvePrincipal>[2]): Promise<RuntimePrincipal> =>
+    (await requireAccess(context, permission)).principal;
   const cloudflareConfig = async (context: AppContext): Promise<CloudflareConfig> => {
     const secrets = await runtimeSecrets(context.env);
     return {
@@ -177,8 +179,24 @@ export function createApp(dependencies: Dependencies = {}) {
       }
     }
     const secrets = await infisicalReadiness(context.env);
+    // Preserve the v1 database readiness signal. Configuration alone does not verify a session.
+    const { ENVIRONMENT, ONE_AUTH_JWKS_URL, ONE_AUTH_ISSUER, ONE_AUTH_AUDIENCE } = context.env;
+    const identity = ENVIRONMENT === "development" ? "development"
+      : [ONE_AUTH_JWKS_URL, ONE_AUTH_ISSUER, ONE_AUTH_AUDIENCE].every((value) => value?.trim()) ? "configured" : "not_configured";
     const status = database === "ready" ? "ready" : "not_ready";
-    return context.json({ schemaVersion: SCHEMA, service: SERVICE, status, checks: { database, secrets } }, status === "ready" ? 200 : 503);
+    context.header("Cache-Control", "no-store");
+    return context.json({ schemaVersion: SCHEMA, service: SERVICE, status, checks: { database, secrets, identity } }, status === "ready" ? 200 : 503);
+  });
+
+  // Return only the effective permission used by this UI. POST /probe checks the current token again.
+  app.get("/api/session", async (context) => {
+    context.header("Cache-Control", "private, no-store");
+    const development = context.env.ENVIRONMENT === "development";
+    if (!development && !context.req.raw.headers.has("authorization")) {
+      return context.json({ schemaVersion: SCHEMA, state: "signed_out", canProbe: false });
+    }
+    const access = await requireAccess(context);
+    return context.json({ schemaVersion: SCHEMA, state: development ? "development" : "verified", canProbe: access.canProbe });
   });
 
   app.get("/api/services", (context) => context.json(getServiceInventory()));

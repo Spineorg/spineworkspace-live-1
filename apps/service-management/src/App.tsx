@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Activity, Boxes, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
 import type { ServiceManagementClient } from "./data/client";
 import { ClientProvider } from "./data/context";
 import { apiLabel } from "./data/http";
@@ -10,6 +10,7 @@ import { ExecutionsScreen } from "./screens/Executions";
 import { ModelsScreen } from "./screens/Models";
 import { ObservationsScreen } from "./screens/Observations";
 import { OverviewScreen } from "./screens/Overview";
+import { ReadinessScreen } from "./screens/Readiness";
 import { RunnersScreen } from "./screens/Runners";
 import { SecretsScreen } from "./screens/Secrets";
 import { ServicesScreen } from "./screens/Services";
@@ -24,6 +25,7 @@ const groups: { title: string; routes: Route[] }[] = [
     title: "From the repository",
     routes: [
       { id: "overview", label: "Overview", icon: LayoutDashboard, screen: OverviewScreen },
+      { id: "readiness", label: "Release checks", icon: ClipboardCheck, screen: ReadinessScreen },
       { id: "services", label: "Services", icon: ServerCog, screen: ServicesScreen },
       { id: "topology", label: "Topology", icon: Network, screen: TopologyScreen },
       { id: "runners", label: "Runners", icon: Boxes, screen: RunnersScreen },

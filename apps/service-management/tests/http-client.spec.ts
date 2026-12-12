@@ -98,3 +98,28 @@ describe("One Auth session bridge", () => {
     expect(observed).toEqual([]);
   });
 });
+
+describe("release evidence", () => {
+  it("keeps readiness public, preserves a 503 diagnostic and scopes the session request", async () => {
+    const client = createHttpClient("https://control.invalid", async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const token = new Headers(init?.headers).get("authorization");
+      if (path === "/health/ready") {
+        expect(token).toBeNull();
+        return Response.json({ service: "service-management-api", schemaVersion: "service-management-api.v1", status: "not_ready", checks: { database: "tables_missing", secrets: "verified" } }, { status: 503 });
+      }
+      expect(path).toBe("/api/session");
+      expect(token).toBe("Bearer test-session");
+      return Response.json({ schemaVersion: "service-management-api.v1", state: "verified", canProbe: false });
+    }, async () => "test-session");
+    expect(await client.readiness()).toMatchObject({ ok: true, data: { checks: { database: "tables_missing", identity: "not_reported" } } });
+    expect(await client.session()).toMatchObject({ ok: true, data: { state: "verified", canProbe: false } });
+  });
+  it("fails closed for unknown contracts and inconsistent grants", async () => {
+    const { client } = api(() => Response.json({ schemaVersion: "wrong", state: "verified", canProbe: true, status: "ready" }));
+    expect((await client.session()).ok).toBe(false);
+    expect((await client.readiness()).ok).toBe(false);
+    const inconsistent = api(() => Response.json({ schemaVersion: "service-management-api.v1", state: "signed_out", canProbe: true }));
+    expect((await inconsistent.client.session()).ok).toBe(false);
+  });
+});

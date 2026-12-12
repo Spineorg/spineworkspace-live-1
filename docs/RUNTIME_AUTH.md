@@ -4,7 +4,7 @@ A Clerk session identifies the person. The Platform and Service Management API v
 
 ## Service Management
 
-The [endpoint registry](../contracts/service-management-endpoints.json) maps the nine screens to API methods, response fields and required scopes. The API enforces access. The Cloudflare inventory has a separate anonymous response without tenant plans. The release evidence records the contract, Worker configuration and SQL migration digests.
+The [endpoint registry](../contracts/service-management-endpoints.json) maps the ten screens to API methods, response fields and required scopes. The API enforces access. The Cloudflare inventory has a separate anonymous response without tenant plans. The release evidence records the contract, Worker configuration and SQL migration digests.
 
 Build the Pages UI with `VITE_SERVICE_MANAGEMENT_API_URL` pointing at the trusted HTTPS Worker and the same `VITE_CLERK_PUBLISHABLE_KEY` as Platform. With no API URL, the app opens its local catalog preview. With an API URL and no Clerk key, the anonymous catalog is still available.
 
@@ -22,6 +22,14 @@ The UI asks Clerk for the `spine-runtime` template on protected requests. The Wo
 | Inspect secret status | Also `service-management.secrets.read` |
 
 Use a space-separated `scope` or an `scp` claim. All operations beyond workspace history also require the signed tenant and workspace to match the Worker's `OPERATOR_TENANT_ID` and `OPERATOR_WORKSPACE_ID`. These new grants are opt-in. A general Platform login or an MCP approval grant conveys no operator permission. Keep provider API keys in the existing secret store. Never include them in a browser token.
+
+### Verifying a console build
+
+1. Open **Release checks** at `#/readiness`. With no API URL, the production build uses repository declarations only. Searching the endpoint registry never invokes a route.
+2. In a connected build, `GET /health/ready` reports database, secret manager and identity configuration separately. Its v1 HTTP status is the database signal. A successful response alone does not verify login, provider access or the entire release.
+3. `GET /api/session` returns signed-out status to anonymous callers. For a bearer request it validates workspace read access and returns the effective probe permission. It never returns token material or subject identifiers. Missing, invalid or incompatible session responses leave probing unavailable. Every probe rechecks permission on the Worker.
+4. Run an authorized probe of the management API from **Observations**. Refreshing the release screen rechecks prerequisites without dispatching a probe. Probe observations are scoped to this console session. Development and preview modes cannot pass the production checks.
+5. Match the deployed bundle and Worker to the intended release. Verify isolation with a second tenant and check one approved provider round trip with independent readback before opening integrations.
 
 ## Production Compose
 

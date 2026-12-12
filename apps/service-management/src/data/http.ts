@@ -2,7 +2,7 @@ import type { ControlPlaneInventory, Runners, ServiceProbeResult, Topology } fro
 import type { SecretsView } from "@spineworkspace/service-management/views";
 import type { CloudflareActionPlanResult, CloudflareInventory } from "@contracts/cloudflare";
 import type { ModelDelegationCatalog, ModelDelegationRecord, ModelDelegationResult } from "@contracts/model-delegation";
-import type { CloudflareExecuteResult, Executions, Gate, Outcome, ServiceManagementClient } from "./client";
+import type { CloudflareExecuteResult, Executions, Gate, Outcome, Readiness, Session, ServiceManagementClient } from "./client";
 
 type Answer = { status: number; body: Record<string, unknown> | null };
 
@@ -21,7 +21,7 @@ export function createHttpClient(
   async function request(path: string, init?: { method: "POST"; body: unknown }): Promise<Answer | Outcome<never>> {
     const headers = new Headers({ accept: "application/json" });
     if (init) headers.set("content-type", "application/json");
-    const publicRead = !init && ["/api/services", "/api/topology", "/api/runners", "/api/models/catalog"].includes(path.split("?")[0]);
+    const publicRead = !init && ["/health/ready", "/api/services", "/api/topology", "/api/runners", "/api/models/catalog"].includes(path.split("?")[0]);
     if (getToken && !publicRead) {
       try {
         const target = new URL(base + path, globalThis.location?.origin);
@@ -67,6 +67,22 @@ export function createHttpClient(
   return {
     mode: "api",
     baseUrl: base,
+    readiness: () => read<Readiness>("/health/ready", undefined, ({ status, body }) => {
+      if (body?.service !== "service-management-api" || body.schemaVersion !== "service-management-api.v1") return;
+      if (!(status === 200 && body.status === "ready") && !(status === 503 && body.status === "not_ready")) return;
+      const checks = body.checks as Record<string, unknown> | undefined;
+      if (typeof checks?.database !== "string" || typeof checks.secrets !== "string") return;
+      return { status: body.status, checks: {
+        database: checks.database, secrets: checks.secrets,
+        identity: typeof checks.identity === "string" ? checks.identity : "not_reported",
+      } };
+    }),
+    session: () => read<Session>("/api/session", undefined, ({ status, body }) => {
+      if (status !== 200 || body?.schemaVersion !== "service-management-api.v1" || typeof body.canProbe !== "boolean") return;
+      if (body.state !== "verified" && body.state !== "development" && body.state !== "signed_out") return;
+      if (body.state === "signed_out" && body.canProbe) return;
+      return { state: body.state, canProbe: body.canProbe };
+    }),
     services: () => read<ControlPlaneInventory>("/api/services"),
     probe: (serviceId) => read<ServiceProbeResult>("/api/services/probe", { method: "POST", body: serviceId ? { serviceId } : {} }),
     runners: () => read<Runners>("/api/runners"),

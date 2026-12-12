@@ -1,14 +1,16 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { ControlPlaneService, ServiceObservation } from "@spineworkspace/service-management/inventory";
 import { useNotify } from "../notify";
-import { useClient } from "./context";
+import { useClient, useOutcome } from "./context";
+import type { Session } from "./client";
 
 type ObservationContext = {
   /** Latest point-in-time observation per service, from probes run in this browser session only. */
   observations: Record<string, ServiceObservation>;
   lastProbeAt: string | null;
   probing: boolean;
-  /** Probes run from the control-plane API; a preview build has none. */
+  session: ReturnType<typeof useOutcome<Session>>;
+  /** Only the API can authorize a probe. */
   canProbe: boolean;
   probe: (serviceId?: string) => Promise<void>;
 };
@@ -18,11 +20,14 @@ const Observations = createContext<ObservationContext | null>(null);
 export function ObservationProvider({ children }: { children: ReactNode }) {
   const client = useClient();
   const notify = useNotify();
+  const session = useOutcome((source) => source.session());
+  const canProbe = !session.reloading && session.outcome?.ok === true && session.outcome.data.canProbe;
   const [observations, setObservations] = useState<Record<string, ServiceObservation>>({});
   const [lastProbeAt, setLastProbeAt] = useState<string | null>(null);
   const [probing, setProbing] = useState(false);
 
   const probe = useCallback(async (serviceId?: string) => {
+    if (!canProbe) return;
     setProbing(true);
     try {
       const outcome = await client.probe(serviceId);
@@ -43,9 +48,9 @@ export function ObservationProvider({ children }: { children: ReactNode }) {
     } finally {
       setProbing(false);
     }
-  }, [client, notify]);
+  }, [client, notify, canProbe]);
 
-  const value = useMemo(() => ({ observations, lastProbeAt, probing, canProbe: client.mode === "api", probe }), [observations, lastProbeAt, probing, client.mode, probe]);
+  const value = useMemo(() => ({ observations, lastProbeAt, probing, session, canProbe, probe }), [observations, lastProbeAt, probing, session, canProbe, probe]);
   return <Observations.Provider value={value}>{children}</Observations.Provider>;
 }
 

@@ -13,7 +13,7 @@ const developmentPrincipal: RuntimePrincipal = {
 };
 
 type Permission = "cloudflare.read" | "cloudflare.plan" | "cloudflare.execute" | "secrets.read" | "models.delegate" | "probe";
-type Access = { principal: RuntimePrincipal; reason: null } | { principal: null; status: 401 | 403 | 503; reason: string };
+type Access = { principal: RuntimePrincipal; reason: null; canProbe: boolean } | { principal: null; status: 401 | 403 | 503; reason: string };
 const deny = (status: 401 | 403 | 503, reason: string): Access => ({ principal: null, status, reason });
 const identifier = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value === value.trim();
@@ -29,7 +29,7 @@ function signingKeys(url: string) {
 
 // Only public signing keys are cached. Resolve the user, workspace and permissions afresh for each call.
 export async function resolvePrincipal(request: Request, env: Env, permission?: Permission): Promise<Access> {
-  if (env.ENVIRONMENT === "development") return { principal: developmentPrincipal, reason: null };
+  if (env.ENVIRONMENT === "development") return { principal: developmentPrincipal, reason: null, canProbe: true };
   const { ONE_AUTH_JWKS_URL: url, ONE_AUTH_ISSUER: issuer, ONE_AUTH_AUDIENCE: audience } = env;
   if (!url || !issuer || !audience) return deny(401, "sign_in_not_configured");
   const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
@@ -48,10 +48,11 @@ export async function resolvePrincipal(request: Request, env: Env, permission?: 
     const grants = typeof raw === "string" ? raw.split(/\s+/) : Array.isArray(raw) ? raw : [];
     if (!grants.includes("service-management.read")) return deny(403, "insufficient_scope");
     // Infrastructure and provider credentials belong to the configured operator workspace.
-    if (permission && (tenantId !== env.OPERATOR_TENANT_ID || workspaceId !== env.OPERATOR_WORKSPACE_ID ||
-        !grants.includes("service-management." + permission))) return deny(403, "insufficient_scope");
+    const allows = (action: Permission) => tenantId === env.OPERATOR_TENANT_ID && workspaceId === env.OPERATOR_WORKSPACE_ID &&
+      grants.includes("service-management." + action);
+    if (permission && !allows(permission)) return deny(403, "insufficient_scope");
     // Keep audit attribution on the person even when the connection belongs to an organization.
-    return { reason: null, principal: { authenticated: true, profileVerified: true, profile, tenantId, workspaceId, subjectType: "user", subjectId: sub } };
+    return { reason: null, canProbe: allows("probe"), principal: { authenticated: true, profileVerified: true, profile, tenantId, workspaceId, subjectType: "user", subjectId: sub } };
   } catch (error) {
     const code = (error as {code?: string}).code;
     if (code === "ERR_JWKS_TIMEOUT" || code === "ERR_JWKS_INVALID" || error instanceof TypeError ||

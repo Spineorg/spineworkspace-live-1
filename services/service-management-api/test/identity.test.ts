@@ -79,3 +79,44 @@ describe("Service Management operator identity", () => {
     expect((await app.request("/api/executions",{ headers: { authorization:"Bearer invalid" } },env)).status).toBe(401);
   });
 });
+
+describe("console release evidence", () => {
+  it("keeps the unsigned session anonymous and reports a missing identity configuration", async () => {
+    const app = createApp({ sql: () => null });
+    const missing = { ENVIRONMENT: "production", UI_ORIGINS: env.UI_ORIGINS };
+    const res = await app.request("/api/session", {}, missing);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(await res.json()).toEqual({ schemaVersion: "service-management-api.v1", state: "signed_out", canProbe: false });
+    const ready = await app.request("/health/ready", {}, missing);
+    expect(ready.status).toBe(503);
+    expect(await ready.json()).toMatchObject({ checks: { identity: "not_configured", database: "not_configured" } });
+    expect(await (await app.request("/health/ready", {}, env)).json()).toMatchObject({ checks: { identity: "configured" } });
+  });
+
+  it.each([
+    [{}, false],
+    [{ scope: scope + " service-management.probe" }, true],
+    [{ scope: scope + " service-management.probe", tenant_id: "tenant-b" }, false],
+    [{ scope: scope + " service-management.probe", workspace_id: "workspace-b" }, false],
+    [{ scope: scope + " service-management.cloudflare.execute" }, false],
+  ] as const)("shares the probe decision with the authorization boundary and exposes no identity (%o)", async (custom, canProbe) => {
+    const sql = vi.fn(() => null);
+    const app = createApp({ sql });
+    const res = await app.request(await request(custom, "/api/session"), {}, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(await res.json()).toEqual({ schemaVersion: "service-management-api.v1", state: "verified", canProbe });
+    const access = await resolvePrincipal(await request(custom), env, "probe");
+    expect(Boolean(access.principal)).toBe(canProbe);
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it("never downgrades rejected bearer credentials to a successful anonymous response", async () => {
+    const app = createApp();
+    expect((await app.request(await request({ exp: 1 }, "/api/session"), {}, env)).status).toBe(401);
+    expect((await app.request(await request({ scope: "other" }, "/api/session"), {}, env)).status).toBe(403);
+    const dev = await app.request("/api/session", {}, { ...env, ENVIRONMENT: "development" });
+    expect(await dev.json()).toMatchObject({ state: "development", canProbe: true });
+  });
+});
