@@ -1,0 +1,238 @@
+{
+  "version": "endpoint-registry.v1",
+  "service": "service-management-api",
+  "contract": "service-management-api.v1",
+  "source": "services/service-management-api/src/index.ts",
+  "readerScope": "service-management.read",
+  "policy": "The API enforces permissions. Each operator scope also requires reader access and the configured operator tenant and workspace. Fields describe selected response keys. Catalog inclusion makes no claim about deployment.",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "access": "public",
+      "scope": null,
+      "screens": [],
+      "fields": [
+        "schemaVersion",
+        "service",
+        "status"
+      ],
+      "purpose": "Worker liveness"
+    },
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "access": "public",
+      "scope": null,
+      "screens": [],
+      "fields": [
+        "service",
+        "status",
+        "checks.database",
+        "checks.secrets"
+      ],
+      "purpose": "Readiness of the database and secret source"
+    },
+    {
+      "method": "GET",
+      "path": "/api/services",
+      "access": "public",
+      "scope": null,
+      "screens": [
+        "overview",
+        "services",
+        "observations",
+        "topology"
+      ],
+      "fields": [
+        "services",
+        "runners",
+        "workloads",
+        "observationPolicy"
+      ],
+      "purpose": "Declared inventory before probing"
+    },
+    {
+      "method": "POST",
+      "path": "/api/services/probe",
+      "access": "operator",
+      "scope": "service-management.probe",
+      "screens": [
+        "overview",
+        "services",
+        "observations",
+        "topology"
+      ],
+      "fields": [
+        "observations",
+        "configuredCount",
+        "probedAt"
+      ],
+      "purpose": "Check the configured URLs on demand"
+    },
+    {
+      "method": "GET",
+      "path": "/api/runners",
+      "access": "public",
+      "scope": null,
+      "screens": [
+        "runners"
+      ],
+      "fields": [
+        "deployment",
+        "workload"
+      ],
+      "purpose": "Separate deployment targets and workload runtimes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/topology",
+      "access": "public",
+      "scope": null,
+      "screens": [
+        "overview",
+        "topology"
+      ],
+      "fields": [
+        "nodes",
+        "edges"
+      ],
+      "purpose": "Dependencies and external binding targets"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cloudflare/inventory",
+      "access": "mixed",
+      "scope": "service-management.cloudflare.read",
+      "screens": [
+        "cloudflare"
+      ],
+      "fields": [
+        "state",
+        "connection",
+        "groups",
+        "planCount"
+      ],
+      "purpose": "Anonymous requests omit tenant plans. Authenticated requests require operator permission."
+    },
+    {
+      "method": "POST",
+      "path": "/api/cloudflare/plan",
+      "access": "operator",
+      "scope": "service-management.cloudflare.plan",
+      "screens": [
+        "cloudflare"
+      ],
+      "fields": [
+        "state",
+        "plan",
+        "dispatched",
+        "readback"
+      ],
+      "purpose": "Freeze a change for approval without dispatching it"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cloudflare/execute",
+      "access": "operator",
+      "scope": "service-management.cloudflare.execute",
+      "screens": [
+        "cloudflare"
+      ],
+      "fields": [
+        "state",
+        "planHash",
+        "receipt",
+        "readback"
+      ],
+      "purpose": "Require enabled control, a plan hash and audit reason"
+    },
+    {
+      "method": "GET",
+      "path": "/api/models/catalog",
+      "access": "public",
+      "scope": null,
+      "screens": [
+        "models"
+      ],
+      "fields": [
+        "profile",
+        "providers",
+        "agents",
+        "route"
+      ],
+      "purpose": "Admitted models and route availability"
+    },
+    {
+      "method": "POST",
+      "path": "/api/models/delegate",
+      "access": "operator",
+      "scope": "service-management.models.delegate",
+      "screens": [
+        "models"
+      ],
+      "fields": [
+        "state",
+        "reason",
+        "delegation"
+      ],
+      "purpose": "Request one governed model run"
+    },
+    {
+      "method": "GET",
+      "path": "/api/models/runs",
+      "access": "workspace",
+      "scope": "service-management.read",
+      "screens": [
+        "models"
+      ],
+      "fields": [
+        "runs"
+      ],
+      "purpose": "Recent runs in the verified workspace"
+    },
+    {
+      "method": "GET",
+      "path": "/api/models/runs/:id",
+      "access": "workspace",
+      "scope": "service-management.read",
+      "screens": [],
+      "fields": [
+        "run"
+      ],
+      "purpose": "Single run by ID within the same workspace"
+    },
+    {
+      "method": "GET",
+      "path": "/api/executions",
+      "access": "workspace",
+      "scope": "service-management.read",
+      "screens": [
+        "executions"
+      ],
+      "fields": [
+        "plans",
+        "receipts",
+        "runs"
+      ],
+      "purpose": "Review scoped execution history and readback"
+    },
+    {
+      "method": "GET",
+      "path": "/api/secrets",
+      "access": "operator",
+      "scope": "service-management.secrets.read",
+      "screens": [
+        "secrets"
+      ],
+      "fields": [
+        "connection",
+        "environment",
+        "projectConfigured",
+        "refs",
+        "checkedAt"
+      ],
+      "purpose": "Reference names and status only"
+    }
+  ]
+}

@@ -65,3 +65,18 @@ test('every pnpm run in a service or app script names a script that exists where
   assert(checked > 0, 'no pnpm run references found')
   assert.deepEqual(missing, [], `${missing.length} pnpm run reference(s) name a missing script:\n${missing.join('\n')}`)
 })
+
+test('each release includes the Service Management screen, API, package and endpoint contract', () => {
+  const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
+  for (const profile of ['development', 'customer_zero', 'external']) {
+    const release = read('release/' + profile + '.json')
+    const paths = release.packages.map(item => item.path)
+    for (const path of ['apps/service-management','services/service-management-api','packages/service-management']) {
+      assert(paths.includes(path), profile + ' is missing ' + path)
+    }
+    for (const key of ['serviceManagementEndpoints','serviceManagementWorker','serviceManagementMigration']) {
+      assert.match(release.evidence[key], /^sha256:[a-f0-9]{64}$/)
+    }
+    assert.equal(release.publication.runtime.observed, false)
+  }
+})

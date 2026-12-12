@@ -40,7 +40,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
 - **Next:**
   - Fold the root `contracts/` folder into a package.
   - Plan one contracts home in place of today's five (root `contracts/`, `contracts`, `context-contracts`, `projection-contracts`, `connector-contracts`).
-  - Build the Endpoint Registry (layer 16, the versioned API catalog), which does not exist yet.
+  - Extend the [Endpoint Registry](../contracts/service-management-endpoints.json) beyond Service Management. Its first contract covers the 15 API routes, their access rules, selected response fields and the nine screens that use them. Health checks and the individual model run lookup are API-only. The catalog describes source, independently of deployments.
 
 ## C2 · Data and infrastructure — diagram 15
 
@@ -253,7 +253,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
 7. **C7:** one agent registry and runtime.
 8. **C8:** schema-driven projections.
 9. **C9:** one gateway.
-10. **C10:** Service Management is a separate app (built; see C10). Next: Clerk sign-in, the Endpoint Registry, then point the Console at the app.
+10. **C10:** Service Management is a separate app (built; see C10). Next, verify Clerk in the deployed Worker and publish the UI. Extend the registry beyond Service Management before switching the Console to the standalone app.
 
 **At every channel:** remove its upward dependencies (`pnpm channels`) and add its package suites to `pnpm test`.
 

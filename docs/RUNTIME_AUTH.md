@@ -4,6 +4,8 @@ A Clerk session identifies the person. The Platform and Service Management API v
 
 ## Service Management
 
+The [endpoint registry](../contracts/service-management-endpoints.json) maps the nine screens to API methods, response fields and required scopes. The API enforces access. The Cloudflare inventory has a separate anonymous response without tenant plans. The release evidence records the contract, Worker configuration and SQL migration digests.
+
 Build the Pages UI with `VITE_SERVICE_MANAGEMENT_API_URL` pointing at the trusted HTTPS Worker and the same `VITE_CLERK_PUBLISHABLE_KEY` as Platform. With no API URL, the app opens its local catalog preview. With an API URL and no Clerk key, the anonymous catalog is still available.
 
 In the Worker set `UI_ORIGINS` to the allowed console origins, `ONE_AUTH_JWKS_URL` to the issuer's HTTPS key set, and `ONE_AUTH_ISSUER` and `ONE_AUTH_AUDIENCE` to the actual token issuer and audience. Bind the tenant data store through Hyperdrive. Keep production `ENVIRONMENT` distinct from the local development mode, which has a synthetic identity. Leave `CLOUDFLARE_CONTROL_ENABLED` disabled until the execution path has been verified.
