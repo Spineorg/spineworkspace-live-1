@@ -7,7 +7,7 @@ import generated from "../src/generated/worker-manifests.json";
 import { buildServiceMap } from "../../../tools/service-map.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const workerServices = ["pipeline", "intelligence", "knowledge", "loader", "connector", "govern", "hermes", "continuity", "normalizer"];
+const workerServices = ["pipeline", "intelligence", "knowledge", "loader", "connector", "govern", "hermes", "continuity", "normalizer", "tenants", "integration-management-mcp"];
 const servers = new Set<Server>();
 
 afterEach(async () => {
@@ -34,14 +34,14 @@ async function observationServer(handler: (path: string) => { status?: number; b
 }
 
 describe("service inventory", () => {
-  it("includes the declared services, the nine Worker services and the control plane itself", () => {
+  it("includes the declared services, the eleven Worker services and the control plane itself", () => {
     const inventory = getServiceInventory();
     const ids = inventory.services.map((service) => service.id);
     for (const id of ["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway", "platform", "marketing", "workbench", "database"]) expect(ids).toContain(id);
     for (const id of workerServices) expect(ids).toContain(id);
     expect(ids).toContain("service-management");
     expect(ids).toContain("service-management-api");
-    expect(inventory.services).toHaveLength(23);
+    expect(inventory.services).toHaveLength(25);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -53,7 +53,7 @@ describe("service inventory", () => {
     expect(byId.get("pipeline")?.source).toBe("wrangler_manifest");
     expect(byId.get("pipeline")?.health).toBe("/health");
     expect(byId.get("pipeline")?.readiness).toBeNull();
-    expect(byId.get("gateway")?.workerName).toBeNull();
+    expect(byId.get("gateway")?.workerName).toBe("spineworkspace-gateway");
   });
 
   it("keeps dependencies inside the inventory and binds every service to a runner", () => {
@@ -104,7 +104,7 @@ describe("topology", () => {
 
   it("marks binding targets that are not in this repository as external", () => {
     const { nodes } = getTopology();
-    for (const worker of ["spineworkspace-workflow", "spineworkspace-tenants", "spineworkspace-store", "spineworkspace-spine", "spineworkspace-integration-management-mcp"]) {
+    for (const worker of ["spineworkspace-workflow", "spineworkspace-store", "spineworkspace-spine"]) {
       const node = nodes.find((candidate) => candidate.id === worker);
       expect(node, worker).toBeDefined();
       expect(node?.inRepository).toBe(false);
@@ -112,6 +112,8 @@ describe("topology", () => {
     }
     expect(nodes.find((node) => node.id === "pipeline")?.inRepository).toBe(true);
     expect(nodes.find((node) => node.id === "mcp-pool")?.inRepository).toBe(true);
+    expect(nodes.find((node) => node.id === "tenants")?.inRepository).toBe(true);
+    expect(nodes.find((node) => node.id === "integration-management-mcp")?.inRepository).toBe(true);
   });
 
   it("keeps the generated Worker manifest in step with the Wrangler files", () => {
