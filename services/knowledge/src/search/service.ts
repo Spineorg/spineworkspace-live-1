@@ -6,6 +6,8 @@
  */
 
 import type { KnowledgeAuthority } from "../knowledge-authority";
+import type { VersionedKnowledgeStore } from "../sync/contracts";
+import { readVersionedKnowledge } from "./versioned-read";
 
 // ============================================================================
 // Types
@@ -74,6 +76,11 @@ export interface SearchResponse {
 export class SearchService {
   private readonly schemas = new Map<string, Set<string>>();
   constructor(private env: any, private embedder: any) {}
+
+  /** Shared Platform/MCP projection; no default store or implicit authority. */
+  readVersioned(tool: string, args: Record<string, unknown>, authority: KnowledgeAuthority, store: Pick<VersionedKnowledgeStore, 'listLatest'>) {
+    return readVersionedKnowledge(tool, args, authority, store);
+  }
 
   private authority(tenantId: string, authority?: KnowledgeAuthority): KnowledgeAuthority {
     if (!authority || authority.tenantId !== tenantId || !authority.userId || !authority.workspaceId) {
