@@ -81,6 +81,8 @@ describe("One Auth and onboarding", () => {
     expect(plan.planHash).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(plan.provisioned).toBe(false);
     expect(plan.runtimeProfileVerified).toBe(false);
+    expect(plan.tenantId).toBe("tenant-acme-test");
+    expect(plan.workspaceId).toBe("workspace-revenue");
     expect((await getOnboardingReadiness(plan.planHash)).checks.some(check => check.id === "readback" && check.state === "not_observed")).toBe(true);
   });
   it("refuses real provisioning without One Auth", async () => {

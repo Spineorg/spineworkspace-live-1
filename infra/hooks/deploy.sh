@@ -12,6 +12,7 @@ case "$DEPLOY_TARGET" in
   aws) terraform -chdir=infra/aws apply -auto-approve ;;
   digitalocean) doctl apps update --spec infra/digitalocean/app.yaml ;;
   selfhosted) docker compose -f infra/selfhosted/docker-compose.yml up -d --build ;;
+  gcp) RUN_GCP_DEPLOY=1 sh infra/hooks/gcp.sh ;;
   composio) node tools/composio-sync.mjs ;;
   *) printf 'unsupported deployment target: %s\n' "$DEPLOY_TARGET" >&2; exit 1 ;;
 esac

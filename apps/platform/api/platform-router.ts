@@ -12,6 +12,7 @@ import { getServiceManagementInventory, probeServices } from "./services/service
 import { executeCloudflareAction, getCloudflareInventory, planCloudflareAction } from "./services/cloudflare";
 import { delegateModelTask, getModelDelegation, getModelDelegationCatalog, listModelDelegations } from "./services/model-delegation";
 import { getArchitectureDecisions } from "./services/architecture-decisions";
+import { getEnvironmentConfiguration } from "./services/environment-configuration";
 
 const profileSchema = z.enum(["development", "customer_zero", "external"]);
 const onboardingSchema = z.object({
@@ -88,6 +89,9 @@ export const platformRouter = createRouter({
   }),
   architecture: createRouter({
     decisions: publicQuery.query(() => getArchitectureDecisions()),
+  }),
+  environment: createRouter({
+    configuration: publicQuery.input(z.enum(["development", "customer_zero", "external"]).optional()).query(({ input }) => getEnvironmentConfiguration(input)),
   }),
   serviceManagement: createRouter({
     inventory: publicQuery.query(() => getServiceManagementInventory()),

@@ -76,6 +76,7 @@ export const moduleRegistry: ModuleDef[] = [
   module('entity360', 'Entity360', 'Develop & Consume', 'develop', 'Inspect records, relationships, source evidence, and revision history together.'),
   module('documentation', 'Documentation', 'Develop & Consume', 'develop', 'Search customer guides, SDK references, governance contracts, and troubleshooting.'),
   module('architecture-decisions', 'Architecture Decisions', 'Develop & Consume', 'develop', 'Accepted architecture decisions, evidence paths, and invariants preserved as queryable source data.'),
+  module('environment', 'Environment & Deployment', 'Operate & Administer', 'operate', 'Frontend, runtime, persistence, preview policy, health, and headless API bindings for each environment.'),
   module('inbox', 'Unified Inbox', 'Workspace', 'home', 'Approvals, incidents, and system events in scope.'),
   module('settings', 'Settings & Help', 'Workspace', 'home', 'Profile, preferences, consent, support, and diagnostics.'),
   module('evidence', 'Compliance & Evidence Centre', 'Govern & Verify', 'govern', 'Scoped evidence by policy, correlation, and retention.'),

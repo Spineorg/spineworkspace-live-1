@@ -21,6 +21,7 @@ import { BillingPage } from './flow/BillingPage'
 import { MappingStudioPage } from './flow/MappingStudioPage'
 import { ServiceManagementPage } from './flow/ServiceManagementPage'
 import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
+import { EnvironmentConfigurationPage } from './flow/EnvironmentConfigurationPage'
 import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
 import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
@@ -166,6 +167,7 @@ export default function App() {
       case 'observability': return <ObservabilityPage />
       case 'services': return <ServiceManagementPage />
       case 'architecture-decisions': return <ArchitectureDecisionsPage />
+      case 'environment': return <EnvironmentConfigurationPage />
       case 'access': return <AccessPage />
       case 'apps': return <AppsPage />
       case 'sdk-manager': return <SdkManagerPage />

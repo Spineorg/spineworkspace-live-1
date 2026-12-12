@@ -34,6 +34,8 @@ export type OnboardingInput = {
   objectives: BusinessObjective[]; applications: string[]; entryIntent: EntryIntent;
 };
 export type OnboardingPlan = OnboardingInput & {
+  tenantId: string;
+  workspaceId: string;
   version: "spine-onboarding-plan.v1"; planHash: string; state: "plan_frozen"; provisioned: false;
   runtimeProfileVerified: boolean; createdAt: string; note: string;
 };

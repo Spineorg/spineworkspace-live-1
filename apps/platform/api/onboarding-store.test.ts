@@ -3,6 +3,7 @@ import { createOnboardingStore } from "./services/onboarding-store.ts";
 import type { OnboardingPlan } from "../contracts/platform";
 
 const plan: OnboardingPlan = {
+  tenantId: "tenant-acme-test", workspaceId: "workspace-revenue",
   organization: "Acme Test", businessModel: "product", industry: "Technology", role: "Founder / Executive",
   workspace: "Revenue", environment: "Production", operatingProfile: "Business Operations", focus: "Platform Control Plane", requestedProfile: "external",
   objectives: [{ id: "grr", label: "Gross revenue retention", target: "95%" }], applications: ["salesforce"], entryIntent: "platform",
@@ -25,5 +26,12 @@ describe("onboarding persistence", () => {
   it("returns null for an unknown plan", async () => {
     const store = createOnboardingStore();
     expect(await store.get("sha256:missing")).toBeNull();
+  });
+
+  it("resolves display names to canonical tenant and workspace IDs", async () => {
+    const store = createOnboardingStore();
+    expect(await store.resolveScope("Acme Test", "Revenue")).toEqual({ tenantId: "tenant-acme-test", workspaceId: "workspace-revenue" });
+    expect(await store.resolveScope("Acme", "Revenue")).toEqual({ tenantId: "tenant-development", workspaceId: "workspace-development" });
+    expect(await store.resolveScope("Spine InnovTech Private Limited", "workspace-customer-zero")).toEqual({ tenantId: "tenant-customer-zero", workspaceId: "workspace-customer-zero" });
   });
 });
