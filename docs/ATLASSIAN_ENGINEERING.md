@@ -39,6 +39,14 @@ Rovo and Jira Coding Agent have no provider binding. `agent_session`, `proposal`
 
 `RUN_SECRET_BIND=1` enables the existing Infisical resolver when configured. No credentials are stored in the pipeline file. The pipeline does not claim that any previous gate failure is resolved; a green pipeline must be observed independently.
 
+## GitHub Actions and Docker runtime validation
+
+`.github/workflows/ci.yml` now installs from the frozen lockfile, runs the moderate-or-higher dependency audit, builds and tests the workspace, validates skill bindings, release drift, SBOM, deployment flows, Replit contracts, and the GCP foundation. A separate `docker-smoke` job builds a disposable production-like MySQL/Platform Compose stack, runs migrations inside the runtime, verifies liveness and the expected unauthenticated-readiness refusal, checks migrated tables, uploads sanitized runtime logs, and removes containers and volumes.
+
+`docker-smoke` is also available as a manual Bitbucket Pipelines step. It uses only `infra/docker/.env.ci.example` synthetic values and never reads `infra/docker/.env.production`. The current sandbox has no Docker CLI, so local validation is limited to YAML, CI contract tests, build, tests, and migration bundle checks. Actual GitHub-hosted or Bitbucket runner execution is not claimed until independently observed.
+
+The runtime image now includes `packages/database/dist/migrate.js`, allowing `RUN_DB_MIGRATE=1 RUNTIME_PROFILE=development node packages/database/dist/migrate.js` to execute inside the container. The manual `buildx-cloud` publication step uses `infra/docker/Dockerfile.node` rather than the development root Dockerfile and keeps registry publication separate from deployment.
+
 ## Manual GitHub reconciliation
 
 The `mirror-github` custom pipeline is manual and represents the release approval boundary. It:
