@@ -61,6 +61,8 @@ const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const wranglerToml = join(packageRoot, "wrangler.toml");
 const wranglerConfig = existsSync(wranglerToml) ? readFileSync(wranglerToml, "utf8") : null;
 const topLevel = (key: string) => wranglerConfig?.split(/^\[/m)[0].match(new RegExp(`^${key}\\s*=\\s*"([^"]+)"`, "m"))?.[1] ?? null;
+// `wrangler deploy --env prod` updates the live Worker; the top-level target is a development Worker.
+const prodName = wranglerConfig?.split(/^\[env\.prod\]\s*$/m)[1]?.split(/^\[/m)[0].match(/^name\s*=\s*"([^"]+)"/m)?.[1] ?? null;
 
 // The Worker entry is the module `wrangler deploy` bundles. Without a
 // wrangler.toml, the package's only entry is the one service.json declares.
@@ -73,9 +75,10 @@ const app = (await import(pathToFileURL(join(packageRoot, entry)).href)).default
 const describeRoute = ([method, path]: readonly [string, string]) => `${method} ${path}`;
 
 describe("Worker route parity with the live spineworkspace-mcp-connector", () => {
-  it("is the Worker spineworkspace-mcp-connector that wrangler.toml declares", () => {
+  it("is the Worker spineworkspace-mcp-connector that wrangler.toml's [env.prod] declares", () => {
     expect(wranglerConfig, "services/mcp-connector/wrangler.toml is missing").not.toBeNull();
-    expect(topLevel("name")).toBe("spineworkspace-mcp-connector");
+    expect(prodName).toBe("spineworkspace-mcp-connector");
+    expect(topLevel("name"), "a bare wrangler deploy must not reach the live Worker").not.toBe(prodName);
     expect(entry).toBe(topLevel("main"));
   });
 

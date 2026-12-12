@@ -1,5 +1,7 @@
 // Builds the Service Management map of declared services from repository files:
 // services/*/service.json (service manifests) and services/*/wrangler.{toml,jsonc} (Cloudflare Workers).
+// A Worker is named by its production environment ([env.prod], else [env.production]) when it declares one:
+// that is the deployed Worker, while the top-level name may be a development target.
 //   node tools/service-map.mjs           write packages/service-management/src/generated/worker-manifests.json
 //   node tools/service-map.mjs --check   exit 1 if that file is out of date
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -10,6 +12,7 @@ const OUTPUT = 'packages/service-management/src/generated/worker-manifests.json'
 
 function parseWranglerToml(source) {
   const config = { name: null, main: null, services: [], d1Count: 0 }
+  const productionNames = {}
   let header = null
   let block = null
   for (const rawLine of source.split('\n')) {
@@ -28,8 +31,10 @@ function parseWranglerToml(source) {
     if (!pair) continue
     const [, key, value] = pair
     if (header === null && (key === 'name' || key === 'main')) config[key] = value
+    if ((header === 'env.prod' || header === 'env.production') && key === 'name') productionNames[header] = value
     if (block && (key === 'binding' || key === 'service')) block[key] = value
   }
+  config.name = productionNames['env.prod'] ?? productionNames['env.production'] ?? config.name
   return config
 }
 
@@ -55,7 +60,7 @@ function stripJsonComments(source) {
 function parseWranglerJsonc(source) {
   const json = JSON.parse(stripJsonComments(source))
   return {
-    name: json.name ?? null,
+    name: json.env?.prod?.name ?? json.env?.production?.name ?? json.name ?? null,
     main: json.main ?? null,
     services: (json.services ?? []).map((entry) => ({ binding: entry.binding ?? null, service: entry.service ?? null })),
     d1Count: (json.d1_databases ?? []).length,
