@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Activity, Boxes, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
 import type { ServiceManagementClient } from "./data/client";
 import { ClientProvider } from "./data/context";
@@ -62,7 +62,7 @@ function ConnectionChip({ client }: { client: ServiceManagementClient }) {
   return <span className="connection-chip connection-api"><i aria-hidden="true" />API: {apiLabel(client.baseUrl ?? "")}</span>;
 }
 
-export function App({ client }: { client: ServiceManagementClient }) {
+export function App({ client, account }: { client: ServiceManagementClient; account?: ReactNode }) {
   const route = useRoute();
   const first = useRef(true);
   useEffect(() => {
@@ -80,7 +80,7 @@ export function App({ client }: { client: ServiceManagementClient }) {
           <div className="app">
             <header className="topbar">
               <a className="topbar-brand" href="#/overview" aria-label="Service Management overview"><Mark /></a>
-              <ConnectionChip client={client} />
+              <div className="session-tools"><ConnectionChip client={client} />{account}</div>
             </header>
             <nav className="sidebar" aria-label="Screens">
               {groups.map((group) => (

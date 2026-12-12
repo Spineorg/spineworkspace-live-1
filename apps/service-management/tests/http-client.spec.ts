@@ -66,3 +66,35 @@ describe("API label", () => {
   });
 });
 
+
+describe("One Auth session bridge", () => {
+  it("reads a fresh token for each protected request and sends it only in the header", async () => {
+    const observed: (string | null)[] = [];
+    let token = "fixture-a";
+    const client = createHttpClient("https://api.example", async (url, init) => {
+      observed.push(new Headers(init?.headers).get("authorization"));
+      expect(init?.redirect).toBe("error");
+      expect(String(url)+String(init?.body)).not.toContain("fixture");
+      return Response.json({ refs: [] });
+    }, async () => token);
+    await client.executions();
+    token = "fixture-b";
+    await client.probe("platform");
+    expect(observed).toEqual(["Bearer fixture-a", "Bearer fixture-b"]);
+  });
+
+  it("keeps a rejected session separate from an API outage", async () => {
+    const client = createHttpClient("https://api.example", async () => Response.json({ state:"authorization_required", reason:"insufficient_scope" }, {status:403}), async () => "fixture");
+    expect(await client.executions()).toMatchObject({ok:false, gate:{state:"authorization_required",reason:"insufficient_scope"}});
+  });
+
+  it("never sends a token to an insecure remote API or after session lookup fails", async () => {
+    const observed: string[] = [];
+    const transport: typeof fetch = async url => { observed.push(String(url)); return Response.json({}); };
+    const insecure = createHttpClient("http://api.invalid",transport,async () => "fixture");
+    expect((await insecure.executions()).ok).toBe(false);
+    const expired = createHttpClient("https://api.example", transport, async () => {throw Error("session expired")});
+    expect(await expired.executions()).toMatchObject({ ok:false, gate:{state:"authorization_required"} });
+    expect(observed).toEqual([]);
+  });
+});

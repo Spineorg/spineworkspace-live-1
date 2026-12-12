@@ -120,11 +120,11 @@ export function createApp(dependencies: Dependencies = {}) {
     if (!sql) throw new RequestError(503, "storage_not_configured", "hyperdrive_binding_missing");
     return { governed: createPostgresGovernedExecutionStore(sql), runs: createPostgresModelDelegationStore(sql) };
   };
-  const principalOf = (context: AppContext) => resolvePrincipal(context.req.raw, context.env);
-  const requirePrincipal = (context: AppContext): RuntimePrincipal => {
-    const { principal, reason } = principalOf(context);
-    if (!principal) throw new RequestError(401, "authorization_required", reason ?? "sign_in_not_configured");
-    return principal;
+  const requirePrincipal = async (context: AppContext, permission?: Parameters<typeof resolvePrincipal>[2]): Promise<RuntimePrincipal> => {
+    context.header("Cache-Control", "private, no-store");
+    const access = await resolvePrincipal(context.req.raw, context.env, permission);
+    if (!access.principal) throw new RequestError(access.status, access.status === 503 ? "identity_unavailable" : "authorization_required", access.reason);
+    return access.principal;
   };
   const cloudflareConfig = async (context: AppContext): Promise<CloudflareConfig> => {
     const secrets = await runtimeSecrets(context.env);
@@ -186,6 +186,8 @@ export function createApp(dependencies: Dependencies = {}) {
   app.post("/api/services/probe", async (context) => {
     const input = (await body(context)) as { serviceId?: unknown };
     const serviceId = typeof input?.serviceId === "string" ? input.serviceId : undefined;
+    if (serviceId && !getServiceInventory().services.some((service) => service.id === serviceId)) throw new RequestError(404, "service_not_found");
+    await requirePrincipal(context, "probe");
     try {
       const result = await probeServices({
         serviceUrl: (id) => context.env[`SERVICE_MANAGEMENT_${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_URL`]?.trim() || null,
@@ -202,7 +204,9 @@ export function createApp(dependencies: Dependencies = {}) {
   app.get("/api/topology", (context) => context.json({ schemaVersion: SCHEMA, ...getTopology() }));
 
   app.get("/api/cloudflare/inventory", async (context) => {
-    const { principal } = principalOf(context);
+    const principal = context.env.ENVIRONMENT === "development" || context.req.header("authorization")
+      ? await requirePrincipal(context, "cloudflare.read")
+      : null;
     if (!principal) {
       // Without a principal the answer is tenant-free, so it is reused for a minute rather than verifying the
       // token with Cloudflare on every anonymous call.
@@ -217,14 +221,14 @@ export function createApp(dependencies: Dependencies = {}) {
   });
 
   app.post("/api/cloudflare/plan", async (context) => {
-    const principal = requirePrincipal(context);
+    const principal = await requirePrincipal(context, "cloudflare.plan");
     const input = cloudflareActionInput(await body(context));
     const result = await planCloudflareAction(await cloudflareConfig(context), principal, input, storage(context).governed, fetchImpl);
     return context.json({ schemaVersion: SCHEMA, ...result });
   });
 
   app.post("/api/cloudflare/execute", async (context) => {
-    const principal = requirePrincipal(context);
+    const principal = await requirePrincipal(context, "cloudflare.execute");
     const input = (await body(context)) as { planHash?: unknown; auditReason?: unknown };
     if (typeof input.planHash !== "string" || input.planHash.length > 96 || typeof input.auditReason !== "string" || !input.auditReason.trim() || input.auditReason.length > 2_000) {
       throw new RequestError(400, "invalid_request", "plan_hash_and_audit_reason_required");
@@ -243,7 +247,7 @@ export function createApp(dependencies: Dependencies = {}) {
   });
 
   app.post("/api/models/delegate", async (context) => {
-    const principal = requirePrincipal(context);
+    const principal = await requirePrincipal(context, "models.delegate");
     const input = (await body(context)) as { agentId?: unknown; prompt?: unknown; preferredModel?: unknown; contextRevision?: unknown };
     if (typeof input.agentId !== "string" || input.agentId.length > 96 || typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 20_000) {
       throw new RequestError(400, "invalid_request", "agent_and_prompt_required");
@@ -270,20 +274,20 @@ export function createApp(dependencies: Dependencies = {}) {
   });
 
   app.get("/api/models/runs", async (context) => {
-    const principal = requirePrincipal(context);
+    const principal = await requirePrincipal(context);
     const limit = Number(context.req.query("limit") ?? 30);
     return context.json({ schemaVersion: SCHEMA, runs: await listModelRuns(principal, storage(context).runs, Number.isFinite(limit) ? limit : 30) });
   });
 
   app.get("/api/models/runs/:id", async (context) => {
-    const principal = requirePrincipal(context);
+    const principal = await requirePrincipal(context);
     const run = await getModelRun(principal, storage(context).runs, context.req.param("id"));
     if (!run) throw new RequestError(404, "run_not_found");
     return context.json({ schemaVersion: SCHEMA, run });
   });
 
   app.get("/api/executions", async (context) => {
-    const principal = requirePrincipal(context);
+    const principal = await requirePrincipal(context);
     const { governed, runs } = storage(context);
     const [plans, receipts, modelRuns] = await Promise.all([
       governed.listPlans(principal.tenantId!, principal.workspaceId!),
@@ -294,7 +298,7 @@ export function createApp(dependencies: Dependencies = {}) {
   });
 
   app.get("/api/secrets", async (context) => {
-    requirePrincipal(context);
+    await requirePrincipal(context, "secrets.read");
     return context.json(await getSecretStatus(infisicalAccess(context.env), fetchImpl));
   });
 

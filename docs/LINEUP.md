@@ -194,7 +194,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
     - `INFISICAL_TOKEN` comes from the Cloudflare Secrets Store;
     - the Cloudflare token and model keys resolve from Infisical by declared name;
     - screens show names and states only.
-  - Sign-in is not configured. Outside development, routes that need a principal answer `authorization_required`, and Cloudflare changes stay off.
+  - Service Management now supports the Clerk runtime token. [Configuration and permissions](RUNTIME_AUTH.md) must be verified for each deployment. Cloudflare changes stay off by default.
   - Fixed on the way:
     - Cloudflare binding IDs are scoped per tenant, so one tenant's plans no longer point at another tenant's binding;
     - inventory groups that can only be declared no longer mark a working inventory as unavailable.

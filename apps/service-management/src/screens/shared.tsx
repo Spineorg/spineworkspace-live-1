@@ -13,6 +13,9 @@ export function Screen({ route, outcome, children }: { route: RouteId; outcome: 
 
 const reasons: Record<string, string> = {
   sign_in_not_configured: "sign-in isn't set up for this API yet",
+  one_auth_required: "sign in to continue",
+  one_auth_token_invalid: "your session is invalid or has expired",
+  session_token_unavailable: "the session could not supply a Spine runtime token",
   request_failed: "the request didn't reach it",
   http_error: "it answered with an error",
 };
@@ -24,6 +27,9 @@ export function GateNotice({ gate, subject }: { gate: Gate; subject: string }) {
   }
   if (gate.state === "api_unavailable") {
     return <Notice tone="denied" title="API unavailable">{`The control-plane API didn't answer, so ${subject} can't be shown (${reasons[gate.reason] ?? gate.reason}). Check that the Worker is deployed and that its /health endpoint responds.`}</Notice>;
+  }
+  if (gate.reason === "insufficient_scope" || gate.reason === "runtime_scope_required") {
+    return <Notice tone="denied" title="Access restricted">Your current workspace or role does not allow this operation.</Notice>;
   }
   return <Notice tone="warning" title="Sign-in required">{`The API shows ${subject} only to a signed-in tenant and workspace, and ${reasons[gate.reason] ?? gate.reason}.`}</Notice>;
 }
