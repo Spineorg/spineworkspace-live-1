@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
 import { approveGovernedAction, authorizeTenantBinding, getExecutionReceipt, listExecutionReceipts, prepareGovernedAction, rejectGovernedAction, verifyGovernedReadback } from './services/governed-execution'
-import { resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
+import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
+import { createCapabilityTransport } from './services/capability-transport'
 
 const scope = { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
 let server: Server
@@ -23,6 +24,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   delete process.env.GOVERNED_EXECUTION_PREVIEW
   delete process.env.GOVERNED_EXECUTION_PERSISTENCE
   delete process.env.ORGANIZATION_MEMORY_PREVIEW
@@ -66,6 +68,22 @@ describe('governed connector execution', () => {
     expect(second.receipt.id).toBe(first.receipt.id)
     expect(second.projection?.revision).toBe(5)
     expect((await listExecutionReceipts(scope.tenantId, scope.workspaceId)).length).toBe(1)
+  })
+
+  it.each(['revoked', 'suspended'])('does not approve or dispatch when the binding becomes %s after proposal', async lifecycleStage => {
+    const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: 'test-approver', intent: 'Suspend binding' })
+    const store = createGovernedExecutionStore()
+    const binding = await store.getBinding(scope.tenantId, scope.workspaceId, prepared.plan.bindingId)
+    if (!binding) throw new Error('Fixture binding missing')
+    await store.putBinding({ ...binding, lifecycleStage })
+    const dispatch = vi.spyOn(createCapabilityTransport(), 'approve')
+
+    await expect(approveGovernedAction(scope, prepared.plan.planHash, 'Reviewed before authorization changed', 'test-approver')).rejects.toThrow('binding_not_authorized')
+
+    expect(dispatch).not.toHaveBeenCalled()
+    expect((await store.getPlan(prepared.plan.planHash))?.state).toBe('proposal')
+    expect(await store.getReceipt(prepared.plan.planHash)).toBeNull()
+    expect((await store.listSync(scope.tenantId, scope.workspaceId)).map(event => event.state)).toEqual(['proposal_created'])
   })
 
   it('records rejection without an execution receipt and refuses another tenant', async () => {

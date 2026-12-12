@@ -4,7 +4,11 @@ import { createOrganizationMemoryStore } from '../../../../packages/database/src
 import { createMarketplaceRegistryStore } from '../../../../packages/database/src/marketplace-registry'
 import { getOrganizationMemoryProjection } from './organization-memory'
 import { createCapabilityTransport, providerRecord } from './capability-transport'
-import type { GovernedOperation, GovernedActionPlan, GovernedExecutionReceipt, GovernedExecutionResult } from '../../../../contracts/governed-execution'
+import type { GovernedOperation, GovernedActionPlan, GovernedExecutionReceipt, GovernedExecutionResult, TenantConnectorBinding } from '../../../../contracts/governed-execution'
+
+function assertBindingAuthorized(binding: TenantConnectorBinding) {
+  if (!['authorized', 'authorized_sample', 'enabled', 'verified'].includes(binding.lifecycleStage)) throw new Error('binding_not_authorized')
+}
 
 function matchesExpected(actual: Record<string, unknown>, expected: Record<string, unknown>) {
   return Object.entries(expected).every(([key, value]) => JSON.stringify(actual[key]) === JSON.stringify(value))
@@ -39,7 +43,7 @@ export async function prepareGovernedAction(input: {
   const store = createGovernedExecutionStore()
   const binding = await store.getBinding(input.tenantId, input.workspaceId, input.bindingId)
   if (!binding) throw new Error('binding_not_found')
-  if (!['authorized', 'authorized_sample', 'enabled', 'verified'].includes(binding.lifecycleStage)) throw new Error('binding_not_authorized')
+  assertBindingAuthorized(binding)
   if (binding.transport !== 'mcp') throw new Error('capability_transport_unsupported')
 
   const transport = createCapabilityTransport()
@@ -100,6 +104,7 @@ export async function approveGovernedAction(scope: ExecutionScope, planHash: str
   if (plan.state !== 'proposal' && plan.state !== 'approved') throw new Error('plan_not_approvable')
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
+  assertBindingAuthorized(binding)
 
   await store.markApproved(planHash, approvedBy, auditReason.trim())
   const transport = createCapabilityTransport(request)
