@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { approveGovernedAction, authorizeTenantBinding, getExecutionReceipt, listExecutionReceipts, listGovernedPlans, listTenantBindings, prepareGovernedAction, rejectGovernedAction, verifyGovernedReadback } from '../services/governed-execution'
 import { resolveOneAuthPrincipal } from '../services/one-auth'
 import { workbenchCors } from '../lib/workbench-cors'
+import { isGovernedExecutionPreview } from '../lib/governed-preview'
 
 const proposalSchema = z.object({
   bindingId: z.string().min(1).max(96),
@@ -23,7 +24,7 @@ const bindingSchema = z.object({
 type Scope = { tenantId: string; workspaceId: string; actor: string }
 
 export async function scopeFor(request: Request): Promise<Scope | { error: string }> {
-  if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.NODE_ENV !== 'production' && process.env.REPLIT_DEPLOYMENT !== '1') {
+  if (isGovernedExecutionPreview()) {
     return { tenantId: 'tenant-development', workspaceId: 'workspace-development', actor: 'preview-user' }
   }
   const { principal, reason } = await resolveOneAuthPrincipal(request)
@@ -47,7 +48,7 @@ governedExecutionRoutes.get('/bindings', async c => {
   if ('error' in scope) return c.json({ state: scope.error === 'one_auth_not_configured' ? 'configuration_required' : 'authentication_required', reason: scope.error }, scope.error === 'one_auth_not_configured' ? 503 : 401)
   try {
     const bindings = await listTenantBindings(scope.tenantId, scope.workspaceId)
-    return c.json({ state: 'observed', evidence: process.env.GOVERNED_EXECUTION_PREVIEW === '1' ? 'development_sample' : 'observed', bindings })
+    return c.json({ state: 'observed', evidence: isGovernedExecutionPreview() ? 'development_sample' : 'observed', bindings })
   } catch (error) { return failure(c, error) }
 })
 

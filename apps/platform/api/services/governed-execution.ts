@@ -4,6 +4,7 @@ import { createOrganizationMemoryStore } from '../../../../packages/database/src
 import { createMarketplaceRegistryStore } from '../../../../packages/database/src/marketplace-registry'
 import { getOrganizationMemoryProjection } from './organization-memory'
 import { createCapabilityTransport, providerRecord } from './capability-transport'
+import { isGovernedExecutionPreview } from '../lib/governed-preview'
 import type { GovernedOperation, GovernedActionPlan, GovernedExecutionReceipt, GovernedExecutionResult, TenantConnectorBinding } from '../../../../contracts/governed-execution'
 
 function assertBindingAuthorized(binding: TenantConnectorBinding) {
@@ -16,7 +17,7 @@ function matchesExpected(actual: Record<string, unknown>, expected: Record<strin
 }
 
 function executionEvidence(): GovernedExecutionReceipt['evidence'] {
-  return process.env.GOVERNED_EXECUTION_PREVIEW === '1' ? 'development_sample' : 'observed'
+  return isGovernedExecutionPreview() ? 'development_sample' : 'observed'
 }
 
 export async function listTenantBindings(tenantId: string, workspaceId: string) {
@@ -232,7 +233,7 @@ export async function authorizeTenantBinding(input: {
   subjectId: string
   oauthCustody: string
 }) {
-  if (process.env.GOVERNED_EXECUTION_PREVIEW !== '1' || process.env.REPLIT_DEPLOYMENT === '1') throw new Error('provider_oauth_required')
+  if (!isGovernedExecutionPreview()) throw new Error('provider_oauth_required')
   const store = createGovernedExecutionStore()
   const id = `conn_${input.providerId}_${input.tenantId}`
   const existing = await store.getBinding(input.tenantId, input.workspaceId, id)

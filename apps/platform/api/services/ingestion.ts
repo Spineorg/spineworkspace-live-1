@@ -3,6 +3,7 @@ import { createOrganizationMemoryStore } from '../../../../packages/database/src
 import { getOrganizationMemoryProjection } from './organization-memory'
 import { createCapabilityTransport, providerRecord } from './capability-transport'
 import { prepareGovernedAction } from './governed-execution'
+import { isGovernedExecutionPreview } from '../lib/governed-preview'
 import type { HostRecordInput, IngestionResult, NormalizedHostRecord, TwinContextResult } from '../../../../contracts/ingestion'
 
 function normalizeHostRecord(payload: unknown, providerId: string, connectionId: string, accountId: string | undefined, revision: number): NormalizedHostRecord {
@@ -23,7 +24,7 @@ function normalizeHostRecord(payload: unknown, providerId: string, connectionId:
       connectionId,
       sourceRecordId: id,
       observedAt: String(source.observedAt ?? source.updatedAt ?? new Date().toISOString()),
-      evidence: process.env.GOVERNED_EXECUTION_PREVIEW === '1' ? 'development_sample' : 'observed',
+      evidence: isGovernedExecutionPreview() ? 'development_sample' : 'observed',
     },
     attributes: Object.fromEntries(Object.entries(source).filter(([key]) => !['id', 'name', 'title', 'owner', 'ownerName', 'assignee', 'industry', 'region', 'observedAt', 'updatedAt', 'type'].includes(key))),
   }
