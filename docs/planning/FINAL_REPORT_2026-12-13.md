@@ -28,6 +28,7 @@ This report consolidates the design round, the runtime decisions and the source 
 | Workbench build | `vite build` passes |
 | Root build | `pnpm build` passes, including `build-root.mjs` |
 | Root test | `pnpm test` passes (140 tests) |
+| Dependency audit | `pnpm audit --audit-level moderate` passes (one low, unfixable `elliptic` via `@codahq/packs-sdk`) |
 
 ### 1.2 Not yet proven
 
