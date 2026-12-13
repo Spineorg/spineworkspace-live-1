@@ -51,6 +51,21 @@ RUN_SECRET_BIND=1 node tools/bind-secrets.mjs
 
 The resolver supports One Auth, database, GitHub, DigitalOcean, Composio, Cloudflare, model providers, and R2. Do not print secret values, copy them into deployment manifests, or commit the generated environment files.
 
+## Netlify (frontends)
+
+Each frontend app carries its own `netlify.toml`. Create one Netlify site per app linked to the Bitbucket repository `iworg/spineworkspace-live-1`, with the site Base directory set to the app folder:
+
+- `apps/marketing` (build: `@spineworkspace/marketing`, publish `dist`)
+- `apps/platform` (build: `@spineworkspace/platform`, publish `dist`)
+- `apps/workbench` (build: `@spineworkspace/workbench`, publish `dist`)
+
+Build-time environment variables (site settings, never in code):
+
+- platform: `VITE_CLERK_PUBLISHABLE_KEY`
+- workbench: `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_PLATFORM_API_URL`
+
+Backend services stay on Cloudflare; production workers deploy through `node tools/deploy.mjs --profile customer_zero --target cloudflare` with `RUN_DEPLOY=1`.
+
 ## Publication
 
 `release/development.json`, `release/customer_zero.json`, and `release/external.json` contain package manifests, runtime contracts, compiled binding checksums, migration/seed checksums, model routes, agent registry, and domain contract checksums.
