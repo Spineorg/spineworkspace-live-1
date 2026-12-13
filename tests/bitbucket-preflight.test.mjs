@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { bitbucketPreflight } from '../tools/mirror/bitbucket-preflight.mjs';
 
 const API = 'https://api.bitbucket.org';
@@ -27,7 +28,7 @@ function responder({ user = userPayload, repo = repoPayload, permissions = [{ re
   const fetchImpl = async (url, options) => {
     calls.push({ url, options });
     let body;
-    if (url.includes('/2.0/user/permissions/repositories')) body = { values: permissions, ...(permissionNext ? { next: permissionNext } : {}) };
+    if (url.includes('/2.0/user/workspaces/iworg/permissions/repositories')) body = { values: permissions, ...(permissionNext ? { next: permissionNext } : {}) };
     else if (url === userUrl) body = user;
     else if (url.includes('/2.0/repositories/iworg')) body = repo;
     else body = {};
@@ -70,6 +71,7 @@ test('preflight requires write or admin effective permission and stays read-only
     await bitbucketPreflight(envFixture(), { fetchImpl, refsProvider: noRefs });
     assert(calls.every(call => call.options.method === undefined || call.options.method === 'GET'));
     assert(calls.every(call => call.options.headers.authorization.startsWith('Bearer ')));
+    assert(calls.some(call => call.url.includes('/2.0/user/workspaces/iworg/permissions/repositories')));
   }
   const { fetchImpl: basicFetch, calls: basicCalls } = responder({ permissions: [{ repository: { full_name: 'iworg/spineworkspace-live-1' }, permission: 'write' }] });
   await bitbucketPreflight({ ...envFixture(), BITBUCKET_BASIC_USERNAME: 'fixture-owner' }, { fetchImpl: basicFetch, refsProvider: noRefs });
@@ -129,4 +131,12 @@ test('preflight returns a disabled, credential-free, valid mapping with evidence
   assert.equal(result.evidence.refsChecked, 2);
   const serialized = JSON.stringify(result);
   assert(!serialized.includes('fixture-token-never-in-output'));
+});
+
+test('Git ref transport never places credentials in the repository URL or process arguments', () => {
+  const source = readFileSync(new URL('../tools/mirror/bitbucket-preflight.mjs', import.meta.url), 'utf8');
+  assert(!source.includes('https://x-token-auth:${env.BITBUCKET_ACCESS_TOKEN}@bitbucket.org'));
+  assert(!source.includes('@bitbucket.org/${DESTINATION_FULL_NAME}'));
+  assert(source.includes("'http.https://bitbucket.org/.extraheader'"));
+  assert(source.includes('`https://bitbucket.org/${DESTINATION_FULL_NAME}.git`'));
 });

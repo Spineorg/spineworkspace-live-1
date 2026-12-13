@@ -13,10 +13,22 @@ const DESTINATION_FULL_NAME = 'iworg/spineworkspace-live-1';
 const branchRef = /^refs\/heads\/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,180}$/;
 
 async function defaultRefsProvider(env) {
-  const url = `https://x-token-auth:${env.BITBUCKET_ACCESS_TOKEN}@bitbucket.org/${DESTINATION_FULL_NAME}.git`;
-  const result = spawnSync('git', ['ls-remote', '--refs', url], {
-    encoding: 'utf8', timeout: 30000,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME ?? '', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+  const username = env.BITBUCKET_BASIC_USERNAME || 'x-token-auth';
+  const authorization = Buffer.from(`${username}:${env.BITBUCKET_ACCESS_TOKEN}`).toString('base64');
+  const gitEnvironment = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME ?? '',
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_COUNT: '2',
+    GIT_CONFIG_KEY_0: 'core.hooksPath',
+    GIT_CONFIG_VALUE_0: '/dev/null',
+    GIT_CONFIG_KEY_1: 'http.https://bitbucket.org/.extraheader',
+    GIT_CONFIG_VALUE_1: `Authorization: Basic ${authorization}`,
+  };
+  const result = spawnSync('git', ['ls-remote', '--refs', `https://bitbucket.org/${DESTINATION_FULL_NAME}.git`], {
+    encoding: 'utf8', timeout: 30000, env: gitEnvironment,
   });
   assert.equal(result.status, 0, 'destination_refs_unavailable');
   return result.stdout;
@@ -63,8 +75,12 @@ export async function bitbucketPreflight(env, { fetchImpl = fetch, refsProvider 
   assert.equal(repo.workspace?.slug, 'iworg', 'workspace_mismatch');
   assert.match(repo.workspace?.uuid ?? '', UUID, 'workspace_uuid_required');
   assert.match(repo.project?.uuid ?? '', UUID, 'project_uuid_required');
-  const permissions = await get(`/2.0/user/permissions/repositories?q=full_name%3D%22${encodeURIComponent(DESTINATION_FULL_NAME)}%22`);
-  if (permissions.next) assert.equal(new URL(permissions.next).origin, API, 'pagination_origin_rejected');
+  const query = encodeURIComponent(`repository.name="${repo.name}"`);
+  const permissions = await get(`/2.0/user/workspaces/iworg/permissions/repositories?q=${query}&pagelen=100`);
+  if (permissions.next) {
+    assert.equal(new URL(permissions.next).origin, API, 'pagination_origin_rejected');
+    throw new Error('effective_permission_pagination_required');
+  }
   const mine = (permissions.values ?? []).filter(p => p.repository?.full_name === DESTINATION_FULL_NAME);
   assert.equal(mine.length, 1, 'effective_permission_unavailable');
   assert(['admin', 'write'].includes(mine[0].permission), 'destination_write_permission_required');
