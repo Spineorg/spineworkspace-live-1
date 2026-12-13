@@ -1,5 +1,7 @@
 # Reviewed Bitbucket primary cutover — staged
 
+> **Superseded 2026-12-13.** [ADR-2026-12-13-01](../canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md) makes GitHub `Spineorg/spineworkspace-live-1` and GitHub Actions the sole release authority. Bitbucket is not a release authority. This runbook is retained as a historical record only; do not execute its seed or cutover steps.
+
 The intended destination is a distinct verified **private Bitbucket primary repository**, with Bitbucket Pipelines as sole CI runner. GitHub `SpineInnovTech/spineworkspace-live-1` (ID 1490594429) remains the source record until an owner accepts a verified cutover. Preserve its history and PRs #6/#7. No archive, deletion, merge, force, unrelated-history merge or permission broadening is authorized here.
 
 The mapping remains disabled with an unset destination. Continuous GitHub-to-Bitbucket synchronization is superseded: production receiver/retry CLIs refuse startup, and queue/webhook functions are fixture-only. Do not register a webhook or persistent synchronization service. Bitbucket-to-GitHub mirroring is deferred, not implemented.
