@@ -8,7 +8,7 @@ This repository contains three independent applications and their services:
 
 - `apps/marketing` — public Marketing application.
 - `apps/platform` — Platform Console and API, including organization living memory and Schema Registry.
-- `apps/workbench` — independent role-aware Workbench consuming the Platform projection.
+- `packages/workbench-ui` — portable role-aware Workbench consuming the Platform projection.
 
 Spine is living memory: an organization profile plus append-only connector events. Each connector proposal, authorization, or readback receives a new revision. Workbench reads the resulting projection rather than maintaining a second organization database.
 

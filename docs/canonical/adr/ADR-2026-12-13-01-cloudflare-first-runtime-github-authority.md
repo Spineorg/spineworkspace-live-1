@@ -65,7 +65,7 @@ No Cloudflare resource is provisioned or reconfigured; no service is deployed or
 - `packages/database/migrations`
 - `apps/marketing/netlify.toml`
 - `apps/platform/netlify.toml`
-- `apps/workbench/netlify.toml`
+- `packages/workbench-ui/netlify.toml`
 - `.github/workflows/ci.yml`
 - `bitbucket-pipelines.yml`
 - `packages/secrets/src/index.ts`

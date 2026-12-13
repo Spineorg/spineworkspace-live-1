@@ -22,16 +22,21 @@ export function ArchitectureDecisionsPage() {
     </div>
     <SearchField value={query} onChange={setQuery} placeholder="Filter decisions or invariants" />
     <Panel title="Accepted decisions" meta={`${filtered.length} of ${decisions.length}`} state="declared">
-      <DataTable headers={["Decision", "Date", "Status", "Evidence"]} rows={filtered.map(decision => [
+      <DataTable headers={["Decision", "Date", "Status", "Implementation", "Evidence"]} rows={filtered.map(decision => [
         <button className="f-text-link" onClick={() => setSelectedId(decision.id)}>{decision.title}</button>,
         decision.date,
         <Pill>{decision.status}</Pill>,
+        <Pill>{decision.implementationStatus ?? "declared"}</Pill>,
         <Button size="sm" onClick={() => setSelectedId(decision.id)}>Inspect</Button>,
       ])} />
     </Panel>
     {selected && <Panel title={selected.title} meta={`${selected.id} · ${selected.date}`} state="declared" actions={<Button size="sm" variant="ghost" onClick={() => setSelectedId(null)}>Close</Button>}>
       <p>{selected.decision}</p>
-      <DefinitionList items={[["Status", <Pill>{selected.status}</Pill>], ["Evidence paths", selected.evidence.join(" · ")]]} />
+      <DefinitionList items={[["Status", <Pill>{selected.status}</Pill>], ["Implementation", <Pill>{selected.implementationStatus ?? "declared"}</Pill>], ["Evidence paths", selected.evidence.join(" · ")]]} />
+      {selected.pendingEvidence?.length ? <>
+        <h3>Pending evidence</h3>
+        <DataTable headers={["Evidence still required"]} rows={selected.pendingEvidence.map(item => [item])} />
+      </> : null}
       <h3>Invariants</h3>
       <DataTable headers={["Boundary that must not change"]} rows={selected.invariants.map(invariant => [invariant])} />
       <Notice><ShieldCheck size={15} />These boundaries remain mandatory during implementation and review.</Notice>

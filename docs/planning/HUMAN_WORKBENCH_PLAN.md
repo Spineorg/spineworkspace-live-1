@@ -59,7 +59,7 @@ It is not a replacement CRM, ERP, project system, email client or mandatory shel
 3. Docs application generator and versioning scope.
 4. Public pricing, plan and payment canon.
 5. Workbench packaging form: library plus standalone entry.
-6. Whether `apps/workbench` remains a development-only entry or is removed after the portable package lands.
+6. Resolved 2026-12-13: `apps/workbench` moves to `packages/workbench-ui` as the portable package with the standalone entry.
 
 ---
 
@@ -305,7 +305,7 @@ Steady-state operating surfaces: **3 application hosts, 1 Workbench build, 1 Git
 2. **Primary frontend host.** Netlify or Cloudflare Pages for the Workbench build. One is certified; the other is documented as "same artifact".
 3. **Docs application.** Generator and scope: static build from Markdown, or a versioned docs framework. Which API/SDK versions it documents.
 4. **Pricing and payments.** Public price canon, plan structure, Razorpay/Stripe split, and which pages must change.
-5. **Workbench packaging.** Library plus standalone entry. Does `apps/workbench` stay as the dev entry, or move under the Workbench package?
+5. **Workbench packaging.** Resolved 2026-12-13: `packages/workbench-ui` is the package and dev entry; no separate `apps/workbench` remains.
 6. **Clerk configuration.** Current allowed-origin list and issuer/audience values for development and production.
 
 ---

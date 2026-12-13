@@ -7,7 +7,7 @@ const root = new URL('..', import.meta.url).pathname
 const check = process.argv.includes('--check')
 const profiles = ['development', 'customer_zero', 'external']
 const packages = [
-  'apps/marketing', 'apps/platform', 'apps/workbench',
+  'apps/marketing', 'apps/platform', 'apps/docs', 'packages/workbench-ui',
   'packages/runtime-profiles', 'packages/database', 'packages/models.dev', 'packages/agents', 'packages/integrations', 'packages/mapping-studio', 'packages/spine-fabric', 'packages/observability',
   'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution', 'services/mcp-connector', 'services/payment-gateway',
 ]

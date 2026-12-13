@@ -36,7 +36,7 @@ Defined in **`contracts/role-domains.ts`** (lines 31-123):
 
 ## 2. Application/Canvas Modes (Workbench)
 
-**Location:** `apps/workbench/src/App.tsx` (lines 20, 107-109)
+**Location:** `packages/workbench-ui/src/App.tsx` (lines 20, 107-109)
 
 - **Application Mode**: Grid of domain view cards (`wb-view-grid`) with metrics and sample records. Each card has a "Preview" button that switches to Canvas mode for that view.
 - **Canvas Mode**: Document-style editor (`wb-canvas`) with a left sidebar for view navigation, KPI strip, connected records, working note textarea, and action footer.
@@ -269,7 +269,7 @@ Workbench (`apps/workbench/src/index.css`) uses a **separate but similar** CSS v
 | Platform shell (sidebar, topbar, rail) | `apps/platform/src/flow/shell.tsx` |
 | Reusable UI primitives | `apps/platform/src/flow/ui.tsx` |
 | Platform CSS (all patterns) | `apps/platform/src/App.css` |
-| Workbench app | `apps/workbench/src/App.tsx` |
+| Workbench app | `packages/workbench-ui/src/App.tsx` |
 | Workbench Twin actions | `apps/workbench/src/TwinActions.tsx` |
 | Workbench data client | `apps/workbench/src/memory.ts` |
 | Organization memory API | `apps/platform/api/routes/organization-memory.ts` |

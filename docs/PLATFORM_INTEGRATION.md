@@ -181,7 +181,7 @@ The scattered worktrees, applications, recovered runtimes, QA evidence, and gene
 ### Unified application structure
 
 - `apps/platform` is the single operations application with 74 registered modules, including Workbench, Customer Zero, Service Management, and Work Dashboard.
-- `apps/platform/src/workbench` owns the Workbench implementation and its same-origin API client. `apps/workbench` is only a thin compatibility wrapper with re-exports.
+- `apps/platform/src/workbench` owns the Workbench implementation and its same-origin API client. `packages/workbench-ui` is only a thin compatibility wrapper with re-exports.
 - `apps/platform/src/work-dashboard/data.ts` is the single business/work dashboard data source. Platform and Marketing render separate projections of the same goals, KPIs, workstreams, deliverables, financial plan, launch gates, and source map.
 - `services/spine-guide` remains a Python/container service rather than being forced into the JavaScript frontend build. Google ADK integration and provider sessions are unverified.
 - Three recovered skills—capability proof, connector onboarding, and runtime migration—were adapted to the current architecture. The active registry has 13 skills, 12 agents, and 39 scoped bindings without granting self-approval or expanding tool authority.
