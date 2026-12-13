@@ -56,6 +56,7 @@ export const moduleRegistry: ModuleDef[] = [
   module('audit', 'Fortress Audit & Traces', 'Govern & Verify', 'govern', 'Identity, policy, approval, dispatch, readback, and version evidence.'),
   module('observability', 'Observability & Health', 'Govern & Verify', 'govern', 'Gateway telemetry and explicit observation state.'),
   module('services', 'Service Management', 'Operate & Administer', 'operate', 'Declared service contracts and observed runtime evidence.'),
+  module('admin-overview', 'Admin Console', 'Operate & Administer', 'operate', 'Recovered read-only estate overview with service, environment, and Decision Center evidence.'),
   module('estate', 'Estate', 'Operate & Administer', 'operate', 'Resource-class estate with unavailable observations explicit.'),
   module('deployment', 'Deployment & Release', 'Operate & Administer', 'operate', 'Release candidates, plan freeze, and reversible proposals.'),
   module('incidents', 'Incidents & Change', 'Operate & Administer', 'operate', 'Incident evidence and change timelines without assumed causation.'),
