@@ -1,10 +1,4 @@
 name: spineworkspace-prod
-x-service-defaults: &serviceDefaults
-  restart: unless-stopped
-  env_file: .env.production
-  depends_on:
-    database:
-      condition: service_healthy
 services:
   database:
     image: mysql:8.4
@@ -35,6 +29,9 @@ services:
       dockerfile: infra/docker/Dockerfile.static
       args:
         APP_DIR: apps/workbench
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:?required}
+        CLERK_FRONTEND_HOST: ${CLERK_FRONTEND_HOST:-clerk.spineworkspace.com}
+        VITE_PLATFORM_API_URL: ${VITE_PLATFORM_API_URL:-https://platform.spineworkspace.com}
     ports: ["8081:80"]
   platform:
     build:
@@ -43,12 +40,25 @@ services:
       args:
         PACKAGE_DIR: apps/platform
         START_COMMAND: npm start
-        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:?required}
     environment:
       NODE_ENV: production
       PORT: 3000
+      ONBOARDING_PERSISTENCE: mysql
+      CLERK_FRONTEND_HOST: ${CLERK_FRONTEND_HOST:-clerk.spineworkspace.com}
+      APP_ID: ${APP_ID:?required}
+      APP_SECRET: ${APP_SECRET:?required}
+      DATABASE_URL: ${DATABASE_URL:?required}
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:?required}
+      ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
+      ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
+      WORKBENCH_ORIGINS: ${WORKBENCH_ORIGINS:-https://workbench.spineworkspace.com}
+      PLATFORM_PROVISIONING_URL: ${PLATFORM_PROVISIONING_URL:-}
       SPINE_GATEWAY_URL: ${SPINE_GATEWAY_URL:?required}
       GOVERNED_EXECUTION_PERSISTENCE: auto
+    depends_on:
+      database:
+        condition: service_healthy
     ports: ["3000:3000"]
   one-auth:
     build:
@@ -95,7 +105,7 @@ services:
       SPINE_FABRIC_DATABASE_URL: ${SPINE_FABRIC_DATABASE_URL:-}
       DATABASE_URL: ${DATABASE_URL:?required}
       SPINE_FABRIC_DATABASE_ENGINE: ${SPINE_FABRIC_DATABASE_ENGINE:-mysql}
-      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:?required}
       ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
       ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
       SPINE_FABRIC_OBJECT_PROVIDER: ${SPINE_FABRIC_OBJECT_PROVIDER:-}
@@ -142,7 +152,7 @@ services:
       NODE_ENV: production
       PORT: 4107
       MCP_REQUIRE_OAUTH: 1
-      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:?required}
       ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
       ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
       SPINE_GATEWAY_URL: ${SPINE_GATEWAY_URL:?required}

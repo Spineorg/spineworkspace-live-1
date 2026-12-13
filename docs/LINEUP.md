@@ -40,7 +40,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
 - **Next:**
   - Fold the root `contracts/` folder into a package.
   - Plan one contracts home in place of today's five (root `contracts/`, `contracts`, `context-contracts`, `projection-contracts`, `connector-contracts`).
-  - Build the Endpoint Registry (layer 16, the versioned API catalog), which does not exist yet.
+  - Extend the [Endpoint Registry](../contracts/service-management-endpoints.json) beyond Service Management. Its first contract covers the 16 API routes, their access rules, selected response fields and the ten screens that use them. The liveness probe and individual model run lookup are API-only. The catalog describes source, independently of deployments.
 
 ## C2 · Data and infrastructure — diagram 15
 
@@ -179,7 +179,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
   - The platform repo has a parallel Service Manager (Next.js, Dec 2–10).
 - **Built after the line-up, Service Management as its own app (CS, 11–12 Dec):**
   - `packages/service-management` is the control-plane core. It holds:
-    - the service map, now 23 services, including the 9 Workers from their Wrangler files;
+    - the service map with 23 components, including 9 additional Worker implementations identified by their Wrangler files,
     - 5 binding targets outside this repository;
     - topology from declared dependencies and service bindings;
     - probes with a 4 s timeout;
@@ -194,7 +194,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
     - `INFISICAL_TOKEN` comes from the Cloudflare Secrets Store;
     - the Cloudflare token and model keys resolve from Infisical by declared name;
     - screens show names and states only.
-  - Sign-in is not configured. Outside development, routes that need a principal answer `authorization_required`, and Cloudflare changes stay off.
+  - Service Management now supports the Clerk runtime token. [Configuration and permissions](RUNTIME_AUTH.md) must be verified for each deployment. Cloudflare changes stay off by default.
   - Fixed on the way:
     - Cloudflare binding IDs are scoped per tenant, so one tenant's plans no longer point at another tenant's binding;
     - inventory groups that can only be declared no longer mark a working inventory as unavailable.
@@ -202,13 +202,17 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
     - The API Worker is live at `https://spine-service-management-api.nirmpapri.workers.dev`, version `34d0c298`, after the review fixes. Smoke results:
       - `/health` answers ok.
       - `/health/ready` reports the database ready through Hyperdrive, with all 5 tables answering. Secrets are `not_configured`, because no Infisical identity is bound yet.
-      - It serves 23 services and a topology of 28 nodes and 40 edges.
+      - It serves 23 components (18 services, 4 applications and 1 infrastructure resource) and a topology of 28 nodes and 40 edges.
       - Execute without a principal answers 401.
       - A `text/plain` POST answers 415, and a POST from another origin answers 403.
       - Preflight and POSTs from `https://spine-service-management.pages.dev` are allowed.
       - Probes report `not_configured`, because no probe URLs are set yet.
     - The Pages project `spine-service-management` is created, and the UI is built against the API. The upload can't run from the build sandbox, whose proxy rewrites Pages' upload token, so the first upload is pending.
     - A whole-branch review found 12 defects (6 important), reproduced on workerd, Postgres 16 and PGlite. All are fixed with tests that failed first. The connection lifecycle and JSONB fixes were re-verified with postgres.js on Postgres 16.
+  - Draft continuation after that deployment:
+    - The standalone Overview separates the 18 services, 4 applications and database. Each count opens a filtered inventory.
+    - Release checks reads database, secret manager and identity evidence. The session endpoint exposes only the effective probe permission and sign-in state. Its presence in source does not establish deployment.
+    - Ten screens and sixteen API contracts are available for inspection in the offline build. The connected build needs a matching API and the configured sign-in provider.
   - Still open:
     - an Infisical Universal Auth identity, kept in the Secrets Store as `SERVICE_MANAGEMENT_INFISICAL_CLIENT_ID` and `SERVICE_MANAGEMENT_INFISICAL_CLIENT_SECRET`; its bindings are ready, commented out in `wrangler.jsonc`;
     - the first Pages upload;
@@ -253,7 +257,7 @@ State words follow the repository's evidence policy. *Preview* means fixture-bac
 7. **C7:** one agent registry and runtime.
 8. **C8:** schema-driven projections.
 9. **C9:** one gateway.
-10. **C10:** Service Management is a separate app (built; see C10). Next: Clerk sign-in, the Endpoint Registry, then point the Console at the app.
+10. **C10:** Service Management is a separate app (built; see C10). Next, verify Clerk in the deployed Worker and publish the UI. Extend the registry beyond Service Management before switching the Console to the standalone app.
 
 **At every channel:** remove its upward dependencies (`pnpm channels`) and add its package suites to `pnpm test`.
 

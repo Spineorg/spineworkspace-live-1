@@ -76,6 +76,17 @@ export function createGovernedClient(options: { baseUrl?: string; getSessionToke
       }, signal)
       return execution(value, reviewedPlan.planHash)
     },
+    async reject(reviewedPlan: GovernedActionPlan, auditReason: string, signal?: AbortSignal) {
+      plan(reviewedPlan)
+      const value = await request(`/approvals/${encodeURIComponent(reviewedPlan.planHash)}/reject`, {
+        auditReason: auditReason.trim(), reviewedPlanHash: reviewedPlan.planHash,
+      }, signal)
+      // A rejection never reaches the provider; anything else is not a rejection.
+      if (value.state !== 'rejected' || value.dispatched !== false || value.planHash !== reviewedPlan.planHash) {
+        throw new GovernedRequestError('rejection_response_invalid', 502)
+      }
+      return { state: 'rejected' as const, planHash: reviewedPlan.planHash, dispatched: false as const }
+    },
     async readback(planHash: string, signal?: AbortSignal) {
       const value = await request(`/receipts/${encodeURIComponent(planHash)}/readback`, {}, signal)
       return execution(value, planHash)

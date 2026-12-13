@@ -32,7 +32,7 @@ export function RunnersScreen() {
             rows={runners.deployment.map((item) => [
               <span className="primary-cell"><strong>{item.label}</strong><code>{item.id}</code></span>,
               item.environment,
-              <span className="service-layer">{item.serviceIds.length} {item.serviceIds.length === 1 ? "service" : "services"}<small>{item.coverage} coverage</small></span>,
+              <span className="service-layer">{item.serviceIds.length} {item.serviceIds.length === 1 ? "component" : "components"}<small>{item.coverage} coverage</small></span>,
               item.kind.replace(/_/g, " "),
               item.evidence,
               <Button size="sm" onClick={(event) => { event.stopPropagation(); setRunner(item); }}>Inspect</Button>,

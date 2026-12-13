@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CloudDownload, RefreshCw } from "lucide-react";
 import { useOutcome } from "../data/context";
 import { useObservations, withObservations } from "../data/observations";
@@ -8,6 +8,11 @@ import { downloadText } from "../utils";
 import { ServiceDetails } from "./details";
 import { EmptyState, GateNotice, Screen, StatusBadge } from "./shared";
 
+function selectedKind() {
+  const kind = window.location.hash.split("/")[2];
+  return ["application", "microservice", "infrastructure"].includes(kind) ? kind : "all";
+}
+
 const attention = ["degraded", "unavailable", "mismatch", "configuration_invalid"];
 const answered = ["healthy", "reachable", "degraded"];
 
@@ -16,7 +21,12 @@ export function ServicesScreen() {
   const { observations, lastProbeAt, canProbe, probe, probing } = useObservations();
   const notify = useNotify();
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("all");
+  const [kind, setKind] = useState(selectedKind);
+  useEffect(() => {
+    const update = () => setKind(selectedKind());
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
   const [stateFilter, setStateFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -53,7 +63,7 @@ export function ServicesScreen() {
     <Screen route="services" outcome={outcome}>
       <PageHeader
         title="Services"
-        description="Every application, microservice, Cloudflare Worker and data store the repository declares. A declaration says what should exist; only a probe says what answered."
+        description="Inspect the applications, services and infrastructure declared in the repository. Probes show which endpoints answered."
         actions={<>
           <Button onClick={exportInventory} disabled={!inventory}><CloudDownload size={16} />Export inventory</Button>
           {canProbe && <Button variant="primary" disabled={probing || !inventory} onClick={() => void probe()}><RefreshCw size={16} className={probing ? "service-spin" : ""} />{probing ? "Probing…" : "Probe all"}</Button>}
@@ -61,10 +71,10 @@ export function ServicesScreen() {
       />
       {outcome && !outcome.ok && <GateNotice gate={outcome.gate} subject="service declarations" />}
       {inventory && (
-        <Panel title="Service inventory" meta={`${filtered.length} of ${services.length} services`} state="declared">
+        <Panel title="Component inventory" meta={`${filtered.length} of ${services.length} components`} state="declared">
           <div className="service-toolbar">
             <SearchField value={query} onChange={setQuery} placeholder="Search by name, Worker, owner or contract" />
-            <select aria-label="Filter by kind" value={kind} onChange={(event) => setKind(event.target.value)}>
+            <select aria-label="Filter by kind" value={kind} onChange={(event) => { window.location.hash = event.target.value === "all" ? "#/services" : "#/services/" + event.target.value; }}>
               <option value="all">All kinds</option><option value="microservice">Microservices</option><option value="application">Applications</option><option value="infrastructure">Infrastructure</option>
             </select>
             <select aria-label="Filter by evidence" value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>
@@ -72,7 +82,7 @@ export function ServicesScreen() {
             </select>
           </div>
           <DataTable
-            headers={["Service", "Layer", "Runs on", "Version", "Evidence", "Action"]}
+            headers={["Component", "Layer", "Runs on", "Version", "Evidence", "Action"]}
             rows={filtered.map((service) => [
               <span className="primary-cell"><strong>{service.id}</strong><small>{service.workerName ?? service.packageName}</small></span>,
               <span className="service-layer">{service.layer}<small>{service.kind}</small></span>,
@@ -85,7 +95,7 @@ export function ServicesScreen() {
             rowLabel={(index) => `Inspect ${filtered[index].id}`}
             rowAttributes={(index) => ({ "data-service-id": filtered[index].id })}
           />
-          {filtered.length === 0 && <EmptyState title="No services match these filters">Clear the search or choose all kinds and all evidence.</EmptyState>}
+          {filtered.length === 0 && <EmptyState title="No components match these filters">Clear the search or choose all kinds and all evidence.</EmptyState>}
         </Panel>
       )}
       {selected && inventory && <ServiceDetails service={selected} services={services} runners={inventory.runners} onClose={() => setSelectedId(null)} onSelect={setSelectedId} canProbe={canProbe} onProbe={(id) => void probe(id)} probing={probing} />}

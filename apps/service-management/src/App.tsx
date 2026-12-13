@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Activity, Boxes, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Activity, Boxes, ClipboardCheck, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
 import type { ServiceManagementClient } from "./data/client";
 import { ClientProvider } from "./data/context";
 import { apiLabel } from "./data/http";
@@ -10,6 +10,7 @@ import { ExecutionsScreen } from "./screens/Executions";
 import { ModelsScreen } from "./screens/Models";
 import { ObservationsScreen } from "./screens/Observations";
 import { OverviewScreen } from "./screens/Overview";
+import { ReadinessScreen } from "./screens/Readiness";
 import { RunnersScreen } from "./screens/Runners";
 import { SecretsScreen } from "./screens/Secrets";
 import { ServicesScreen } from "./screens/Services";
@@ -24,6 +25,7 @@ const groups: { title: string; routes: Route[] }[] = [
     title: "From the repository",
     routes: [
       { id: "overview", label: "Overview", icon: LayoutDashboard, screen: OverviewScreen },
+      { id: "readiness", label: "Release checks", icon: ClipboardCheck, screen: ReadinessScreen },
       { id: "services", label: "Services", icon: ServerCog, screen: ServicesScreen },
       { id: "topology", label: "Topology", icon: Network, screen: TopologyScreen },
       { id: "runners", label: "Runners", icon: Boxes, screen: RunnersScreen },
@@ -62,7 +64,7 @@ function ConnectionChip({ client }: { client: ServiceManagementClient }) {
   return <span className="connection-chip connection-api"><i aria-hidden="true" />API: {apiLabel(client.baseUrl ?? "")}</span>;
 }
 
-export function App({ client }: { client: ServiceManagementClient }) {
+export function App({ client, account }: { client: ServiceManagementClient; account?: ReactNode }) {
   const route = useRoute();
   const first = useRef(true);
   useEffect(() => {
@@ -80,7 +82,7 @@ export function App({ client }: { client: ServiceManagementClient }) {
           <div className="app">
             <header className="topbar">
               <a className="topbar-brand" href="#/overview" aria-label="Service Management overview"><Mark /></a>
-              <ConnectionChip client={client} />
+              <div className="session-tools"><ConnectionChip client={client} />{account}</div>
             </header>
             <nav className="sidebar" aria-label="Screens">
               {groups.map((group) => (

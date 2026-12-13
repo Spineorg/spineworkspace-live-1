@@ -94,6 +94,19 @@ describe("connected to the API", () => {
     expect(bundle(outDir)).not.toContain(catalogMarker);
   });
 
+  it("reports real table and secret checks but never promotes development identity", async () => {
+    const { page: view, errors } = await page();
+    await openScreen(view, url, "readiness");
+    await view.getByText("Tables present").waitFor();
+    expect(await view.locator(".release-checks").innerText()).toContain("Access verified");
+    expect(await view.locator(".release-checks").innerText()).toContain("Development identity");
+    await view.getByRole("button", { name: "Refresh checks" }).click();
+    await view.getByText("Tables present").waitFor();
+    expect(await view.locator("main").innerText()).not.toContain("Technical checks passed");
+    expect(errors).toEqual([]);
+    await view.close();
+  });
+
   it("lists the services the API serves", async () => {
     const { page: view, errors } = await page();
     await openScreen(view, url, "services");

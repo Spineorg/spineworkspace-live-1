@@ -20,17 +20,17 @@ export function ObservationsScreen() {
     <Screen route="observations" outcome={outcome}>
       <PageHeader
         title="Observations"
-        description="What each service's health and readiness endpoints answered, at the moment they were asked. Probes go only to URLs an operator configured on the API, and the answers aren't kept after this session."
+        description="What each component’s health and readiness endpoints answered, at the moment they were asked. Probes go only to URLs an operator configured on the API, and the answers aren't kept after this session."
         actions={canProbe && inventory ? <Button variant="primary" disabled={probing} onClick={() => void probe()}><RefreshCw size={16} className={probing ? "service-spin" : ""} />{probing ? "Probing…" : "Probe all"}</Button> : undefined}
       />
       {outcome && !outcome.ok && <GateNotice gate={outcome.gate} subject="service declarations" />}
       {inventory && <>
-        {!canProbe && <GateNotice gate={{ state: "api_not_connected" }} subject="probes" />}
+        {!canProbe && <p>Service probes need a connected API and operator permission. <a href="#/readiness">Review release checks</a></p>}
         <Panel title="Latest answers" meta={lastProbeAt ? `Last probe ${formatTime(lastProbeAt)}` : "No probe has run in this session"} state={answers.length ? "observed" : canProbe ? "not_observed" : "required"}>
           {answers.length === 0
-            ? <EmptyState icon={<Activity size={22} aria-hidden="true" />} title="No answers yet">{canProbe ? "Probe the configured services to see what their endpoints report." : "Nothing has been probed. Connect the control-plane API to probe the service URLs configured on it."}</EmptyState>
+            ? <EmptyState icon={<Activity size={22} aria-hidden="true" />} title="No answers yet">{canProbe ? "Probe the configured services to see what their endpoints report." : "Review sign-in and permission under Release checks before probing."}</EmptyState>
             : <DataTable
-                headers={["Observed", "Service", "Endpoint", "HTTP", "Latency", "Reported", "Evidence"]}
+                headers={["Observed", "Component", "Endpoint", "HTTP", "Latency", "Reported", "Evidence"]}
                 rows={answers.map(({ service, probe }) => [
                   formatTime(service.observation.observedAt),
                   <code>{service.id}</code>,
@@ -42,7 +42,7 @@ export function ObservationsScreen() {
                 ])}
               />}
         </Panel>
-        <Panel title="Probe targets" meta={`${probeable} of ${services.length} services expose a health or readiness endpoint`} state="declared">
+        <Panel title="Probe targets" meta={`${probeable} of ${services.length} components declare a health or readiness endpoint`} state="declared">
           <DataTable
             headers={["Service", "Health", "Readiness", "Evidence"]}
             rows={services.map((service) => [

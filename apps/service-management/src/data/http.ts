@@ -2,7 +2,7 @@ import type { ControlPlaneInventory, Runners, ServiceProbeResult, Topology } fro
 import type { SecretsView } from "@spineworkspace/service-management/views";
 import type { CloudflareActionPlanResult, CloudflareInventory } from "@contracts/cloudflare";
 import type { ModelDelegationCatalog, ModelDelegationRecord, ModelDelegationResult } from "@contracts/model-delegation";
-import type { CloudflareExecuteResult, Executions, Gate, Outcome, ServiceManagementClient } from "./client";
+import type { CloudflareExecuteResult, Executions, Gate, Outcome, Readiness, Session, ServiceManagementClient } from "./client";
 
 type Answer = { status: number; body: Record<string, unknown> | null };
 
@@ -10,22 +10,44 @@ type Answer = { status: number; body: Record<string, unknown> | null };
  * Reads the control-plane API. A missing principal becomes the sign-in gate; an API that does not answer,
  * refuses this origin, or reports unbound storage becomes "API unavailable". Nothing is substituted.
  */
-export function createHttpClient(baseUrl: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): ServiceManagementClient {
+export function createHttpClient(
+  baseUrl: string,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  getToken?: () => Promise<string | null>,
+): ServiceManagementClient {
   const base = baseUrl.replace(/\/+$/, "");
   const unavailable = (reason: string): Outcome<never> => ({ ok: false, gate: { state: "api_unavailable", reason } });
 
   async function request(path: string, init?: { method: "POST"; body: unknown }): Promise<Answer | Outcome<never>> {
+    const headers = new Headers({ accept: "application/json" });
+    if (init) headers.set("content-type", "application/json");
+    const publicRead = !init && ["/health/ready", "/api/services", "/api/topology", "/api/runners", "/api/models/catalog"].includes(path.split("?")[0]);
+    if (getToken && !publicRead) {
+      try {
+        const target = new URL(base + path, globalThis.location?.origin);
+        if (target.username || target.password || (target.protocol !== "https:" &&
+            !(target.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)))) {
+          return unavailable("insecure_api_url");
+        }
+        const token = await getToken();
+        if (!token) return { ok: false, gate: { state: "authorization_required", reason: "session_token_unavailable" } };
+        headers.set("authorization", "Bearer " + token);
+      } catch {
+        return { ok: false, gate: { state: "authorization_required", reason: "session_token_unavailable" } };
+      }
+    }
     let response: Response;
     try {
-      response = await fetchImpl(`${base}${path}`, init
-        ? { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(init.body) }
-        : { headers: { accept: "application/json" } });
+      response = await fetchImpl(base + path, {
+        headers, redirect: "error", cache: "no-store", credentials: "omit",
+        ...(init ? { method: init.method, body: JSON.stringify(init.body) } : {}),
+      });
     } catch {
       return unavailable("request_failed");
     }
     let body: Record<string, unknown> | null = null;
     try { body = await response.json() as Record<string, unknown>; } catch { /* not JSON */ }
-    if (response.status === 401 && body?.state === "authorization_required") {
+    if ((response.status === 401 || response.status === 403) && body?.state === "authorization_required") {
       const gate: Gate = { state: "authorization_required", reason: typeof body.reason === "string" ? body.reason : "sign_in_required" };
       return { ok: false, gate };
     }
@@ -45,6 +67,22 @@ export function createHttpClient(baseUrl: string, fetchImpl: typeof fetch = (inp
   return {
     mode: "api",
     baseUrl: base,
+    readiness: () => read<Readiness>("/health/ready", undefined, ({ status, body }) => {
+      if (body?.service !== "service-management-api" || body.schemaVersion !== "service-management-api.v1") return;
+      if (!(status === 200 && body.status === "ready") && !(status === 503 && body.status === "not_ready")) return;
+      const checks = body.checks as Record<string, unknown> | undefined;
+      if (typeof checks?.database !== "string" || typeof checks.secrets !== "string") return;
+      return { status: body.status, checks: {
+        database: checks.database, secrets: checks.secrets,
+        identity: typeof checks.identity === "string" ? checks.identity : "not_reported",
+      } };
+    }),
+    session: () => read<Session>("/api/session", undefined, ({ status, body }) => {
+      if (status !== 200 || body?.schemaVersion !== "service-management-api.v1" || typeof body.canProbe !== "boolean") return;
+      if (body.state !== "verified" && body.state !== "development" && body.state !== "signed_out") return;
+      if (body.state === "signed_out" && body.canProbe) return;
+      return { state: body.state, canProbe: body.canProbe };
+    }),
     services: () => read<ControlPlaneInventory>("/api/services"),
     probe: (serviceId) => read<ServiceProbeResult>("/api/services/probe", { method: "POST", body: serviceId ? { serviceId } : {} }),
     runners: () => read<Runners>("/api/runners"),

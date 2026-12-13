@@ -5,6 +5,12 @@ export type Env = {
   ENVIRONMENT: string;
   /** Comma-separated origins of the Service Management UI. */
   UI_ORIGINS: string;
+  ONE_AUTH_JWKS_URL?: string;
+  ONE_AUTH_ISSUER?: string;
+  ONE_AUTH_AUDIENCE?: string;
+  /** Only this workspace can use operator resources. Workspace history has its own tenant scope. */
+  OPERATOR_TENANT_ID?: string;
+  OPERATOR_WORKSPACE_ID?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_ZONE_ID?: string;
   CLOUDFLARE_API_BASE_URL?: string;

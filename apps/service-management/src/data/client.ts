@@ -21,9 +21,17 @@ export type CloudflareExecuteResult = CloudflareActionExecutionResult | { state:
 /** Governed Cloudflare plans and receipts, and model runs, for the current tenant and workspace. */
 export type Executions = { plans: GovernedActionPlan[]; receipts: GovernedExecutionReceipt[]; runs: ModelDelegationRecord[] };
 
+export type Readiness = {
+  status: "ready" | "not_ready";
+  checks: { database: string; secrets: string; identity: string };
+};
+export type Session = { state: "signed_out" | "development" | "verified"; canProbe: boolean };
+
 export interface ServiceManagementClient {
   readonly mode: "preview" | "api";
   readonly baseUrl: string | null;
+  readiness(): Promise<Outcome<Readiness>>;
+  session(): Promise<Outcome<Session>>;
   services(): Promise<Outcome<ControlPlaneInventory>>;
   probe(serviceId?: string): Promise<Outcome<ServiceProbeResult>>;
   runners(): Promise<Outcome<Runners>>;

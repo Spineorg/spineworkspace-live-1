@@ -7,9 +7,9 @@ const root = new URL('..', import.meta.url).pathname
 const check = process.argv.includes('--check')
 const profiles = ['development', 'customer_zero', 'external']
 const packages = [
-  'apps/marketing', 'apps/platform', 'apps/workbench',
+  'apps/marketing', 'apps/platform', 'apps/workbench', 'apps/service-management',
   'packages/runtime-profiles', 'packages/database', 'packages/models.dev', 'packages/agents', 'packages/integrations', 'packages/mapping-studio', 'packages/spine-fabric', 'packages/observability',
-  'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution', 'services/mcp-connector', 'services/payment-gateway',
+  'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution', 'services/mcp-connector', 'services/payment-gateway', 'services/service-management-api', 'packages/service-management',
 ]
 const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
 const fileDigest = path => digest(readFileSync(join(root, path), 'utf8'))
@@ -23,6 +23,9 @@ const manifestFor = profile => {
     packages: packages.map(path => ({ path, manifest: `${path}/package.json`, checksum: fileDigest(`${path}/package.json`) })),
     evidence: {
       compiledBinding: compiled.checksum,
+      serviceManagementEndpoints: fileDigest('contracts/service-management-endpoints.json'),
+      serviceManagementWorker: fileDigest('services/service-management-api/wrangler.jsonc'),
+      serviceManagementMigration: fileDigest('packages/service-management/migrations/0001_control_plane.sql'),
       databaseMigration: fileDigest('packages/database/migrations/0001_initial.sql'),
       databaseSeed: fileDigest('packages/database/migrations/0002_seed.sql'),
       knowledgeMySQLMigration: fileDigest('packages/database/migrations/0009_knowledge.sql'),
@@ -73,11 +76,11 @@ const index = { version: 'spine-release-index.v1', profiles: profiles.map(profil
 for (const profile of profiles) {
   const path = join(root, `release/${profile}.json`)
   const content = JSON.stringify(manifestFor(profile), null, 2) + '\n'
-  if (check && existsSync(path) && readFileSync(path, 'utf8') !== content) throw new Error(`Release manifest drift: ${profile}`)
+  if (check && (!existsSync(path) || readFileSync(path, 'utf8') !== content)) throw new Error(`Release manifest drift: ${profile}`)
   if (!check) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content) }
 }
 const indexPath = join(root, 'release/index.json')
 const indexContent = JSON.stringify(index, null, 2) + '\n'
-if (check && existsSync(indexPath) && readFileSync(indexPath, 'utf8') !== indexContent) throw new Error('Release index drift')
+if (check && (!existsSync(indexPath) || readFileSync(indexPath, 'utf8') !== indexContent)) throw new Error('Release index drift')
 if (!check) writeFileSync(indexPath, indexContent)
 console.log(JSON.stringify({ checked: check, profiles: index.profiles }, null, 2))

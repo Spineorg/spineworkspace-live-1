@@ -13,6 +13,8 @@ export function createPreviewClient(): ServiceManagementClient {
   return {
     mode: "preview",
     baseUrl: null,
+    readiness: () => gated(),
+    session: () => gated(),
     services: () => ok(getServiceInventory()),
     probe: () => gated(),
     runners: () => ok(getRunners()),

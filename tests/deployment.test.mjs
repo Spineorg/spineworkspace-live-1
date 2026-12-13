@@ -278,3 +278,18 @@ test('no non-production deploy target claims a hostname the production Worker se
   }
   assert.deepEqual(clashes, [], `${clashes.length} non-production target(s) would take a production hostname:\n${clashes.join('\n')}`)
 })
+
+test('each release includes the Service Management screen, API, package and endpoint contract', () => {
+  const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
+  for (const profile of ['development', 'customer_zero', 'external']) {
+    const release = read('release/' + profile + '.json')
+    const paths = release.packages.map(item => item.path)
+    for (const path of ['apps/service-management','services/service-management-api','packages/service-management']) {
+      assert(paths.includes(path), profile + ' is missing ' + path)
+    }
+    for (const key of ['serviceManagementEndpoints','serviceManagementWorker','serviceManagementMigration']) {
+      assert.match(release.evidence[key], /^sha256:[a-f0-9]{64}$/)
+    }
+    assert.equal(release.publication.runtime.observed, false)
+  }
+})
