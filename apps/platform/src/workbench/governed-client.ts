@@ -1,7 +1,5 @@
 import type { GovernedActionPlan, GovernedExecutionResult, TenantConnectorBinding } from '../../../../contracts/governed-execution'
 import { reviewableActionInput } from '../../../../packages/contracts/src/approval-workflow'
-import { getSessionToken } from './auth'
-import { workbenchPlatformUrl } from './api-origin'
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const digest = (value: unknown): value is string => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/.test(value)
@@ -86,4 +84,3 @@ export function createGovernedClient(options: { baseUrl?: string; getSessionToke
 }
 
 export type GovernedClient = ReturnType<typeof createGovernedClient>
-export const governedClient = createGovernedClient({ baseUrl: workbenchPlatformUrl, getSessionToken })

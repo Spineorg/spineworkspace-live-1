@@ -4,7 +4,7 @@ import { trpc } from '../providers/trpc'
 import { useFlow } from './context'
 import { Button, DataTable, DefinitionList, Field, Metric, Notice, PageHeader, Panel, Pill } from './ui'
 import { downloadText } from './utils'
-import { governedClient } from '../workbench/governed-client'
+import { governedClient } from '../workbench/governed'
 import type { GovernedActionPlan } from '../../../../contracts/governed-execution'
 
 export function ApprovalsPage() {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Check, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import { getTwinContext, storeContextInSpine, syncHostRecord } from './memory'
-import { governedClient, GovernedRequestError, type GovernedClient } from './governed-client'
+import { GovernedRequestError, type GovernedClient } from './governed-client'
+import { governedClient } from './governed'
 import type { OrganizationMemoryProjection } from '../../../../contracts/organization-memory'
 import type { GovernedActionPlan, TenantConnectorBinding } from '../../../../contracts/governed-execution'
 
