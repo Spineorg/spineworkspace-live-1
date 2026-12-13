@@ -1,4 +1,4 @@
-import { bigint, boolean, index, int, json, mysqlTable, primaryKey, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
+import { bigint, boolean, foreignKey, index, int, json, mysqlTable, primaryKey, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/mysql-core'
 
 export const tenants = mysqlTable('tenants', {
   id: varchar('id', { length: 64 }).primaryKey(),
@@ -203,7 +203,34 @@ export const governedActionPlans = mysqlTable('governed_action_plans', {
   auditReason: text('audit_reason'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow().onUpdateNow(),
-})
+}, table => ({
+  scopeHash: uniqueIndex('governed_plan_scope_hash_unique').on(table.tenantId, table.workspaceId, table.planHash),
+}))
+
+
+// Separate governed receipt ownership. The legacy onboarding receipt table is preserved.
+export const governedExecutionReceipts = mysqlTable('governed_execution_receipts', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  planHash: varchar('plan_hash', { length: 96 }).notNull(),
+  provider: varchar('provider', { length: 80 }).notNull(),
+  idempotencyKey: varchar('idempotency_key', { length: 120 }).notNull(),
+  stage: varchar('stage', { length: 32 }).notNull().default('executing'),
+  evidence: varchar('evidence', { length: 32 }).notNull().default('development_sample'),
+  providerReceipt: json('provider_receipt'),
+  independentReadback: json('independent_readback'),
+  canonicalVersion: varchar('canonical_version', { length: 96 }),
+  createdAt: timestamp('created_at', { fsp: 3 }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { fsp: 3 }).notNull().defaultNow().onUpdateNow(),
+}, table => ({
+  scopePlan: uniqueIndex('governed_receipt_scope_plan_unique').on(table.tenantId, table.workspaceId, table.planHash),
+  scopeIdempotency: uniqueIndex('governed_receipt_scope_idempotency_unique').on(table.tenantId, table.workspaceId, table.idempotencyKey),
+  planForeignKey: foreignKey({ name: 'governed_receipt_plan_fk',
+    columns: [table.tenantId, table.workspaceId, table.planHash],
+    foreignColumns: [governedActionPlans.tenantId, governedActionPlans.workspaceId, governedActionPlans.planHash],
+  }).onDelete('restrict').onUpdate('restrict'),
+}))
 
 export const syncJournalEvents = mysqlTable('sync_journal_events', {
   id: varchar('id', { length: 96 }).primaryKey(),

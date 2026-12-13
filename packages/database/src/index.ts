@@ -18,7 +18,7 @@ export function databaseConfig(profile: RuntimeProfile) {
     profile,
     environment: environment.toLowerCase(),
     url: process.env[`${environment}_DATABASE_URL`] || process.env.DATABASE_URL || null,
-    migrations: ['0001_initial.sql', '0002_seed.sql', '0003_living_memory.sql', '0004_governed_execution.sql', '0005_marketplace_onboarding.sql', '0006_billing.sql', '0007_fabric.sql'],
+    migrations: ['0001_initial.sql', '0002_seed.sql', '0003_living_memory.sql', '0004_governed_execution.sql', '0005_marketplace_onboarding.sql', '0006_billing.sql', '0007_fabric.sql', '0008_governed_execution_receipts.sql'],
     destructiveOperations: false,
   }
 }
