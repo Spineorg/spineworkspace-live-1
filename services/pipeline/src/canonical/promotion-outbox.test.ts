@@ -6,7 +6,7 @@
  *
  * Run: NODE_OPTIONS=--experimental-sqlite npx vitest run src/canonical/promotion-outbox.test.ts
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   buildOutboxEventStatement,
   drainPromotionOutbox,
@@ -296,6 +296,72 @@ maybeDescribe("promotion outbox (G-39)", () => {
       { CANONICAL_SPINE_DB: d1, MEMORY_PROMOTE: queue } as never
     );
     expect(sent).toHaveLength(1);
+  });
+
+  it("a scheduled run with nothing to drain and no database failures succeeds", async () => {
+    const canonical = new DatabaseSync(":memory:");
+    databases.push(canonical);
+    canonical.exec(compileTestDataSchema("canonical").sql);
+    await expect(
+      pipeline.scheduled({} as ScheduledEvent, {
+        CACHE_DB: makeD1(db),
+        CANONICAL_SPINE_DB: makeD1(canonical),
+        MEMORY_PROMOTE: makeQueue().queue,
+      } as never)
+    ).resolves.toBeUndefined();
+  });
+
+  it("a scheduled run fails visibly when the canonical drain hits a missing table", async () => {
+    // Production state: migration 100 never reached the canonical-spine D1.
+    const canonical = new DatabaseSync(":memory:");
+    databases.push(canonical);
+    canonical.exec(compileTestDataSchema("canonical").sql);
+    canonical.exec("DROP TABLE pipeline_outbox_events");
+    expect(() => canonical.prepare("SELECT id FROM pipeline_outbox_events")).toThrow(
+      /no such table/
+    );
+    const cache = makeD1(db);
+    await markOutboxReady(cache, await recordOutboxEvent(cache, ev));
+    const { queue, sent } = makeQueue();
+    // Secrets Store-shaped binding resolving to no URL: shows the later
+    // (Neon) drains still got their turn before the run failed.
+    const databaseUrl = { get: vi.fn(async () => undefined) };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(
+        pipeline.scheduled({} as ScheduledEvent, {
+          CACHE_DB: cache,
+          CANONICAL_SPINE_DB: makeD1(canonical),
+          MEMORY_PROMOTE: queue,
+          DATABASE_URL: databaseUrl,
+        } as never)
+      ).rejects.toThrow("promotion outbox drain failed for 1 database(s): canonical");
+      expect(sent).toHaveLength(1);
+      expect(databaseUrl.get).toHaveBeenCalled();
+      const logged = errors.mock.calls.flatMap(([line]) => {
+        try {
+          return [JSON.parse(String(line))];
+        } catch {
+          return [];
+        }
+      });
+      expect(logged).toContainEqual(
+        expect.objectContaining({
+          event: "outbox_drain_failed",
+          database_failures: ["canonical"],
+          count: 1,
+        })
+      );
+      // Same outcome when the canonical database is the only one bound.
+      await expect(
+        pipeline.scheduled(
+          {} as ScheduledEvent,
+          { CANONICAL_SPINE_DB: makeD1(canonical), MEMORY_PROMOTE: queue } as never
+        )
+      ).rejects.toThrow("promotion outbox drain failed for 1 database(s): canonical");
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   it("actual account cache writes fit the provisioned domain schema", async () => {

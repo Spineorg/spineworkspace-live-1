@@ -34,7 +34,7 @@ describe("environment and deployment bindings", () => {
     const customerZero = getEnvironmentConfiguration("customer_zero").profiles.customer_zero;
     expect(customerZero.tenancy.mode).toBe("first_tenant");
     expect(customerZero.tenancy.separateApplication).toBe(false);
-    expect(customerZero.tenancy.tenantId).toBe("tenant-customer-zero");
+    expect(customerZero.tenancy.tenantId).toBe("iw-customer-zero");
     expect(customerZero.tenancy.workspaceId).toBe("workspace-customer-zero");
     expect(customerZero.tenancy.embeddedSurface).toBe("#/platform/customer-zero");
     expect(customerZero.preview.enabled).toBe(false);

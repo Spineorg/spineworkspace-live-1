@@ -1,0 +1,147 @@
+# A bare `wrangler deploy` reaches this development Worker. The live spineworkspace-webhook-ingress is [env.prod]: deploy it with --env prod.
+name = "spineworkspace-webhook-ingress-dev"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Service bindings
+[[services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+[[services]]
+binding = "BFF"
+service = "spineworkspace-workflow"
+
+[[services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+# NOTE: FOLDER_WATCHER removed — folder-watcher worker not yet deployed.
+# Re-add once folder-watcher is live:
+# [[services]]
+# binding = "FOLDER_WATCHER"
+# service = "spineworkspace-folder-watcher"
+
+# KV Namespaces
+[[kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Durable ingress state: delivery ledger (idempotency), quarantine, checkpoints.
+# Same spine-cache D1 the gateway and connector-sync already use, so ingress
+# state lives beside the rest of the Cloudflare product plane (DECISION 22).
+# Without this binding the worker refuses deliveries rather than accepting them
+# without durable dedupe.
+[[d1_databases]]
+binding = "INGRESS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Pipeline queue
+[[queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+# Canonical one-way Git synchronization queue
+[[queues.producers]]
+queue = "canonical-repo-sync"
+binding = "REPO_SYNC_QUEUE"
+
+[vars]
+ENVIRONMENT = "dev"
+INGRESS_PUBLIC_BASE_URL = "https://ingress.dev.spineworkspace.com"
+
+# No route here: the live custom domain ingress.dev.spineworkspace.com belongs to the production Worker, so only
+# [env.prod] claims it. A bare or --env test deploy must not move it to another Worker.
+
+[env.test]
+# Deployed worker name matches the live estate + gateway WEBHOOK_INGRESS binding.
+name = "webhook-ingress-test"
+
+[[env.test.services]]
+binding = "MCP"
+service = "mcp-connector-test"
+
+[[env.test.services]]
+binding = "BFF"
+service = "workflow-test"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[env.test.vars]
+ENVIRONMENT = "test"
+
+[[env.test.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "ef7c584a2a354e94b840a8e1b72b58be"
+
+[[env.test.d1_databases]]
+binding = "INGRESS_DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+[[env.test.queues.producers]]
+queue = "canonical-repo-sync-test"
+binding = "REPO_SYNC_QUEUE"
+
+[env.prod]
+name = "spineworkspace-webhook-ingress"
+# The live custom domain, stated here rather than inherited from the top level.
+routes = [{ pattern = "ingress.dev.spineworkspace.com", custom_domain = true }]
+
+[env.prod.vars]
+ENVIRONMENT = "production"
+
+[[env.prod.services]]
+binding = "MCP"
+service = "spineworkspace-mcp-connector"
+
+[[env.prod.services]]
+binding = "BFF"
+service = "spineworkspace-workflow"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.prod.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.d1_databases]]
+binding = "INGRESS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[env.prod.queues.producers]]
+queue = "canonical-repo-sync"
+binding = "REPO_SYNC_QUEUE"
+
+[dev]
+inspector_port = 9259
+port = 8799
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+

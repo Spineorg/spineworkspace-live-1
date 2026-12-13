@@ -1,5 +1,5 @@
 import { createCustomerZeroRecords } from '../../../contracts/customer-zero-fixtures'
-import { customerZeroConnectorBlueprint } from '../../../contracts/customer-zero-blueprint'
+import { customerZeroConnectorBlueprint, customerZeroTenantId } from '../../../contracts/customer-zero-blueprint'
 import type { CanonicalRecord } from '../../../contracts/customer-zero'
 
 const records = createCustomerZeroRecords()
@@ -21,7 +21,7 @@ export function createCustomerZeroFixtureAdapter(providerId: string) {
     evidence: 'synthetic_fixture' as const,
     providerContact: false as const,
     async read(input: CustomerZeroFixtureRead = {}) {
-      if (input.tenantId && input.tenantId !== 'tenant-customer-zero') throw new Error(`fixture_scope_mismatch:${input.tenantId}`)
+      if (input.tenantId && input.tenantId !== customerZeroTenantId) throw new Error(`fixture_scope_mismatch:${input.tenantId}`)
       if (input.workspaceId && input.workspaceId !== 'workspace-customer-zero') throw new Error(`fixture_scope_mismatch:${input.workspaceId}`)
       const requested = input.entityTypes ?? []
       for (const entityType of requested) {

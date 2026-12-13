@@ -1,6 +1,7 @@
 import type { AgenticOperation, BaseSchemaEntity, BaseSchemaFamily, CustomerZeroConnector, CustomerZeroProfile, DomainSkill } from './customer-zero'
+import { CUSTOMER_ZERO_TENANT_ID } from '../packages/types/src/customer-zero'
 
-export const customerZeroTenantId = 'tenant-customer-zero'
+export const customerZeroTenantId = CUSTOMER_ZERO_TENANT_ID
 export const customerZeroWorkspaceId = 'workspace-customer-zero'
 export const customerZeroSchemaVersion = '1.0.0' as const
 

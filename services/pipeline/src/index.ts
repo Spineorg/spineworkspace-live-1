@@ -1643,6 +1643,27 @@ export function buildAcceleratorKpiMetrics(tenantId: string, entities: any[]): C
   return metrics;
 }
 
+/**
+ * A scheduled run whose promotion-outbox drain could not use a database (for
+ * example, its migration was never applied) must not report success: log which
+ * databases failed and how many, then throw so the cron invocation is recorded
+ * as an exception.
+ */
+function throwOnOutboxDatabaseFailures(databaseFailures: string[]): void {
+  if (databaseFailures.length === 0) return;
+  console.error(
+    JSON.stringify({
+      event: "outbox_drain_failed",
+      database_failures: databaseFailures,
+      count: databaseFailures.length,
+      ts: new Date().toISOString(),
+    })
+  );
+  throw new Error(
+    `[pipeline] promotion outbox drain failed for ${databaseFailures.length} database(s): ${databaseFailures.join(", ")}`
+  );
+}
+
 export default {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -3333,7 +3354,10 @@ export default {
     if (r.sent || r.failed || r.orphaned || r.database_failures.length) {
       console.log(JSON.stringify({ event: "outbox_drain", ...r, ts: new Date().toISOString() }));
     }
-    if (!env.CACHE_DB) return;
+    if (!env.CACHE_DB) {
+      throwOnOutboxDatabaseFailures(r.database_failures);
+      return;
+    }
     try {
       // Work canonical retry drain — replays pending canonical-write intents
       // whose Neon write failed (or never confirmed) before a restart.
@@ -3382,5 +3406,7 @@ export default {
     } catch (err: any) {
       console.error(`[pipeline] scheduled outbox drain failed: ${err?.message || err}`);
     }
+    // Last, so a broken outbox database cannot starve the drains above.
+    throwOnOutboxDatabaseFailures(r.database_failures);
   },
 };
