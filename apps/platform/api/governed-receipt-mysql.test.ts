@@ -127,8 +127,24 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
       bindingId: manifest.bindingId, operation: 'connector.binding.suspend', payload: { accountId: entityId },
       expectedState: { state: 'suspended' }, intent: 'Suspend the isolated MySQL fixture binding',
     })
-    expect(response.status).toBe(201)
+    await expectStatus(response, 201)
     expect(await response.json()).toMatchObject({ state: 'approval_required', dispatched: false, plan: { planHash, ...scope } })
+  }
+
+  async function responseDiagnostic(response: Response) {
+    const body = await response.clone().json().catch(() => null) as Record<string, unknown> | null
+    const code = (value: unknown) => typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9_.:-]{0,159}$/.test(value) ? value : undefined
+    const reason = typeof body?.reason === 'string' ? body.reason : ''
+    return JSON.stringify({ status: response.status, state: code(body?.state), reason: code(reason),
+      ...(reason && !code(reason) ? { reasonRedacted: true, reasonSha256: createHash('sha256').update(reason).digest('hex'),
+        sqlOperation: reason.match(/^Failed query:\s*(select|insert|update|delete)\b/i)?.[1]?.toLowerCase(),
+        sqlTables: ['governed_action_plans', 'governed_execution_receipts', 'execution_receipts', 'tenant_connector_bindings', 'organization_memory_events', 'organization_profiles', 'sync_journal_events'].filter(table => reason.includes(table)),
+      } : {}),
+    })
+  }
+
+  async function expectStatus(response: Response, status: number) {
+    expect(response.status, await responseDiagnostic(response)).toBe(status)
   }
 
   async function projectionEvents() {
@@ -211,6 +227,7 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     calls = []
     approvalBlock = undefined
     releaseApproval = undefined
+    expect(await store.getBinding(scope.tenantId, scope.workspaceId, manifest.bindingId)).toMatchObject({ lifecycleStage: 'authorized' })
   })
 
   afterAll(async () => {
@@ -238,7 +255,7 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     await prepare()
     expect(await rows('SELECT plan_hash FROM onboarding_plans WHERE plan_hash = ?', [planHash])).toHaveLength(0)
     const response = await approve()
-    expect(response.status).toBe(200)
+    await expectStatus(response, 200)
     const result = await response.json()
     expect(result).toMatchObject({ state: 'reconciled', planHash, receipt: { evidence: 'observed', stage: 'reconciled', providerReceipt: ack(), independentReadback: observed() } })
     const saved = await rows('SELECT * FROM governed_execution_receipts WHERE plan_hash = ?', [planHash])
@@ -249,11 +266,11 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     expect(await rows('SELECT id FROM execution_receipts WHERE plan_hash = ?', [planHash])).toHaveLength(0)
     expect(await new executionDatabase.MysqlExecutionStore(pool!).getReceipt(scope, planHash)).toEqual(await store.getReceipt(scope, planHash))
     const receipt = await request(`/api/governed-execution/receipts/${planHash}`)
-    expect(receipt.status).toBe(200)
+    await expectStatus(receipt, 200)
     expect(await receipt.json()).toMatchObject({ receipt: { id: result.receipt.id, evidence: 'observed' } })
     expect(await projectionEvents()).toHaveLength(1)
     const projection = await request('/api/organization-memory/projection')
-    expect(projection.status).toBe(200)
+    await expectStatus(projection, 200)
     expect(await projection.json()).toMatchObject({ profile: scope, revision: 1 })
     expect(calls.map(call => call.tool)).toEqual(['prepare_action', 'approve_action', 'get_entity_detail'])
   })
@@ -267,15 +284,16 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     let responses: Response[]
     try { responses = await Promise.all(attempts) }
     finally { clearTimeout(releaseTimer); releaseApproval?.() }
-    expect(responses.some(response => response.status === 200)).toBe(true)
-    expect(responses.every(response => [200, 409].includes(response.status))).toBe(true)
+    const diagnostics = JSON.stringify(await Promise.all(responses.map(responseDiagnostic)))
+    expect(responses.some(response => response.status === 200), diagnostics).toBe(true)
+    expect(responses.every(response => [200, 409].includes(response.status)), diagnostics).toBe(true)
     expect(count('approve_action')).toBe(1)
     const saved = await rows('SELECT * FROM governed_execution_receipts WHERE plan_hash = ?', [planHash])
     expect(saved).toHaveLength(1)
     expect(saved[0].stage).toBe('reconciled')
     expect(await projectionEvents()).toHaveLength(1)
     store = new executionDatabase.MysqlExecutionStore(pool!)
-    for (const retry of [approve, readback]) expect((await retry()).status).toBe(200)
+    for (const retry of [approve, readback]) await expectStatus(await retry(), 200)
     expect(await rows('SELECT * FROM governed_execution_receipts WHERE plan_hash = ?', [planHash])).toEqual(saved)
     expect(await projectionEvents()).toHaveLength(1)
     expect(count('approve_action')).toBe(1)
@@ -283,7 +301,7 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
 
   it('denies another tenant or workspace at both the SQL adapter and authenticated routes', async () => {
     await prepare()
-    expect((await approve()).status).toBe(200)
+    await expectStatus(await approve(), 200)
     const receipt = await store.getReceipt(scope, planHash)
     expect(receipt).toBeTruthy()
     const saved = await rows('SELECT * FROM governed_execution_receipts WHERE plan_hash = ?', [planHash])
@@ -297,12 +315,12 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
       expect(await store.listSync(other.tenantId, other.workspaceId)).toHaveLength(0)
       const otherToken = await scopedToken(other)
       for (const response of [await approve(otherToken), await readback(otherToken), await request(`/api/governed-execution/receipts/${planHash}`, undefined, otherToken)]) {
-        expect(response.status).toBe(404)
+        await expectStatus(response, 404)
         expect(await response.json()).toMatchObject({ reason: 'plan_not_found' })
       }
       for (const collection of ['bindings', 'plans', 'receipts']) {
         const listing = await request(`/api/governed-execution/${collection}`, undefined, otherToken)
-        expect(listing.status).toBe(200)
+        await expectStatus(listing, 200)
         expect(await listing.json()).toMatchObject({ [collection]: [] })
       }
     }
@@ -345,7 +363,7 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     await prepare()
     for (const action of [approve, readback, () => request(`/api/governed-execution/receipts/${planHash}`), () => request('/api/governed-execution/receipts')]) {
       const response = await action()
-      expect(response.status).toBe(409)
+      await expectStatus(response, 409)
       expect(await response.json()).toMatchObject({ reason: 'legacy_governed_receipt_requires_review', reconciled: false })
     }
     await expect(store.getReceipt(scope, planHash)).rejects.toThrow('legacy_governed_receipt_requires_review')
@@ -360,10 +378,10 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
       expect(await store.listReceipts(other.tenantId, other.workspaceId)).toHaveLength(0)
       const otherToken = await scopedToken(other)
       const denied = await request(`/api/governed-execution/receipts/${planHash}`, undefined, otherToken)
-      expect(denied.status).toBe(404)
+      await expectStatus(denied, 404)
       expect(await denied.json()).toMatchObject({ reason: 'plan_not_found' })
       const listing = await request('/api/governed-execution/receipts', undefined, otherToken)
-      expect(listing.status).toBe(200)
+      await expectStatus(listing, 200)
       expect(await listing.json()).toMatchObject({ receipts: [] })
     }
     expect(await projectionEvents()).toHaveLength(0)

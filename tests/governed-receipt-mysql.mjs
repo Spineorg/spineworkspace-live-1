@@ -214,6 +214,12 @@ async function run() {
       const report = await readFile(reporterPath, 'utf8').catch(() => null)
       if (report) await writeFile(join(evidenceDirectory, 'api-tests.json'), sanitize(report))
     }
+    if (testResult.code !== 0) summary.apiFailureState = {
+      plans: await rows('SELECT plan_hash,state FROM governed_action_plans ORDER BY plan_hash'),
+      receipts: await rows('SELECT plan_hash,stage,evidence FROM governed_execution_receipts ORDER BY plan_hash'),
+      bindings: await rows('SELECT id,lifecycle_stage,readback_state FROM tenant_connector_bindings ORDER BY id'),
+      memory: await rows('SELECT id,revision,occurred_at FROM organization_memory_events ORDER BY revision'),
+    }
     assert.equal(testResult.code, 0, 'gated real-MySQL API tests failed; see redacted evidence')
     const report = JSON.parse(await readFile(reporterPath, 'utf8'))
     assert(report.numPassedTests > 0); assert.equal(report.numFailedTests, 0); assert.equal(report.numPendingTests, 0)
