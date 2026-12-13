@@ -7,12 +7,12 @@ const root = new URL('..', import.meta.url).pathname
 const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
 
 test('application surfaces and registered runtime services exist', () => {
-  for (const app of ['marketing', 'platform', 'workbench']) assert(existsSync(join(root, `apps/${app}/package.json`)))
+  for (const app of ['marketing', 'platform', 'docs']) assert(existsSync(join(root, `apps/${app}/package.json`)))
   for (const service of ['gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']) assert(existsSync(join(root, `services/${service}/src/index.ts`)))
   assert(existsSync(join(root, 'services/spine-guide/app/fast_api_app.py')))
   assert.equal(read('apps/marketing/package.json').name, '@spineworkspace/marketing')
   assert.equal(read('apps/platform/package.json').name, '@spineworkspace/platform')
-  assert.equal(read('apps/workbench/package.json').name, '@spineworkspace/workbench')
+  assert.equal(read('packages/workbench-ui/package.json').name, '@spineworkspace/workbench-ui')
 })
 
 test('role mappings preserve authorized domain projections', () => {
@@ -23,7 +23,7 @@ test('role mappings preserve authorized domain projections', () => {
 })
 
 test('Customer Zero and multimodal Fabric contracts are present and provider scoped', () => {
-  for (const path of ['contracts/customer-zero.ts', 'contracts/customer-zero-blueprint.ts', 'contracts/customer-zero-fixtures.ts', 'contracts/spine-fabric.ts', 'packages/spine-fabric/src/index.ts', 'packages/integrations/src/customer-zero.ts', 'apps/platform/api/routes/customer-zero.ts', 'apps/platform/api/services/customer-zero.ts', 'apps/platform/src/workbench/CustomerZeroWorkspace.tsx']) assert(existsSync(join(root, path)), `${path} is missing`)
+  for (const path of ['contracts/customer-zero.ts', 'contracts/customer-zero-blueprint.ts', 'contracts/customer-zero-fixtures.ts', 'contracts/spine-fabric.ts', 'packages/spine-fabric/src/index.ts', 'packages/integrations/src/customer-zero.ts', 'apps/platform/api/routes/customer-zero.ts', 'apps/platform/api/services/customer-zero.ts', 'packages/workbench-ui/src/CustomerZeroWorkspace.tsx']) assert(existsSync(join(root, path)), `${path} is missing`)
   const fabric = readFileSync(join(root, 'packages/spine-fabric/src/index.ts'), 'utf8')
   for (const plane of ['sql', 'jsonb', 'object_storage', 'graph', 'revision_log', 'projection_index']) assert(fabric.includes(`plane: '${plane}'`))
   const service = readFileSync(join(root, 'services/spine-fabric/src/index.ts'), 'utf8')

@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { knowledgeSourceSchema, knowledgeRecordSchema, syncPageSchema, verifiedKnowledgeEventSchema } from "../../services/knowledge/src/sync/contracts.ts";
 
 export const AUTHORIZED_REPOSITORY = "Spineorg/spineworkspace-live-1";
+const authorizedOwners = ["Spineorg", "SpineInnovTech"];
 const shaPattern = /^[a-f0-9]{40}$/;
 const hash = value => createHash("sha256").update(value).digest("hex");
 function canonical(value) {
@@ -32,11 +33,12 @@ function allowedPath(value) {
   return value;
 }
 function repositoryIdentity(origin) {
-  if (/^git@github\.com:Spineorg\/spineworkspace-live-1(?:\.git)?$/.test(origin)) return AUTHORIZED_REPOSITORY;
+  const owners = authorizedOwners.join("|");
+  if (new RegExp(`^git@github\\.com:(?:${owners})/spineworkspace-live-1(?:\\.git)?$`).test(origin)) return AUTHORIZED_REPOSITORY;
   let parsed;
   try { parsed = new URL(origin); } catch { fail("repository_identity_mismatch"); }
   if (parsed.hostname !== "github.com" || parsed.password || parsed.search || parsed.hash || parsed.port || !["https:", "ssh:"].includes(parsed.protocol) || (parsed.protocol === "https:" && parsed.username) || (parsed.protocol === "ssh:" && parsed.username !== "git")) fail("repository_identity_mismatch");
-  if (!/^\/Spineorg\/spineworkspace-live-1(?:\.git)?$/.test(parsed.pathname)) fail("repository_identity_mismatch");
+  if (!new RegExp(`^/(?:${owners})/spineworkspace-live-1(?:\\.git)?$`).test(parsed.pathname)) fail("repository_identity_mismatch");
   return AUTHORIZED_REPOSITORY;
 }
 

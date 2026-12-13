@@ -36,7 +36,7 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     contract: 'static-web.v1', version: 'workspace', health: '/', readiness: '/', source: 'application_manifest', dependencies: [],
   },
   workbench: {
-    kind: 'application', layer: 'Experience', description: 'Human Workbench PWA consuming authorized platform projections.', packageName: '@spineworkspace/workbench', port: 8081,
+    kind: 'application', layer: 'Experience', description: 'Human Workbench PWA consuming authorized platform projections.', packageName: '@spineworkspace/workbench-ui', port: 8081,
     contract: 'workbench-projection.v1', version: 'workspace', health: '/', readiness: '/', source: 'application_manifest',
     dependencies: [{ serviceId: 'platform', relationship: 'context', detail: 'Organization memory and Customer Zero projections' }],
   },

@@ -18,7 +18,7 @@ import { createKnowledgeReadRoutes, type KnowledgeAuthorityResult } from '../../
 import { createRepositorySyncRoutes } from '../../../apps/platform/api/routes/repository-sync'
 import { createKnowledgeClient, KnowledgeReadError } from '../../../apps/platform/src/workbench/knowledge-client'
 import { JsonFixtureKnowledgeStore } from '../../../tools/fixtures/knowledge-json-store.mjs'
-import { createRepositorySource } from '../../../tools/knowledge/repository-source.mjs'
+import { AUTHORIZED_REPOSITORY, createRepositorySource } from '../../../tools/knowledge/repository-source.mjs'
 import type { KnowledgeTransaction } from '../../knowledge/src/sync/contracts'
 
 const fixtureHead = '073fdfd122323a63e11cc72ef6b08d809e9d6b2b'
@@ -100,7 +100,7 @@ test('authorized repository document reaches Workbench and an independent MCP ho
     approvalResolver: async binding => approval ? { state: approval, revision: approvalRevision, binding } : null,
   })
   const adapter = await getSnapshot()
-  assert.equal(adapter.manifest.repository, 'Spineorg/spineworkspace-live-1')
+  assert.equal(adapter.manifest.repository, AUTHORIZED_REPOSITORY)
   assert.equal(adapter.manifest.headSha, fixtureHead)
   const position = adapter.manifest.commits.indexOf(fixtureHead) + 1
   assert(position > 0)
@@ -166,7 +166,7 @@ test('authorized repository document reaches Workbench and an independent MCP ho
     assert.equal(direct.records[0].title, 'Synthetic Platform knowledge flow')
     assert(direct.records[0].text.includes('exactly 29 tools'))
     assert(direct.records[0].provenance.sourceRevision.startsWith(`${fixtureHead}:`))
-    assert.equal(direct.records[0].provenance.link, `https://github.com/Spineorg/spineworkspace-live-1/blob/${fixtureHead}/${fixturePath}`)
+    assert.equal(direct.records[0].provenance.link, `https://github.com/${AUTHORIZED_REPOSITORY}/blob/${fixtureHead}/${fixturePath}`)
     assert.equal(structured.receipt.evidence, 'gateway_response')
     assert.equal(structured.receipt.executionState, 'not_requested')
     assert.equal(structured.receipt.dispatched, false)

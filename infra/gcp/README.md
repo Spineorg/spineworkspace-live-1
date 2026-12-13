@@ -4,8 +4,8 @@ This root declares an **opt-in Google Cloud execution substrate** for the Spine 
 
 ## Runtime boundaries
 
-- **Cloudflare** remains an edge and control-plane option.
-- **Google Cloud** is the primary execution-runtime option.
+- **Cloudflare** is the primary target runtime for the Platform and backend services, with an edge and control-plane role.
+- **Google Cloud** is a deferred, opt-in execution foundation, not the primary execution plan. This root provisions nothing by default.
 - **Neon PostgreSQL** remains canonical business truth.
 - **Clerk** is the customer-facing sign-in provider; **One Auth / One Access** remains tenant, workspace, role, and capability authorization.
 - Existing production infrastructure is unchanged until authenticated acceptance, independent readback, and rollback checks pass.

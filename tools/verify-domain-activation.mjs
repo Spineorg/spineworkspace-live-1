@@ -65,7 +65,7 @@ function renderer(view) {
   // Check @/ only in the consolidated applications. Historic declarations and
   // matching file names do not prove a renderer export or runtime activation.
   const candidates = view.importPath.startsWith('@/')
-    ? ['apps/platform/src', 'apps/workbench/src'].flatMap(base => ['.tsx', '.ts', '/index.tsx', '/index.ts'].map(ext => `${base}/${view.importPath.slice(2)}${ext}`)) : []
+    ? ['apps/platform/src', 'packages/workbench-ui/src'].flatMap(base => ['.tsx', '.ts', '/index.tsx', '/index.ts'].map(ext => `${base}/${view.importPath.slice(2)}${ext}`)) : []
   return { componentRef: view.componentRef, componentExport: view.componentExport, importPath: view.importPath,
     existingSourceCandidates: candidates.filter(path => existsSync(join(root, path))), status: 'declarative_reference_only', runtimeExportVerified: false }
 }

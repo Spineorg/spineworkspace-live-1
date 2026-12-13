@@ -8,7 +8,8 @@ One canonical operations application with compatibility surfaces and supporting 
 
 - `apps/platform` — The single operations application: onboarding, connections, Base Spine Schema and mapping, Agentic Home, Service Management, Work Dashboard, embedded Human Workbench and Customer Zero, Twin, governance, execution, readback, observability, and administration.
 - `apps/marketing` — Public Marketing site with Home, Platform, Platform Services, Workbench, Solutions, Company, and a projection of the shared Work Dashboard data.
-- `apps/workbench` — Thin compatibility shell that re-exports the implementation owned by `apps/platform/src/workbench`; it does not duplicate that implementation or its backend.
+- `apps/docs` — Independent documentation application generated from the canonical ADRs and project knowledge.
+- `packages/workbench-ui` — Portable Workbench surface with a standalone entry point, deployable to Netlify, Lovable, Replit or a customer host.
 
 The operations surfaces share one application shell and one set of identity, integration, memory, MCP, and execution contracts. Platform can also be consumed headlessly through Workspace, supported AI hosts, or customer-built clients. Its Develop & Consume workflow includes SDK Manager, Schema Registry, Entity360, and searchable customer Documentation.
 
@@ -66,7 +67,7 @@ Application and Canvas modes render the same records and onboarding objectives. 
 
 ## Customer Zero activation
 
-`apps/platform` exposes `#/platform/customer-zero`, with `apps/workbench/#/customer-zero` retained as a compatibility route. Both render the same Founder Workspace and Agentic Home implementation for Spine InnovTech Private Limited and consume the shared Platform activation contract rather than maintaining separate organization runtimes.
+`apps/platform` exposes `#/platform/customer-zero`, with `packages/workbench-ui` retained as a compatibility route. Both render the same Founder Workspace and Agentic Home implementation for Spine InnovTech Private Limited and consume the shared Platform activation contract rather than maintaining separate organization runtimes.
 
 - All 18 domains have schema, data, UI, Twin, workflow, and sync coverage: 108 fixture-verified checks out of 126 total checks.
 - The remaining 18 live-provider proof checks stay `not_observed`; `productionReady` remains false.

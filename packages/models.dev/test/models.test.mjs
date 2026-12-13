@@ -1,6 +1,20 @@
-import test from 'node:test'
+import test, { after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { selectModelRoute, providerCatalog, generateModelResponse, evaluateModelRoute } from '../dist/index.js'
+
+const providerKeys = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'GOOGLE_API_KEY', 'GOOGLE_BASE_URL', 'XAI_API_KEY', 'XAI_BASE_URL', 'AZURE_API_KEY', 'AZURE_OPENAI_ENDPOINT', 'HUGGINGFACE_API_KEY', 'HUGGINGFACE_BASE_URL']
+const inherited = new Map(providerKeys.map(key => [key, process.env[key]]))
+
+beforeEach(() => {
+  for (const key of providerKeys) delete process.env[key]
+})
+
+after(() => {
+  for (const [key, value] of inherited) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+})
 
 test('all runtime profiles expose declared routes but no unconfigured inference', async () => {
   for (const profile of ['development', 'customer_zero', 'external']) {

@@ -8,6 +8,19 @@
 - **Product promise:** **Context you own. AI you rent. Approval in between.**
 - **Evidence policy:** declaration is not observation; execution is not reconciliation; missing evidence is never rendered as success.
 
+### Infrastructure decisions — 13 December 2026
+
+[ADR-2026-12-13-01](canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md) supersedes the runtime-allocation and release-authority clauses recorded earlier in this document:
+
+- **Runtime:** Cloudflare is the primary target for the Platform and services; Google Cloud is a dormant, opt-in foundation.
+- **Release authority:** GitHub `Spineorg/spineworkspace-live-1` and GitHub Actions only. Bitbucket Pipelines and CircleCI do not gate or publish releases.
+- **Data:** Neon PostgreSQL is the fortress database and canonical business truth; Cloudflare D1, Durable Objects, KV, R2, and Queues own operational state. MySQL migrations are legacy and frozen.
+- **Identity:** Clerk is the canonical identity provider and One Auth issuer; `neon-auth-session` is not a target boundary label.
+- **Applications:** Marketing, Platform, and Docs are the three applications; Workbench is a portable surface deployable to Cloudflare, Netlify, Lovable, Replit, or local development.
+- **First journey:** Founder Ops. Account Success and other role domains remain available but do not gate the first release.
+
+Statements in this document that describe Google Cloud as primary or Bitbucket as the release authority are historical records superseded by that ADR.
+
 This document describes the repository as it exists at the knowledge commit. It is not a production health claim, a customer-count claim, or a statement that every deployment target is currently live.
 
 ### Local working-tree update — integration-led Platform Services, 2026-12-11
@@ -26,7 +39,8 @@ Spine is an independently consumable intelligence Platform with three optional c
 |---|---|---|
 | `apps/marketing` | Public product narrative, platform, integration-led services, workbench, solutions, and company pages | Static frontend |
 | `apps/platform` | Onboarding, integrations, bindings, context, Twin, governance, execution, observability, and administration | Dynamic React + Hono/tRPC application |
-| `apps/workbench` | Role-aware operational work, domain views, Application and Canvas modes | Independent React frontend |
+| `apps/docs` | Versioned product, API, SDK and MCP documentation generated from canonical sources | Static frontend |
+| `packages/workbench-ui` | Role-aware operational work, domain views, Application and Canvas modes; portable entry point | Host-neutral frontend package |
 | `services/*` | Identity, marketplace, MCP pool, MCP connector, Spine Fabric, execution, and gateway contracts | Independent service packages |
 | `packages/*` | Shared runtime, database, models, agents, integrations, observability, and secrets | Versioned runtime packages |
 
@@ -564,7 +578,7 @@ Spine Fabric is the complete multimodal infrastructure fabric, not a SQL databas
 - User, Work, and Organization memory layers plus structured, context, and memory evidence planes.
 - Trust, adaptive-schema, drift, and canonical-promotion states. Missing live evidence remains `not_measured` or `not_observed`.
 
-`apps/platform/api/routes/customer-zero.ts` provides the guarded activation API. `apps/workbench` exposes the Founder Workspace and Agentic Home at `#/customer-zero`. Domain acceptance contains 108 fixture-verified checks and 18 unobserved live-provider proof checks. `demoReady` can be true while `productionReady` remains false.
+`apps/platform/api/routes/customer-zero.ts` provides the guarded activation API. `packages/workbench-ui` exposes the Founder Workspace and Agentic Home at `#/customer-zero`. Domain acceptance contains 108 fixture-verified checks and 18 unobserved live-provider proof checks. `demoReady` can be true while `productionReady` remains false.
 
 `services/spine-fabric` now separates the local synthetic preview from authenticated persistent reads. Production and Replit requests require One Auth `fabric.read`, verified tenant/workspace claims, and a configured MySQL or PostgreSQL store; query parameters cannot override token scope. Migration `0007` and the Replit PostgreSQL journal add scoped records, artifact manifests, relationships, revisions, and projection indexes with composite tenant/workspace keys. The service exposes no canonical write or promotion route.
 

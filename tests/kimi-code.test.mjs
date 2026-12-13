@@ -10,9 +10,13 @@ const compose = readFileSync(join(root, '.cursor/docker-compose.yml'), 'utf8')
 const dockerfile = readFileSync(join(root, '.cursor/Dockerfile'), 'utf8')
 const guide = readFileSync(join(root, 'docs/KIMI_CODE_CLOUD.md'), 'utf8')
 
-test('Kimi cursor-dev is an explicit Docker environment with an absolute target working directory', () => {
+test('Kimi cursor-dev is an explicit Docker environment with an absolute target working directory', (t) => {
   const parsed = spawnSync('python3', ['-c', 'import tomllib; tomllib.loads(open(".kimi-code/config.toml", encoding="utf-8").read())'], { cwd: root, encoding: 'utf8' })
-  assert.equal(parsed.status, 0, parsed.stderr)
+  if (parsed.status !== 0 && /No module named 'tomllib'/.test(parsed.stderr || '')) {
+    t.diagnostic('python3 lacks tomllib; TOML parse check runs on CI Python 3.12')
+  } else {
+    assert.equal(parsed.status, 0, parsed.stderr)
+  }
   assert(config.includes('[environments.cursor-dev]'))
   assert(config.includes('type = "docker"'))
   assert(config.includes('container = "spineworkspace-cursor-agent"'))

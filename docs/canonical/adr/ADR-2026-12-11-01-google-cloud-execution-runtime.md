@@ -1,6 +1,6 @@
 # ADR-2026-12-11-01: Google Cloud is the primary execution runtime; Cloudflare remains edge and control plane
 
-**Status:** Accepted as target architecture; source foundation only. Production provisioning and cutover remain separately gated.
+**Status:** Amended by [ADR-2026-12-13-01](ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md): Cloudflare is the primary target runtime and GitHub is the release authority. The Google Cloud foundation remains in the tree as a dormant, opt-in option; source foundation only, production provisioning and cutover separately gated.
 **Date:** 2026-12-11
 **Decider:** Founder direction (2026-12-11): "Google Cloud is going to be the runtime for the project", clarified by the supplied target architecture: Google Cloud Platform is the primary execution runtime; Cloudflare remains edge and control plane; Neon PostgreSQL remains canonical business truth; customers do not need a Google Cloud account under the default managed SaaS model.
 **Amends:** the provider-specific target-runtime portions of [ADR-2026-11-26-02](ADR-2026-11-26-02-development-hosting-authority-three-planes.md), [ADR-2026-10-08-03](ADR-2026-10-08-03-cloudflare-native-cicd-and-observability.md), [ADR-2026-09-04-18](ADR-2026-09-04-18-holistic-spine-cloudflare-native-platform-architecture.md), and [ADR-2026-09-03-04](ADR-2026-09-03-04-cloudflare-do-hybrid-infrastructure.md).

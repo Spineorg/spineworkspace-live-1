@@ -1,0 +1,30 @@
+# Architecture Decision Center
+
+This repository keeps one version-controlled decision center so that every coding host — Claude, Kimi, Codex, or any other environment — starts from the same authority instead of model-specific conversation memory.
+
+## Read order
+
+1. `config/architecture/decision-register.json` — accepted, superseded and proposed decisions with implementation status and pending evidence.
+2. `docs/canonical/adr/` — the full decision records.
+3. `docs/PROJECT_KNOWLEDGE.md` — repository knowledge and its dated amendments.
+
+The Platform UI exposes the same register at **Develop & Consume → Architecture Decisions**.
+
+## Rules
+
+- An **accepted** decision is binding. Do not implement against a superseded decision.
+- A **superseded** decision stays in the register with a `supersededBy` pointer; it is history, not guidance.
+- `implementationStatus` describes the repository, not a deployment: `declared`, `in_progress`, `verified`, `blocked`.
+- Every `in_progress` decision must list `pendingEvidence`. Removing an item requires evidence, not assertion.
+- Changing an accepted decision requires a new ADR in `docs/canonical/adr/`, a register entry, and a `supersededBy` link from the old decision.
+- Declared, observed, executed, read back and reconciled remain distinct states. A green build is not a provider proof.
+
+## Current accepted direction (2026-12-13)
+
+- Cloudflare first for Platform and services.
+- GitHub `Spineorg/spineworkspace-live-1` is the only release authority.
+- Three applications: Marketing, Platform, Docs. Workbench is a portable surface.
+- Neon PostgreSQL is the fortress database; Cloudflare owns operational state.
+- Clerk is the One Auth issuer.
+- Founder Ops is the first journey.
+- The Continuity Bridge is the internal Connect & Sync runtime; the MCP endpoints are edges.
