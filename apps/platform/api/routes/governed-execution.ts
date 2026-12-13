@@ -35,7 +35,7 @@ export async function scopeFor(request: Request): Promise<Scope | { error: strin
 
 function failure(c: Context, error: unknown) {
   const reason = error instanceof Error ? error.message : 'governed_execution_failed'
-  const status = reason === 'binding_not_found' || reason === 'plan_not_found' || reason === 'execution_receipt_not_found' ? 404 : reason === 'binding_not_authorized' || reason === 'binding_operation_mismatch' || reason === 'sample_evidence_not_authorized' ? 403 : reason === 'legacy_governed_receipt_requires_review' || reason === 'plan_hash_conflict' || reason === 'plan_not_approvable' || reason === 'execution_claim_pending' || reason === 'execution_outcome_unknown' ? 409 : reason === 'audit_reason_required' || reason.startsWith('readback_plan_invalid:') ? 400 : 503
+  const status = reason === 'binding_not_found' || reason === 'plan_not_found' || reason === 'execution_receipt_not_found' ? 404 : reason === 'binding_not_authorized' || reason === 'binding_operation_mismatch' || reason === 'sample_evidence_not_authorized' ? 403 : reason === 'receipt_scope_conflict' || reason === 'legacy_governed_receipt_requires_review' || reason === 'plan_hash_conflict' || reason === 'plan_not_approvable' || reason === 'execution_claim_pending' || reason === 'execution_outcome_unknown' ? 409 : reason === 'audit_reason_required' || reason.startsWith('readback_plan_invalid:') ? 400 : 503
   return c.json({ state: 'failed', reason, reconciled: false }, status)
 }
 

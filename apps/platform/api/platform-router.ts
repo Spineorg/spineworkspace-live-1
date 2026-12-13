@@ -112,7 +112,7 @@ export const platformRouter = createRouter({
       try {
         return await executeCloudflareAction({ tenantId: principal.tenantId, workspaceId: principal.workspaceId }, principal, input.planHash, input.auditReason)
       } catch (error) {
-        if (error instanceof Error && error.message === 'legacy_governed_receipt_requires_review') throw new TRPCError({ code: 'CONFLICT', message: error.message, cause: error })
+        if (error instanceof Error && ['legacy_governed_receipt_requires_review', 'receipt_scope_conflict'].includes(error.message)) throw new TRPCError({ code: 'CONFLICT', message: error.message, cause: error })
         throw error
       }
     }),

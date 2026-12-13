@@ -20,7 +20,7 @@ const approvalSchema = z.object({ auditReason: z.string().trim().min(3).max(1000
 
 function failure(c: Context, error: unknown) {
   const reason = error instanceof Error ? error.message : 'marketplace_onboarding_failed'
-  const status = reason === 'listing_not_published' || reason === 'binding_not_found' ? 404 : reason === 'legacy_governed_receipt_requires_review' || reason === 'listing_version_exists' ? 409 : reason === 'checksum_mismatch' || reason.startsWith('readback_plan_invalid:') ? 400 : reason === 'binding_not_authorized' || reason === 'binding_operation_mismatch' || reason === 'sample_evidence_not_authorized' ? 403 : 503
+  const status = reason === 'listing_not_published' || reason === 'binding_not_found' ? 404 : reason === 'receipt_scope_conflict' || reason === 'legacy_governed_receipt_requires_review' || reason === 'listing_version_exists' ? 409 : reason === 'checksum_mismatch' || reason.startsWith('readback_plan_invalid:') ? 400 : reason === 'binding_not_authorized' || reason === 'binding_operation_mismatch' || reason === 'sample_evidence_not_authorized' ? 403 : 503
   return c.json({ state: 'failed', reason }, status)
 }
 
