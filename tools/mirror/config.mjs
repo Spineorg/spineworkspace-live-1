@@ -29,6 +29,16 @@ export function validateMapping(input, { requireEnabled = true } = {}) {
     assert(typeof ref === 'string' && /^refs\/heads\/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,180}$/.test(ref), 'branch_ref_rejected');
     assert(!ref.includes('..') && !ref.includes('//') && !ref.endsWith('/') && !ref.endsWith('.lock'), 'branch_ref_rejected');
   }
+  if (input.preSeedRefs != null) {
+    assert(input.phase === 'initial-seed', 'pre_seed_baseline_initial_seed_only');
+    assert(typeof input.preSeedRefs === 'object' && !Array.isArray(input.preSeedRefs), 'pre_seed_baseline_object_required');
+    const baseline = Object.entries(input.preSeedRefs);
+    assert(baseline.length >= 1 && baseline.length <= 256, 'pre_seed_baseline_size_required');
+    for (const [ref, sha] of baseline) {
+      assert(typeof ref === 'string' && /^refs\/heads\/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,180}$/.test(ref) && !ref.includes('..') && !ref.includes('//') && !ref.endsWith('/') && !ref.endsWith('.lock'), 'pre_seed_baseline_ref_rejected');
+      assert.match(sha ?? '', SHA, 'pre_seed_baseline_sha_required');
+    }
+  }
   if (input.phase === 'seed-verification') {
     assert.match(input.seed?.sha ?? '', SHA, 'reviewed_seed_sha_required');
     assert(input.refs.includes(input.seed?.ref), 'reviewed_seed_ref_required');
@@ -42,9 +52,9 @@ export function validateMapping(input, { requireEnabled = true } = {}) {
   }
   return structuredClone(input);
 }
-export function mappingFingerprint(mapping) {
-  const m = validateMapping(mapping);
-  return digest({ version: m.version, phase: m.phase, seed: m.seed ?? null, cutover: m.cutover ?? null, source: m.source, destination: m.destination, refs: [...m.refs].sort() });
+export function mappingFingerprint(mapping, { requireEnabled = true } = {}) {
+  const m = validateMapping(mapping, { requireEnabled });
+  return digest({ version: m.version, phase: m.phase, seed: m.seed ?? null, cutover: m.cutover ?? null, source: m.source, destination: m.destination, refs: [...m.refs].sort(), preSeedRefs: m.preSeedRefs ?? null });
 }
 export function verifyDestinationMetadata(mapping, body) {
   const d = validateMapping(mapping).destination;

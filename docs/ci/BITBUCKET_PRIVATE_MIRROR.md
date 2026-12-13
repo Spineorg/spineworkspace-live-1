@@ -22,7 +22,11 @@ INITIAL_SEED_REVIEW_REFERENCE='<owner seed approval>' \
 node tools/mirror/seed.mjs
 ```
 
-This is an owner seed, not a fabricated webhook. It rechecks provider identities/private/project scope and source ancestry, permits only an empty destination or exact single-ref/same-SHA replay, and pushes the same ref normally. Entire destination refs are checked again after push/replay. No continuous fast-forward update, extra branch/tag, deletion, reverse push or force is permitted. Concurrent unexpected refs are held without repair; these checks are not atomic across provider writers, so the owner must enforce the exclusive window. Save SHA, pipeline digest, JSON proof and review record. Inspect uncertain outcomes before an exact replay.
+This is an owner seed, not a fabricated webhook. It rechecks provider identities/private/project scope and source ancestry, permits only an empty destination, an exact single-ref/same-SHA replay, or an owner-reviewed exact `preSeedRefs` baseline (see below), and pushes the same ref normally. Entire destination refs are checked again after push/replay. No continuous fast-forward update, extra branch/tag, deletion, reverse push or force is permitted. Concurrent unexpected refs are held without repair; these checks are not atomic across provider writers, so the owner must enforce the exclusive window. Save SHA, pipeline digest, JSON proof and review record. Inspect uncertain outcomes before an exact replay.
+
+### Non-empty destination baseline (owner-reviewed)
+
+The seed guard normally requires an empty destination. With explicit owner review, a non-empty destination is accepted only when the mapping carries an exact `preSeedRefs` baseline: a pinned snapshot of every destination branch and its SHA at seed time. `preSeedRefs` is valid only in `phase: "initial-seed"`, is part of the mapping fingerprint, and the seed refuses any deviation (missing, extra, or moved refs) before and after the push. The baseline may pin the seed ref at an ancestor or exact SHA; the seed's ancestry checks enforce fast-forward/replay at push time. `tools/mirror/bitbucket-preflight.mjs` performs the read-only destination preflight and applies the same reviewed baseline gate when writing the disabled mapping. The existing `iworg/spineworkspace-live-1` destination is seeded under this reviewed exception; its baseline snapshot is recorded in the owner mapping and must be re-verified immediately before seeding inside an exclusive window.
 
 ## Verify before accepting primary ownership
 

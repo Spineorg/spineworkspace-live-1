@@ -73,8 +73,24 @@ export async function mirrorEvent(mapping, event, { credentials = {}, fetchImpl 
     if (!allowFailure) assert.equal(result.status, 0, `git_${args[0]}_failed`);
     return result;
   };
-  const assertSeedRefs = async allowEmpty => {
+  const destinationRefSet = async () => {
     const refs = (await git(['ls-remote', '--refs', destination])).output;
+    return new Set(refs.split('\n').map(line => line.trim()).filter(line => line && !line.endsWith('\tHEAD')));
+  };
+  const assertSeedRefs = async allowEmpty => {
+    const actual = await destinationRefSet();
+    const baseline = m.preSeedRefs ?? {};
+    if (Object.keys(baseline).length > 0) {
+      const expected = new Set(Object.entries(baseline).map(([ref, sha]) => `${sha}\t${ref}`));
+      if (!allowEmpty) {
+        if (baseline[event.ref] !== undefined) expected.delete(`${baseline[event.ref]}\t${event.ref}`);
+        expected.add(`${event.after}\t${event.ref}`);
+      }
+      assert.equal(actual.size, expected.size, 'seed_destination_baseline_mismatch');
+      for (const line of expected) assert(actual.has(line), 'seed_destination_baseline_mismatch');
+      return;
+    }
+    const refs = [...actual].join('\n');
     assert((allowEmpty && refs === '') || refs === `${event.after}\t${event.ref}`, 'seed_destination_not_empty_or_exact_replay');
   };
   const ancestor = async (before, after) => { const r = await git(['merge-base', '--is-ancestor', before, after], true); assert([0, 1].includes(r.status), 'ancestry_unavailable'); return r.status === 0; };

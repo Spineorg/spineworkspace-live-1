@@ -35,7 +35,7 @@ function localRepositories(t, cleanup = true) {
 test('mapping refuses default staging, legacy repository, ambiguous scope and private drift', () => {
   const mapping = fixtureMapping(); const d = mapping.destination;
   assert.throws(() => validateMapping(JSON.parse(readFileSync(new URL('../tools/mirror/mapping.example.json', import.meta.url), 'utf8'))), /not_activated/);
-  for (const patch of [{ enabled: false }, { source: { ...mapping.source, fullName: 'SpineInnovTech/spineworkspace-live' } }, { refs: ['refs/tags/v1'] }, { refs: ['refs/heads/../escape'] }, { destination: { ...d, verified: false } }, { destination: { ...d, repository: 'spineworkspace-live' } }, { destination: { ...d, private: false } }]) assert.throws(() => validateMapping({ ...mapping, ...patch }));
+  for (const patch of [{ enabled: false }, { source: { ...mapping.source, fullName: 'SpineInnovTech/spineworkspace-live' } }, { refs: ['refs/tags/v1'] }, { refs: ['refs/heads/../escape'] }, { destination: { ...d, verified: false } }, { destination: { ...d, repository: 'spineworkspace-live' } }, { destination: { ...d, private: false } }, { preSeedRefs: { 'refs/heads/main': 'a'.repeat(40) } }]) assert.throws(() => validateMapping({ ...mapping, ...patch }));
   const body = { uuid: d.repositoryUuid, full_name: d.fullName, is_private: true, workspace: { uuid: d.workspaceUuid, slug: d.workspace }, project: { uuid: d.projectUuid } };
   assert(verifyDestinationMetadata(mapping, body));
   for (const patch of [{ is_private: false }, { uuid: d.workspaceUuid }, { project: { uuid: d.repositoryUuid } }, { workspace: { uuid: d.projectUuid, slug: d.workspace } }]) assert.throws(() => verifyDestinationMetadata(mapping, { ...body, ...patch }));
@@ -206,6 +206,36 @@ test('owner seed permits only empty destination or exact single-ref replay', asy
   r.git(r.destination, ['tag', 'unexpected-fixture-tag', first]);
   await assert.rejects(seed(first), /seed_destination_not_empty_or_exact_replay/);
   assert.equal(r.git(r.destination, ['rev-parse', 'refs/tags/unexpected-fixture-tag']), first);
+});
+
+test('owner seed with reviewed baseline accepts exact non-empty destination and rejects drift', async t => {
+  const r = localRepositories(t); const mapping = { ...fixtureMapping(), phase: 'initial-seed', refs: ['refs/heads/main', 'refs/heads/review/seed'] }; delete mapping.cutover;
+  const first = r.commit('first');
+  await seedRepository(mapping, { sha: first, ref: 'refs/heads/main', reviewReference: 'owner-reviewed-fixture' }, r.options);
+  const side = join(r.dir, 'side'); r.git(r.dir, ['clone', '--no-hardlinks', r.destination, side]);
+  writeFileSync(join(side, 'baseline.md'), 'baseline'); r.git(side, ['add', 'baseline.md']); r.git(side, ['commit', '-m', 'Synthetic destination baseline ref']); r.git(side, ['push', r.destination, 'HEAD:refs/heads/baseline-side']);
+  const baselineSide = r.git(side, ['rev-parse', 'HEAD']);
+  const baseline = { ...mapping, preSeedRefs: { 'refs/heads/main': first, 'refs/heads/baseline-side': baselineSide } };
+  const second = r.commit('second');
+  r.git(r.source, ['branch', 'review/seed', second]);
+  const seed = sha => seedRepository(baseline, { sha, ref: 'refs/heads/review/seed', reviewReference: 'owner-reviewed-fixture' }, r.options);
+  const result = await seed(second);
+  assert.equal(result.state, 'mirrored');
+  assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/review/seed']), second);
+  assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/main']), first);
+  assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/baseline-side']), baselineSide);
+  const pinnedAncestor = { ...baseline, preSeedRefs: { ...baseline.preSeedRefs, 'refs/heads/review/seed': second } };
+  const third = r.commit('third');
+  r.git(r.source, ['branch', '-f', 'review/seed', third]);
+  const fastForward = await seedRepository(pinnedAncestor, { sha: third, ref: 'refs/heads/review/seed', reviewReference: 'owner-reviewed-fixture' }, r.options);
+  assert.equal(fastForward.state, 'mirrored');
+  assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/review/seed']), third);
+  writeFileSync(join(side, 'drift.md'), 'drift'); r.git(side, ['add', 'drift.md']); r.git(side, ['commit', '-m', 'Synthetic baseline drift']); r.git(side, ['push', r.destination, 'HEAD:refs/heads/main']);
+  const fourth = r.commit('fourth');
+  r.git(r.source, ['branch', '-f', 'review/seed', fourth]);
+  await assert.rejects(seed(fourth), /seed_destination_baseline_mismatch/);
+  const conflicting = { ...baseline, preSeedRefs: { ...baseline.preSeedRefs, 'refs/heads/review/seed': first } };
+  await assert.rejects(seedRepository(conflicting, { sha: second, ref: 'refs/heads/review/seed', reviewReference: 'owner-reviewed-fixture' }, r.options), /seed_destination_baseline_mismatch/);
 });
 
 test('continuous receiver is closed; seed CI precedes primary acceptance and later Bitbucket commits need no GitHub lookup', async () => {
