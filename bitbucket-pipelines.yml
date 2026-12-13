@@ -59,6 +59,21 @@ pipelines:
             - docker buildx build --platform linux/amd64,linux/arm64 --push --tag "$IMAGE_NAME" .
           # Manual trigger is the registry publication approval. No local Docker build or deployment is performed.
 
+    deploy-sandbox:
+      - step:
+          name: Cloudflare development sandbox deploy (dry-run unless RUN_DEPLOY=1)
+          deployment: sandbox
+          trigger: manual
+          clone:
+            depth: full
+          caches:
+            - node
+          script:
+            - corepack enable
+            - npx --yes pnpm@9.15.9 install --ignore-scripts
+            - if [ "${RUN_SECRET_BIND:-0}" = "1" ]; then node tools/bind-secrets.mjs; fi
+            - RUN_DEPLOY="${RUN_DEPLOY:-0}" node tools/deploy.mjs --profile development --target cloudflare-dev
+
     mirror-github:
       - step:
           name: Reconcile and mirror verified source to GitHub

@@ -17,7 +17,7 @@ const check = args.includes('--check')
 const execute = process.env.RUN_DEPLOY === '1'
 const profileConfig = config.profiles[profile]
 if (!profileConfig) throw new Error(`Unknown runtime profile: ${profile}`)
-const target = targetArg || profileConfig.defaultTarget
+const target = targetArg || process.env.DEPLOY_TARGET || profileConfig.defaultTarget
 if (!profileConfig.allowedTargets.includes(target)) throw new Error(`Target ${target} is not allowed for ${profile}`)
 if (!config.targets[target]) throw new Error(`Unknown deployment target: ${target}`)
 const planHash = `sha256:${createHash('sha256').update(`${config.version}:${profile}:${target}`).digest('hex')}`

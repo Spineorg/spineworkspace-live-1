@@ -9,6 +9,7 @@ fi
 case "$DEPLOY_TARGET" in
   docker) docker compose -f infra/docker/docker-compose.prod.yml up -d --build ;;
   cloudflare) RUN_CLOUDFLARE_DEPLOY=1 node tools/cloudflare-validate.mjs && npx --yes wrangler deploy ;;
+  cloudflare-dev) RUN_CLOUDFLARE_DEPLOY=1 node tools/cloudflare-validate.mjs && npx --yes wrangler deploy -c infra/cloudflare/wrangler.sandbox.toml ;;
   aws) terraform -chdir=infra/aws apply -auto-approve ;;
   digitalocean) doctl apps update --spec infra/digitalocean/app.yaml ;;
   selfhosted) docker compose -f infra/selfhosted/docker-compose.yml up -d --build ;;
