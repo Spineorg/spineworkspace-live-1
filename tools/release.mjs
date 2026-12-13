@@ -7,7 +7,7 @@ const root = new URL('..', import.meta.url).pathname
 const check = process.argv.includes('--check')
 const profiles = ['development', 'customer_zero', 'external']
 const packages = [
-  'apps/marketing', 'apps/platform', 'apps/workbench',
+  'apps/marketing', 'apps/platform', 'apps/docs', 'packages/workbench-ui',
   'packages/runtime-profiles', 'packages/database', 'packages/models.dev', 'packages/agents', 'packages/integrations', 'packages/mapping-studio', 'packages/spine-fabric', 'packages/observability',
   'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution', 'services/mcp-connector', 'services/payment-gateway',
 ]
@@ -43,7 +43,6 @@ const manifestFor = profile => {
       mappingStudioRuntime: fileDigest('packages/mapping-studio/src/runtime.ts'),
       mappingStudioDiscovery: fileDigest('packages/mapping-studio/src/discovery.ts'),
       atlassianBindings: fileDigest('packages/mapping-studio/src/atlassian-bindings.ts'),
-      bitbucketPipelines: fileDigest('bitbucket-pipelines.yml'),
       cursorCloudEnvironment: fileDigest('.cursor/environment.json'),
       cursorCloudDockerfile: fileDigest('.cursor/Dockerfile'),
       kimiCodeEnvironment: fileDigest('.kimi-code/config.toml'),

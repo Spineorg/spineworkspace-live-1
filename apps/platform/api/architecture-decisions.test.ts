@@ -29,5 +29,11 @@ describe("architecture decision register", () => {
       expect(decision.evidence.length).toBeGreaterThan(0);
       expect(decision.invariants.length).toBeGreaterThan(0);
     }
+    for (const id of ["cloudflare-first-runtime", "github-release-authority", "three-application-topology", "data-plane-split"]) {
+      const decision = register.decisions.find(item => item.id === id);
+      expect(decision?.status).toBe("accepted");
+      expect(["declared", "in_progress", "verified", "blocked"]).toContain(decision?.implementationStatus);
+      if (decision?.implementationStatus === "in_progress") expect(decision.pendingEvidence?.length).toBeGreaterThan(0);
+    }
   });
 });

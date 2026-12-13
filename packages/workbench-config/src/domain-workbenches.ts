@@ -34,6 +34,13 @@ export interface CommonPlatformHost {
  */
 export const DOMAIN_WORKBENCHES: readonly DomainWorkbench[] = [
   {
+    slug: "founderops",
+    label: "Founder Ops",
+    hostname: "founderops.spineworkspace.com",
+    primaryFocus: "Executive execution",
+    roleKey: "founder",
+  },
+  {
     slug: "account-success",
     label: "Account Success",
     hostname: "account-success.spineworkspace.com",
@@ -102,13 +109,6 @@ export const DOMAIN_WORKBENCHES: readonly DomainWorkbench[] = [
     hostname: "finance.spineworkspace.com",
     primaryFocus: "Revenue integrity",
     roleKey: "finance",
-  },
-  {
-    slug: "founderops",
-    label: "Founder Ops",
-    hostname: "founderops.spineworkspace.com",
-    primaryFocus: "Executive execution",
-    roleKey: "founder",
   },
   {
     slug: "ops",

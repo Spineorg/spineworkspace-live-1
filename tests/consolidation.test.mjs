@@ -8,9 +8,9 @@ const read = path => readFileSync(join(root, path), 'utf8')
 
 test('Platform owns the embedded Workbench implementation and compatibility wrapper stays thin', () => {
   const implementation = read('apps/platform/src/workbench/WorkbenchApp.tsx')
-  const wrapper = read('apps/workbench/src/App.tsx')
+  const wrapper = read('packages/workbench-ui/src/App.tsx')
   assert(implementation.includes('export function WorkbenchApp'))
-  assert(wrapper.includes("../../platform/src/workbench/WorkbenchApp"))
+  assert(wrapper.includes("../../../apps/platform/src/workbench/WorkbenchApp"))
   assert(!wrapper.includes('function WorkbenchApp()'))
   assert(existsSync(join(root, 'apps/platform/src/workbench/CustomerZeroWorkspace.tsx')))
 })

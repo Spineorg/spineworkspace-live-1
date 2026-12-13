@@ -6,6 +6,8 @@ Last verified: 2026-12-12T13:37:52Z (2026-12-12T21:37:52+08:00)
 
 This ledger records the consolidation of the Spine Platform and Workbench into one coherent source tree. It distinguishes source recovery, local verification, remote observation, and publication. None of these states implies another.
 
+> **Superseded 2026-12-13:** release authority and runtime allocation are governed by [ADR-2026-12-13-01](canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md). GitHub is the only release authority; the Bitbucket cutover and the standalone Service Management application are retired.
+
 - Target repository: `SpineInnovTech/spineworkspace-live-1`.
 - Original recovery source: `SpineInnovTech/spineworkspace-live`.
 - Product repositories and the platform repository remain separate.
@@ -179,7 +181,7 @@ The scattered worktrees, applications, recovered runtimes, QA evidence, and gene
 ### Unified application structure
 
 - `apps/platform` is the single operations application with 74 registered modules, including Workbench, Customer Zero, Service Management, and Work Dashboard.
-- `apps/platform/src/workbench` owns the Workbench implementation and its same-origin API client. `apps/workbench` is only a thin compatibility wrapper with re-exports.
+- `apps/platform/src/workbench` owns the Workbench implementation and its same-origin API client. `packages/workbench-ui` is only a thin compatibility wrapper with re-exports.
 - `apps/platform/src/work-dashboard/data.ts` is the single business/work dashboard data source. Platform and Marketing render separate projections of the same goals, KPIs, workstreams, deliverables, financial plan, launch gates, and source map.
 - `services/spine-guide` remains a Python/container service rather than being forced into the JavaScript frontend build. Google ADK integration and provider sessions are unverified.
 - Three recovered skills—capability proof, connector onboarding, and runtime migration—were adapted to the current architecture. The active registry has 13 skills, 12 agents, and 39 scoped bindings without granting self-approval or expanding tool authority.

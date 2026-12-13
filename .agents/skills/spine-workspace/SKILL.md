@@ -7,7 +7,7 @@ description: Build and verify the current SpineWorkspace-Live monorepo, includin
 
 ## Repository boundaries
 
-- Keep `apps/marketing`, `apps/platform`, and `apps/workbench` independent. Platform owns identity, integrations, memory, projections, and governed execution; Workbench is an optional consumer.
+- Keep `apps/marketing`, `apps/platform`, and `packages/workbench-ui` independent. Platform owns identity, integrations, memory, projections, and governed execution; Workbench is an optional consumer.
 - Preserve the eight-service boundary: Gateway, One Auth, Marketplace, MCP Pool, Spine Fabric, Execution, MCP Connector, and Payment Gateway.
 - Keep the Platform headless-first. APIs, SDKs, MCP, AI hosts, customer frontends, and Workbench consume the same canonical services rather than creating duplicate memory or execution backends.
 - Treat Spine as living memory: organization profile plus append-only connector events. Never overwrite historical events to simulate growth.
