@@ -1,0 +1,337 @@
+[
+  {
+    "name": "source-sha",
+    "command": [
+      "git",
+      "rev-parse",
+      "HEAD"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "503cff28ade3a4232c820a53b532f704cae2fdb9\n",
+    "stderr": ""
+  },
+  {
+    "name": "source-worktree",
+    "command": [
+      "git",
+      "status",
+      "--porcelain"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": " M docs/evidence/2026-12-13/platform-release-taskboard.md\n?? tools/mirror/\n",
+    "stderr": ""
+  },
+  {
+    "name": "pinned-image",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "image",
+      "inspect",
+      "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378",
+      "--format",
+      "{{.Id}} {{.Os}}/{{.Architecture}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "sha256:1e675fcd2f5817c01d4f8ec4546d34b4508fe7462e333a93ee9a79ef252e9280 linux/amd64\n",
+    "stderr": ""
+  },
+  {
+    "name": "create-task-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "create",
+      "--driver",
+      "bridge",
+      "--label",
+      "spine.knowledge-mysql.run=mxl9edpe9c3eed80",
+      "spine-knowledge-net-mxl9edpe9c3eed80"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "e3a140807e1837745b6eab6953e21eb650c6bf9605ec1ef862ae89176159d0c6\n",
+    "stderr": ""
+  },
+  {
+    "name": "create-disposable-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "create",
+      "--label",
+      "spine.knowledge-mysql.run=mxl9edpe9c3eed80",
+      "spine-knowledge-data-mxl9edpe9c3eed80"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-knowledge-data-mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "start-disposable-mysql",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "run",
+      "--detach",
+      "--pull=never",
+      "--name",
+      "spine-knowledge-mysql-mxl9edpe9c3eed80",
+      "--label",
+      "spine.knowledge-mysql.run=mxl9edpe9c3eed80",
+      "--network",
+      "spine-knowledge-net-mxl9edpe9c3eed80",
+      "--publish",
+      "127.0.0.1::3306",
+      "--env-file",
+      "/tmp/spine-knowledge-mysql-p1jdbC/mysql.env",
+      "--mount",
+      "type=volume,source=spine-knowledge-data-mxl9edpe9c3eed80,target=/var/lib/mysql",
+      "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "e65d5580a185692cb3ae635f54ed7b913e81a07300eec571e021383d01823e29\n",
+    "stderr": ""
+  },
+  {
+    "name": "mysql-loopback-port",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "port",
+      "spine-knowledge-mysql-mxl9edpe9c3eed80",
+      "3306/tcp"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "127.0.0.1:32775\n",
+    "stderr": ""
+  },
+  {
+    "name": "full-migrator-apply",
+    "command": [
+      "/workspace/.cache/npm/_npx/2e6a4a8ac0b42ddf/node_modules/node/bin/node",
+      "/workspace/spine-knowledge-slice/node_modules/tsx/dist/cli.mjs",
+      "packages/database/src/migrate.ts"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "{\"profile\":\"development\",\"migrated\":true,\"statements\":50,\"atomicSchemaRollback\":false,\"governedReceiptSchema\":{\"table\":\"governed_execution_receipts\",\"scopeForeignKey\":true,\"nativeEvidence\":true,\"timestampPrecision\":3}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "full-migrator-reapply",
+    "command": [
+      "/workspace/.cache/npm/_npx/2e6a4a8ac0b42ddf/node_modules/node/bin/node",
+      "/workspace/spine-knowledge-slice/node_modules/tsx/dist/cli.mjs",
+      "packages/database/src/migrate.ts"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "{\"profile\":\"development\",\"migrated\":true,\"statements\":50,\"atomicSchemaRollback\":false,\"governedReceiptSchema\":{\"table\":\"governed_execution_receipts\",\"scopeForeignKey\":true,\"nativeEvidence\":true,\"timestampPrecision\":3}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "native-knowledge-before-restart",
+    "command": [
+      "/workspace/.cache/npm/_npx/2e6a4a8ac0b42ddf/node_modules/node/bin/node",
+      "/workspace/spine-knowledge-slice/node_modules/tsx/dist/cli.mjs",
+      "--test",
+      "--test-reporter=tap",
+      "test/knowledge-mysql.test.ts"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "TAP version 13\n# {\"ts\":\"2026-12-13T03:03:59.477Z\",\"level\":\"info\",\"requestId\":\"0931a2b2-fab3-4fa0-91a3-4c02b24c5755\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80/sync\",\"status\":200,\"durationMs\":461}\n# {\"ts\":\"2026-12-13T03:03:59.563Z\",\"level\":\"info\",\"requestId\":\"0ad85a37-174b-4353-9d82-e5e532010757\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":80}\n# {\"ts\":\"2026-12-13T03:03:59.740Z\",\"level\":\"info\",\"requestId\":\"176d48c5-cc2a-48f3-9fff-70a70ebe2b2c\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80/reconcile\",\"status\":200,\"durationMs\":148}\n# {\"ts\":\"2026-12-13T03:03:59.754Z\",\"level\":\"info\",\"requestId\":\"2248e225-f6df-4c45-bd4b-6693f389a96b\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":11}\n# {\"ts\":\"2026-12-13T03:03:59.776Z\",\"level\":\"info\",\"requestId\":\"ebf649bb-3bc5-4fbf-a456-82d7d3106108\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_relevant_knowledge\",\"status\":200,\"durationMs\":12}\n# {\"ts\":\"2026-12-13T03:03:59.798Z\",\"level\":\"info\",\"requestId\":\"7b9b42e0-c8e6-4139-b38f-c438775be03f\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":7}\n# {\"ts\":\"2026-12-13T03:03:59.811Z\",\"level\":\"info\",\"requestId\":\"5a5ca5d0-ca4d-4fc5-8651-2eac0d450668\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_decisions\",\"status\":200,\"durationMs\":7}\n# {\"ts\":\"2026-12-13T03:03:59.839Z\",\"level\":\"info\",\"requestId\":\"03474b16-e4b1-4637-9d51-065469cfdf92\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":19}\n# {\"ts\":\"2026-12-13T03:03:59.854Z\",\"level\":\"info\",\"requestId\":\"eedf91dd-a355-429e-aa94-781e2e48ba1c\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_permitted_memory\",\"status\":200,\"durationMs\":9}\n# {\"ts\":\"2026-12-13T03:03:59.873Z\",\"level\":\"info\",\"requestId\":\"2ad671a6-74d2-42b8-8a39-45b46e84aab0\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":9}\n# {\"ts\":\"2026-12-13T03:03:59.892Z\",\"level\":\"info\",\"requestId\":\"bf7c8508-7578-4426-8a07-4d1f16d87600\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_my_continuity\",\"status\":200,\"durationMs\":13}\n# {\"ts\":\"2026-12-13T03:04:00.095Z\",\"level\":\"info\",\"requestId\":\"ee076af5-3121-4323-8d9c-5226dd594d51\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80/sync\",\"status\":200,\"durationMs\":191}\n# {\"ts\":\"2026-12-13T03:04:00.263Z\",\"level\":\"info\",\"requestId\":\"ad35ccba-7f22-45c0-a708-a4deb67a77a8\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":403,\"durationMs\":6}\n# {\"ts\":\"2026-12-13T03:04:00.273Z\",\"level\":\"info\",\"requestId\":\"4334b110-0bb4-49d4-8e4b-5572c2ecb4ae\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":403,\"durationMs\":2}\n# {\"ts\":\"2026-12-13T03:04:00.306Z\",\"level\":\"info\",\"requestId\":\"4e52a92f-820d-48cc-bd8b-f846165a416a\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":403,\"durationMs\":7}\n# {\"ts\":\"2026-12-13T03:04:00.451Z\",\"level\":\"info\",\"requestId\":\"25c18da4-f695-4986-b958-394dab46d107\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":403,\"durationMs\":8}\n# {\"ts\":\"2026-12-13T03:04:00.458Z\",\"level\":\"info\",\"requestId\":\"e51db586-60dd-4b5a-a2ff-85b4a310ce49\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":400,\"durationMs\":4}\n# {\"ts\":\"2026-12-13T03:04:00.476Z\",\"level\":\"info\",\"requestId\":\"59347cae-9f83-4bb8-85d5-4a6c08150236\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80.events/deliveries\",\"status\":403,\"durationMs\":4}\n# {\"ts\":\"2026-12-13T03:04:00.480Z\",\"level\":\"info\",\"requestId\":\"169434d1-c456-45f9-a204-efd09014b353\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":403,\"durationMs\":2}\n# {\"ts\":\"2026-12-13T03:04:00.486Z\",\"level\":\"info\",\"requestId\":\"cfc157b6-96a7-46cd-8487-af950edaa719\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_decisions\",\"status\":403,\"durationMs\":2}\n# {\"ts\":\"2026-12-13T03:04:00.950Z\",\"level\":\"info\",\"requestId\":\"6ab966a8-7f14-40db-85e4-200be8443705\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":10}\n# {\"ts\":\"2026-12-13T03:04:00.963Z\",\"level\":\"info\",\"requestId\":\"9d203cc2-50e8-4547-b269-26a25a52a955\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_relevant_knowledge\",\"status\":200,\"durationMs\":7}\n# {\"ts\":\"2026-12-13T03:04:01.409Z\",\"level\":\"info\",\"requestId\":\"e296e731-4ffb-462d-8ba6-f19e2c804591\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80.events/deliveries\",\"status\":202,\"durationMs\":60}\n# {\"ts\":\"2026-12-13T03:04:01.773Z\",\"level\":\"info\",\"requestId\":\"124a2b91-c7d7-4d92-ab4d-28868dea393a\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":9}\n# {\"ts\":\"2026-12-13T03:04:01.786Z\",\"level\":\"info\",\"requestId\":\"922e8475-3ae6-4540-b860-f4c5c6b21d40\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_relevant_knowledge\",\"status\":200,\"durationMs\":6}\n# {\"ts\":\"2026-12-13T03:04:01.796Z\",\"level\":\"info\",\"requestId\":\"e46ca07b-5c76-4da5-8e51-d07961b58768\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80.events/deliveries\",\"status\":400,\"durationMs\":3}\n# {\"ts\":\"2026-12-13T03:04:01.874Z\",\"level\":\"info\",\"requestId\":\"fecea434-a491-48b1-a1e2-4c75bc17683f\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/proposals\",\"status\":201,\"durationMs\":46}\n# {\"ts\":\"2026-12-13T03:04:01.906Z\",\"level\":\"info\",\"requestId\":\"f277fed7-8483-4eda-8e9e-fe1333945c1a\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/approvals/sha256%3A6211769645cd6610449eb1145f8fe48ef4d83833590f7b34e3a5b38fabe34f73\",\"status\":403,\"durationMs\":27}\n# {\"ts\":\"2026-12-13T03:04:01.916Z\",\"level\":\"info\",\"requestId\":\"75e5d2e6-f393-4b12-864e-c9959e86e09f\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/approvals/sha256%3A6211769645cd6610449eb1145f8fe48ef4d83833590f7b34e3a5b38fabe34f73\",\"status\":403,\"durationMs\":6}\n# {\"ts\":\"2026-12-13T03:04:01.944Z\",\"level\":\"info\",\"requestId\":\"92151121-3a00-4349-8ebc-9a702d70df27\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/approvals/sha256%3A6211769645cd6610449eb1145f8fe48ef4d83833590f7b34e3a5b38fabe34f73\",\"status\":403,\"durationMs\":25}\n# {\"ts\":\"2026-12-13T03:04:01.974Z\",\"level\":\"info\",\"requestId\":\"37e440f2-0795-45d4-894f-94a276671099\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/approvals/sha256:6211769645cd6610449eb1145f8fe48ef4d83833590f7b34e3a5b38fabe34f73\",\"status\":409,\"durationMs\":9}\n# {\"ts\":\"2026-12-13T03:04:03.050Z\",\"level\":\"info\",\"requestId\":\"97a4191b-4920-411e-a996-df1b2133fe65\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":401,\"durationMs\":5}\n# {\"ts\":\"2026-12-13T03:04:03.115Z\",\"level\":\"info\",\"requestId\":\"acb2a316-6be5-4134-881e-4968a6734f55\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":200,\"durationMs\":33}\n# {\"ts\":\"2026-12-13T03:04:03.213Z\",\"level\":\"info\",\"requestId\":\"69147bc4-cd88-45d9-9fa9-623c1bf14cc8\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":18}\n# {\"ts\":\"2026-12-13T03:04:03.262Z\",\"level\":\"info\",\"requestId\":\"fdd1f55c-c8be-4d35-a485-db5d050e27b0\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/governed-execution/bindings\",\"status\":200,\"durationMs\":8}\n# {\"ts\":\"2026-12-13T03:04:03.415Z\",\"level\":\"info\",\"requestId\":\"d0dbcb3a-50e0-4654-940c-cabf0a333e39\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/proposals\",\"status\":201,\"durationMs\":32}\n# {\"ts\":\"2026-12-13T03:04:03.480Z\",\"level\":\"info\",\"requestId\":\"d804a70d-0bbe-4241-a843-590c56c392c5\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/governed-execution/plans/sha256%3Ab8cec5d26ddc4f0a078e6063f0acd2d45172e8d0b883fd35c7f9b2976bead98c\",\"status\":200,\"durationMs\":7}\n# {\"ts\":\"2026-12-13T03:04:03.879Z\",\"level\":\"info\",\"requestId\":\"f382ace9-f970-476c-a4e8-f8504cdefe87\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/approvals/sha256%3Ab8cec5d26ddc4f0a078e6063f0acd2d45172e8d0b883fd35c7f9b2976bead98c\",\"status\":200,\"durationMs\":255}\n# {\"ts\":\"2026-12-13T03:04:03.899Z\",\"level\":\"info\",\"requestId\":\"3b72cffe-e565-48e3-afe0-b2c779ef7ef2\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":200,\"durationMs\":14}\n# {\"ts\":\"2026-12-13T03:04:04.047Z\",\"level\":\"info\",\"requestId\":\"68a1cc3a-1aa3-4a15-b0b1-4dbf1cac663e\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/governed-execution/receipts/sha256%3Ab8cec5d26ddc4f0a078e6063f0acd2d45172e8d0b883fd35c7f9b2976bead98c/readback\",\"status\":200,\"durationMs\":79}\n# {\"ts\":\"2026-12-13T03:04:04.059Z\",\"level\":\"info\",\"requestId\":\"901156e0-5c3e-440a-b0f8-8cb436fe9656\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":200,\"durationMs\":6}\n# {\"ts\":\"2026-12-13T03:04:04.145Z\",\"level\":\"info\",\"requestId\":\"ad49c15e-ead2-4cae-b2c7-d09ce857ad00\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":200,\"durationMs\":7}\n# {\"ts\":\"2026-12-13T03:04:04.232Z\",\"level\":\"info\",\"requestId\":\"bf7c058d-b657-46e8-bdd6-f168e9927b0f\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/webhooks/tenant-mxl9edpe9c3eed80/workspace-mxl9edpe9c3eed80/source-mxl9edpe9c3eed80.events/github\",\"status\":401,\"durationMs\":2}\n# {\"ts\":\"2026-12-13T03:04:04.268Z\",\"level\":\"info\",\"requestId\":\"0d9451ab-6c8c-4959-89a7-853f195fd1d2\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/webhooks/tenant-mxl9edpe9c3eed80/workspace-mxl9edpe9c3eed80/source-mxl9edpe9c3eed80.events/github\",\"status\":202,\"durationMs\":31}\n# {\"ts\":\"2026-12-13T03:04:04.569Z\",\"level\":\"info\",\"requestId\":\"437d794c-0467-4ff4-a802-98cab17dbfda\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/webhooks/tenant-mxl9edpe9c3eed80/workspace-mxl9edpe9c3eed80/source-mxl9edpe9c3eed80.events/github\",\"status\":202,\"durationMs\":35}\n# {\"ts\":\"2026-12-13T03:04:04.603Z\",\"level\":\"info\",\"requestId\":\"283a1ec3-f9b4-4d2f-9f6d-1bb87d67ee0e\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":10}\n# {\"ts\":\"2026-12-13T03:04:04.688Z\",\"level\":\"info\",\"requestId\":\"7ccec09d-6a63-4a22-b751-6bc66fea76bb\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":403,\"durationMs\":6}\n# {\"ts\":\"2026-12-13T03:04:04.772Z\",\"level\":\"info\",\"requestId\":\"7dd41dd7-341d-4bcb-bd65-8cc0b3acced5\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":200,\"durationMs\":13}\n# {\"ts\":\"2026-12-13T03:04:04.843Z\",\"level\":\"info\",\"requestId\":\"2b472230-2564-4fee-ae6e-9b5b47364d07\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":10}\n# {\"ts\":\"2026-12-13T03:04:04.868Z\",\"level\":\"info\",\"requestId\":\"b42b235c-a736-4b03-8c17-e14d9cb79ceb\",\"msg\":\"request\",\"method\":\"GET\",\"path\":\"/api/organization-memory/projection\",\"status\":403,\"durationMs\":4}\n# {\"ts\":\"2026-12-13T03:04:05.093Z\",\"level\":\"info\",\"requestId\":\"373be18e-e737-4667-a11a-91dc40298534\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80/reconcile\",\"status\":200,\"durationMs\":100}\n# {\"ts\":\"2026-12-13T03:04:05.107Z\",\"level\":\"info\",\"requestId\":\"f9b1bae3-3322-4e5c-96e0-4bafe09842a3\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":10}\n# {\"ts\":\"2026-12-13T03:04:05.186Z\",\"level\":\"info\",\"requestId\":\"058a816a-37bc-48b6-8b69-43bfb24c756c\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80.events/deliveries\",\"status\":202,\"durationMs\":46}\n# {\"ts\":\"2026-12-13T03:04:05.703Z\",\"level\":\"info\",\"requestId\":\"8e36fcfb-61f8-4fa1-aa51-bbf98ee0aac5\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":14}\n# {\"ts\":\"2026-12-13T03:04:05.726Z\",\"level\":\"info\",\"requestId\":\"f8b0688f-48b2-4446-b073-5aaabdbeff09\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_relevant_knowledge\",\"status\":200,\"durationMs\":15}\n# {\"ts\":\"2026-12-13T03:04:05.813Z\",\"level\":\"info\",\"requestId\":\"e9f3e750-a87b-4ccd-b105-0878708a19c4\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80.events/deliveries\",\"status\":202,\"durationMs\":47}\n# Subtest: native MySQL knowledge and authority before-restart\nok 1 - native MySQL knowledge and authority before-restart\n  ---\n  duration_ms: 7633.219719\n  type: 'test'\n  ...\n# {\"realMysql\":true,\"actualPlatformFactory\":true,\"mcpTools\":29,\"realRollbackAfterRecordInsert\":true,\"commitAcknowledgementLossReobserved\":true,\"queueLeaseFencing\":true,\"sourceScopedWorkers\":true,\"repositoryBackfillAndSyntheticCommitUpdates\":true,\"signedSyntheticPushToDurableQueue\":true,\"browserApprovalAndKnowledgeRefresh\":true,\"deniedAuthorityNeverDispatched\":true,\"restartPendingJobSaved\":true,\"liveIdentityVerified\":false,\"liveProviderVerified\":false}\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 10701.818582\n",
+    "stderr": ""
+  },
+  {
+    "name": "restart-only-disposable-mysql",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "restart",
+      "--time",
+      "30",
+      "spine-knowledge-mysql-mxl9edpe9c3eed80"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "Flag --time has been deprecated, use --timeout instead\nspine-knowledge-mysql-mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "mysql-loopback-port",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "port",
+      "spine-knowledge-mysql-mxl9edpe9c3eed80",
+      "3306/tcp"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "127.0.0.1:32776\n",
+    "stderr": ""
+  },
+  {
+    "name": "native-knowledge-after-restart",
+    "command": [
+      "/workspace/.cache/npm/_npx/2e6a4a8ac0b42ddf/node_modules/node/bin/node",
+      "/workspace/spine-knowledge-slice/node_modules/tsx/dist/cli.mjs",
+      "--test",
+      "--test-reporter=tap",
+      "test/knowledge-mysql.test.ts"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "TAP version 13\n# {\"ts\":\"2026-12-13T03:04:13.619Z\",\"level\":\"info\",\"requestId\":\"87adb617-c9e1-4b85-ad6b-17405329bb66\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":44}\n# {\"ts\":\"2026-12-13T03:04:13.644Z\",\"level\":\"info\",\"requestId\":\"dc61a91a-df3c-4fe8-aeab-6919c0039df1\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/v1/spine-network/tools/get_relevant_knowledge\",\"status\":200,\"durationMs\":10}\n# {\"ts\":\"2026-12-13T03:04:13.673Z\",\"level\":\"info\",\"requestId\":\"aefeb225-3c20-48df-873f-372560d5e613\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/read\",\"status\":200,\"durationMs\":11}\n# {\"ts\":\"2026-12-13T03:04:13.737Z\",\"level\":\"info\",\"requestId\":\"30991ac0-81e7-42e1-97b7-504081ce8426\",\"msg\":\"request\",\"method\":\"POST\",\"path\":\"/api/knowledge/sources/source-mxl9edpe9c3eed80.events/deliveries\",\"status\":202,\"durationMs\":51}\n# Subtest: native MySQL knowledge and authority after-restart\nok 1 - native MySQL knowledge and authority after-restart\n  ---\n  duration_ms: 1906.085443\n  type: 'test'\n  ...\n# {\"realMysql\":true,\"restartedProcessAndServer\":true,\"pendingDeliveryResumed\":true,\"identicalOverlapDeduplicated\":true,\"mcpWorkbenchParity\":true,\"liveIdentityVerified\":false,\"liveProviderVerified\":false}\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 4883.674592\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-inspect-container",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "container",
+      "inspect",
+      "spine-knowledge-mysql-mxl9edpe9c3eed80",
+      "--format",
+      "{{index .Config.Labels \"spine.knowledge-mysql.run\"}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-remove-container",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "container",
+      "rm",
+      "--force",
+      "spine-knowledge-mysql-mxl9edpe9c3eed80"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-knowledge-mysql-mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-verify-container",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "container",
+      "inspect",
+      "spine-knowledge-mysql-mxl9edpe9c3eed80",
+      "--format",
+      "{{.Name}}"
+    ],
+    "code": 1,
+    "signal": null,
+    "stdout": "\n",
+    "stderr": "Error response from daemon: No such container: spine-knowledge-mysql-mxl9edpe9c3eed80\n"
+  },
+  {
+    "name": "cleanup-inspect-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "inspect",
+      "spine-knowledge-net-mxl9edpe9c3eed80",
+      "--format",
+      "{{index .Labels \"spine.knowledge-mysql.run\"}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-remove-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "rm",
+      "spine-knowledge-net-mxl9edpe9c3eed80"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-knowledge-net-mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-verify-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "inspect",
+      "spine-knowledge-net-mxl9edpe9c3eed80",
+      "--format",
+      "{{.Name}}"
+    ],
+    "code": 1,
+    "signal": null,
+    "stdout": "\n",
+    "stderr": "Error response from daemon: network spine-knowledge-net-mxl9edpe9c3eed80 not found\n"
+  },
+  {
+    "name": "cleanup-inspect-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "inspect",
+      "spine-knowledge-data-mxl9edpe9c3eed80",
+      "--format",
+      "{{index .Labels \"spine.knowledge-mysql.run\"}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-remove-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "rm",
+      "spine-knowledge-data-mxl9edpe9c3eed80"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-knowledge-data-mxl9edpe9c3eed80\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-verify-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "inspect",
+      "spine-knowledge-data-mxl9edpe9c3eed80",
+      "--format",
+      "{{.Name}}"
+    ],
+    "code": 1,
+    "signal": null,
+    "stdout": "\n",
+    "stderr": "Error response from daemon: get spine-knowledge-data-mxl9edpe9c3eed80: no such volume\n"
+  }
+]
