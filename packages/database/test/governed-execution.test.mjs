@@ -251,6 +251,29 @@ test('legacy list holds use exact joined scope and cannot hide a later exact mat
   assert(!/\blimit\b/i.test(legacyRead.sql))
 })
 
+test('mixed-collation legacy lists retain hash aliases and exact scope without changing historical rows', async t => {
+  const fixture = openFixture(temporaryFixture(t), { beforeQuery: async query => {
+    // Model the actual schema boundary: 0001 uses utf8mb4_unicode_ci, while
+    // 0004 inherits the database collation. SQLite cannot raise this MySQL error.
+    if (/`execution_receipts`\.`plan_hash`\s*=\s*`governed_action_plans`\.`plan_hash`/i.test(query.sql)) {
+      throw Object.assign(new Error('Illegal mix of collations for operation ='), { code: 'ER_CANT_AGGREGATE_2COLLATIONS', errno: 1267 })
+    }
+    caseInsensitiveScopeQuery(query)
+    // Approximate the legacy column's existing ASCII case-alias semantics for
+    // parameter reads as well as the explicitly collated join in the fixture.
+    query.sql = query.sql.replace(/(`execution_receipts`\.`plan_hash` = \?)/g, '$1 COLLATE NOCASE')
+  } })
+  t.after(() => fixture.close())
+  await fixture.store.putPlan(plan())
+  await fixture.store.putReceipt(scope, receipt())
+  assert.deepEqual(await fixture.store.listReceipts(scope.tenantId, scope.workspaceId), [receipt()])
+  const legacy = seedLegacyReceipt(fixture, { planHash: 'FIXTURE-PLAN-1', idempotencyKey: 'FIXTURE-PLAN-1' })
+  await assert.rejects(fixture.store.getReceipt(scope, 'fixture-plan-1'), /legacy_governed_receipt_requires_review/)
+  await assert.rejects(fixture.store.listReceipts(scope.tenantId, scope.workspaceId), /legacy_governed_receipt_requires_review/)
+  assert.deepEqual(await fixture.store.listReceipts(scope.tenantId.toUpperCase(), scope.workspaceId), [])
+  assert.deepEqual(fixture.db.prepare('SELECT * FROM execution_receipts WHERE id=?').get(legacy.id), legacy)
+})
+
 test('a case-aliased persisted receipt fails closed instead of appearing missing', async t => {
   const fixture = openFixture(temporaryFixture(t), { beforeQuery: caseInsensitiveScopeQuery })
   t.after(() => fixture.close())

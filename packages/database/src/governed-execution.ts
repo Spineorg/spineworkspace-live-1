@@ -235,8 +235,12 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
       .where(and(eq(governedExecutionReceipts.tenantId, tenantId), eq(governedExecutionReceipts.workspaceId, workspaceId)))
       .orderBy(asc(governedExecutionReceipts.createdAt))
     // Even a legacy row without a corresponding new receipt must hold this scope.
+    // Migration 0001 fixed the legacy hash column to utf8mb4_unicode_ci, while
+    // governed plans inherit the database collation. Compare with the legacy
+    // semantics explicitly: an implicit cross-collation join fails on MySQL 8,
+    // and a binary comparison would miss aliases quarantined by getReceipt.
     const legacy = await this.db.select({ id: executionReceipts.id, tenantId: governedActionPlans.tenantId, workspaceId: governedActionPlans.workspaceId }).from(executionReceipts)
-      .innerJoin(governedActionPlans, eq(executionReceipts.planHash, governedActionPlans.planHash))
+      .innerJoin(governedActionPlans, eq(executionReceipts.planHash, sql`convert(${governedActionPlans.planHash} using utf8mb4) collate utf8mb4_unicode_ci`))
       .where(and(eq(governedActionPlans.tenantId, tenantId), eq(governedActionPlans.workspaceId, workspaceId)))
     if (legacy.some(row => hasExactScope(row, tenantId, workspaceId))) throw new Error('legacy_governed_receipt_requires_review')
     // A case-insensitive FK can accept aliased receipt scope; quarantine it from

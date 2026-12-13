@@ -48,6 +48,9 @@ export function openGovernedSqlFixture(filename, { Store, governedReceipts = tru
     await beforeQuery(query, params)
     commands.push({ sql: query.sql, params: [...params] })
     const sql = query.sql.replace(/ on duplicate key update /i, ' on conflict do update set ').replace(/\bdefault\b/gi, 'CURRENT_TIMESTAMP')
+      // SQLite NOCASE approximates only the ASCII hash aliases used by fixtures;
+      // native MySQL must verify the full utf8mb4 collation behavior.
+      .replace(/convert\((`[^`]+`\.`[^`]+`) using utf8mb4\) collate utf8mb4_unicode_ci/gi, '$1 collate nocase')
     const stmt = db.prepare(sql)
     if (/^select /i.test(sql)) {
       const rows = stmt.all(...params).map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
