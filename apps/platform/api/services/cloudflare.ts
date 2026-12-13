@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createGovernedExecutionStore } from '../../../../packages/database/src/governed-execution'
 import { resolveOneAuthPrincipal } from './one-auth'
-import { matchGovernedReadback, validateGovernedReadbackPlan } from './governed-readback'
+import { matchGovernedReadback, validateGovernedProviderEnvelope, validateGovernedReadbackPlan } from './governed-readback'
 import type { RuntimePrincipal } from '../../contracts/marketplace-bindings/runtime-binding.mjs'
 import type { CloudflareActionExecutionResult, CloudflareActionInput, CloudflareActionPlanResult, CloudflareConnectionState, CloudflareInventory, CloudflareResource, CloudflareResourceGroup, CloudflareResourceKind } from '../../../../contracts/cloudflare'
 import type { GovernedActionPlan, GovernedExecutionReceipt, GovernedOperation } from '../../../../contracts/governed-execution'
@@ -56,11 +56,15 @@ async function requestCloudflare(fetchImpl: FetchImplementation, path: string, i
   }
   const retryAfter = response.headers.get('retry-after')
   const text = (await response.text()).slice(0, 2_000_000)
-  let payload: { success?: boolean; result?: unknown; result_info?: Record<string, unknown>; errors?: unknown } = {}
-  try { payload = JSON.parse(text) as typeof payload } catch { /* handled as a schema failure below */ }
-  if (!response.ok || payload.success === false) throw errorForStatus(response.status, retryAfter)
-  if (!Object.keys(payload).length) throw new CloudflareApiError('schema', response.status)
-  return { result: payload.result, resultInfo: payload.result_info }
+  let payload: unknown
+  try { payload = JSON.parse(text) } catch { /* handled as a schema failure below */ }
+  if (!response.ok) throw errorForStatus(response.status, retryAfter)
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new CloudflareApiError('schema', response.status)
+  const envelope = payload as Record<string, unknown>
+  if (envelope.success === false) throw errorForStatus(response.status, retryAfter)
+  if (!Object.hasOwn(envelope, 'success') || envelope.success !== true || !Object.hasOwn(envelope, 'result') ||
+    !validateGovernedProviderEnvelope(envelope, { allowDevelopmentSample: false }).valid) throw new CloudflareApiError('schema', response.status)
+  return { result: envelope.result, resultInfo: envelope.result_info as Record<string, unknown> | undefined }
 }
 
 function connectionState(error: unknown): CloudflareConnectionState {

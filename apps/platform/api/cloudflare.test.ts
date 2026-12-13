@@ -172,6 +172,28 @@ describe('Cloudflare governed actions', () => {
     expect(writes).toBe(1)
   })
 
+  it.each([{ partial: true }, { errors: [{ message: 'incomplete provider response' }] }, { evidence: 'development_sample' }, { success: undefined }, { success: 'true' }])('rejects outer Cloudflare response markers before unwrapping %j', async marker => {
+      configure()
+      process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+      for (const phase of ['mutation', 'readback']) {
+        resetGovernedExecutionPreview()
+        let writes = 0
+        const fetchImpl: typeof fetch = async (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : String(input))
+          const mutation = init?.method === 'POST'
+          if (mutation) writes++
+          const corrupt = url.pathname.endsWith('/subdomain') && writes > 0 && (phase === 'mutation' ? mutation : !mutation)
+          return new Response(JSON.stringify({ success: true, errors: [], result: url.pathname.endsWith('/subdomain') ? { enabled: writes > 0 } : { status: 'active' }, ...(corrupt ? marker : {}) }), { headers: { 'content-type': 'application/json' } })
+        }
+        const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+        const result = await executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review synthetic response', fetchImpl)
+        expect(result.state, phase).toBe('execution_failed')
+        expect(result.receipt.canonicalVersion).toBeNull()
+        await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Repeat invalid response', fetchImpl)).rejects.toThrow('execution_recovery_required')
+        expect(writes).toBe(1)
+      }
+  })
+
   it.each(['cloudflare.pages.deployment.retry', 'cloudflare.pages.deployment.rollback'] as const)('requires an explicit mutation and readback deployment identity for %s', async operation => {
     configure()
     process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
