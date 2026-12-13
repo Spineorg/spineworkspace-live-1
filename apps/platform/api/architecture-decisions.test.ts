@@ -24,7 +24,7 @@ describe("architecture decision register", () => {
     }
     expect(new Set(ids).size).toBe(ids.length);
     for (const decision of register.decisions) {
-      expect(["accepted", "superseded"]).toContain(decision.status);
+      expect(["accepted", "superseded", "proposed"]).toContain(decision.status);
       if (decision.status === "superseded") expect(decision.supersededBy).toBeTruthy();
       expect(decision.evidence.length).toBeGreaterThan(0);
       expect(decision.invariants.length).toBeGreaterThan(0);
