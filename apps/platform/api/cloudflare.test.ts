@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createServer, type Server } from 'node:http'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
-import { executeCloudflareAction as executeCloudflareActionUnderTest, getCloudflareInventory, listCloudflareResources, planCloudflareAction as planCloudflareActionUnderTest, verifyCloudflareConnection } from './services/cloudflare'
+import { executeCloudflareAction as executeCloudflareActionUnderTest, getCloudflareInventory, listCloudflareResources as listCloudflareResourcesUnderTest, planCloudflareAction as planCloudflareActionUnderTest, verifyCloudflareConnection as verifyCloudflareConnectionUnderTest } from './services/cloudflare'
 import type { RuntimePrincipal } from '../contracts/marketplace-bindings/runtime-binding.mjs'
 import { syntheticExecutionAuthority } from './test-support/current-authority'
 
@@ -80,6 +80,10 @@ function apiFetch(handler: (url: URL, init?: RequestInit) => { result?: unknown;
     })
   }
 }
+
+function fixtureCredential() { return { token: process.env.CLOUDFLARE_API_TOKEN ?? null, accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? null } }
+const verifyCloudflareConnection = (fetchImpl: typeof fetch) => verifyCloudflareConnectionUnderTest(fetchImpl, fixtureCredential())
+const listCloudflareResources = (fetchImpl: typeof fetch) => listCloudflareResourcesUnderTest(fetchImpl, fixtureCredential())
 
 function configure() {
   process.env.CLOUDFLARE_API_TOKEN = 'test-only-token'
@@ -388,4 +392,48 @@ describe('Cloudflare governed actions', () => {
     expect(result.receipt).toEqual(await store.getReceipt(scope, prepared.plan!.planHash))
     expect(writes).toBe(1)
   })
+})
+
+describe('tenant credential authority boundary', () => {
+  it('never reads global account resources or verifies a global token through public inventory', async () => {
+    configure()
+    const fetchImpl = vi.fn(async () => { throw new Error('must_not_fetch') })
+    const result = await getCloudflareInventory(authorityRequest, fetchImpl)
+    expect(result.state).toBe('authorization_required')
+    expect(result.groups).toEqual([])
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect((await verifyCloudflareConnectionUnderTest(fetchImpl)).state).toBe('not_configured')
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it('reloads a binding revoked during human approval before claiming or writing', async () => {
+    configure(); process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => { if (init?.method === 'POST') writes++; return { result: url.pathname.endsWith('/subdomain') ? { enabled: false } : { status: 'active' } } })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    const originalApproval = authority.approveFrozenPlan!
+    vi.spyOn(authority, 'approveFrozenPlan').mockImplementation(async input => {
+      const result = await originalApproval(input)
+      await createGovernedExecutionStore().putBinding({ ...input.binding, lifecycleStage: 'revoked' })
+      return result
+    })
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review exact synthetic action', fetchImpl)).rejects.toThrow('approved_binding_changed')
+    expect((await createGovernedExecutionStore().getPlan(prepared.plan!.planHash))?.state).toBe('proposal')
+    expect(writes).toBe(0)
+  })
+})
+
+it('rechecks current Cloudflare membership after approval before claiming', async () => {
+  configure(); process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+  let writes = 0
+  const fetchImpl = apiFetch((url, init) => { if (init?.method === 'POST') writes++; return { result: url.pathname.endsWith('/subdomain') ? { enabled: false } : { status: 'active' } } })
+  const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+  const originalApproval = authority.approveFrozenPlan!
+  vi.spyOn(authority, 'approveFrozenPlan').mockImplementation(async input => {
+    const result = await originalApproval(input)
+    vi.spyOn(authority, 'membership').mockResolvedValue({ ok: false, status: 403, code: 'synthetic_membership_revoked' })
+    return result
+  })
+  await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review exact synthetic action', fetchImpl)).rejects.toThrow('synthetic_membership_revoked')
+  expect((await createGovernedExecutionStore().getPlan(prepared.plan!.planHash))?.state).toBe('proposal')
+  expect(writes).toBe(0)
 })

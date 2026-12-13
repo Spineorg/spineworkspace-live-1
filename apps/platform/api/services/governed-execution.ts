@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { requireExecutionAuthority, requireFrozenApproval, assertApprovalClaims, assertAuthorityUnchanged, assertOrganizationExecutionBinding, ExecutionAuthorityError, type ExecutionAuthorityOptions } from './execution-authority'
 import { createGovernedExecutionStore } from '../../../../packages/database/src/governed-execution'
 import { createOrganizationMemoryStore } from '../../../../packages/database/src/organization-memory'
 import { createMarketplaceRegistryStore } from '../../../../packages/database/src/marketplace-registry'
@@ -59,11 +60,13 @@ export async function prepareGovernedAction(input: {
   expectedState: Record<string, unknown>
   createdBy: string
   intent: string
-}, request?: Request) {
+}, request?: Request, authorityOptions?: ExecutionAuthorityOptions) {
+  const authority = await requireExecutionAuthority(request, authorityOptions, input, input.createdBy, 'work:write')
   const store = createGovernedExecutionStore()
   const binding = await store.getBinding(input.tenantId, input.workspaceId, input.bindingId)
   if (!binding) throw new Error('binding_not_found')
   assertBindingAuthorized(binding, input.operation)
+  assertOrganizationExecutionBinding(binding, input, authority === null)
   assertReadbackPlan(input)
   if (binding.transport !== 'mcp') throw new Error('capability_transport_unsupported')
 
@@ -88,6 +91,10 @@ export async function prepareGovernedAction(input: {
     createdAt: timestamp,
     updatedAt: timestamp,
   }
+  if (authority) {
+    const current = await requireExecutionAuthority(request, authorityOptions, input, input.createdBy, 'work:write')
+    if (current) assertAuthorityUnchanged(authority, current)
+  }
   const storedPlan = await store.putPlan(plan)
   await store.appendSync({ originEventId: plan.planHash, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'outbound', state: 'proposal_created', planHash: plan.planHash })
   return { state: 'approval_required', plan: storedPlan, dispatched: false, execution: { state: 'not_permitted' }, readback: 'not_observed' }
@@ -107,6 +114,8 @@ async function getScopedPlan(
   return plan
 }
 
+export async function getGovernedPlan(scope: ExecutionScope, planHash: string) { return getScopedPlan(createGovernedExecutionStore(), scope, planHash) }
+
 export async function getExecutionReceipt(scope: ExecutionScope, planHash: string) {
   const store = createGovernedExecutionStore()
   await getScopedPlan(store, scope, planHash)
@@ -115,23 +124,37 @@ export async function getExecutionReceipt(scope: ExecutionScope, planHash: strin
   return receipt
 }
 
-export async function approveGovernedAction(scope: ExecutionScope, planHash: string, auditReason: string, approvedBy: string, request?: Request): Promise<GovernedExecutionResult> {
+export async function approveGovernedAction(scope: ExecutionScope, planHash: string, auditReason: string, approvedBy: string, request?: Request, authorityOptions?: ExecutionAuthorityOptions, reviewedPlanHash?: string): Promise<GovernedExecutionResult> {
   if (!auditReason.trim()) throw new Error('audit_reason_required')
+  const authority = await requireExecutionAuthority(request, authorityOptions, scope, approvedBy, 'proposal:approve', true)
   const store = createGovernedExecutionStore()
   const plan = await getScopedPlan(store, scope, planHash)
   assertReadbackPlan(plan)
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
   assertBindingAuthorized(binding, plan.operation)
+  assertOrganizationExecutionBinding(binding, scope, authority === null)
+  if (authority && reviewedPlanHash !== planHash) throw new ExecutionAuthorityError('reviewed_plan_hash_mismatch', 409)
   const existingReceipt = await store.getReceipt(scope, planHash)
   // A retry can read or repair local projections, but can never dispatch again.
-  if (existingReceipt) return verifyGovernedReadback(scope, planHash, approvedBy, request)
+  if (existingReceipt) return verifyGovernedReadback(scope, planHash, approvedBy, request, authorityOptions)
   if (plan.state !== 'proposal' && plan.state !== 'approved') throw new Error('execution_claim_pending')
 
+  const approval = await requireFrozenApproval(request, authorityOptions, authority, plan, binding, auditReason.trim(), reviewedPlanHash)
+  if (authority) {
+    const current = await requireExecutionAuthority(request, authorityOptions, scope, approvedBy, 'proposal:approve', true)
+    if (current) assertAuthorityUnchanged(authority, current)
+  }
+  if (authority) {
+    const reviewedBinding = await store.getBinding(scope.tenantId, scope.workspaceId, binding.id)
+    if (!reviewedBinding || JSON.stringify(reviewedBinding) !== JSON.stringify(binding)) throw new ExecutionAuthorityError('approved_binding_changed', 403)
+  }
+  if (plan.state === 'approved' && (plan.approvedBy !== approvedBy || plan.auditReason !== auditReason.trim())) throw new ExecutionAuthorityError('approval_record_mismatch', 403)
   await store.markApproved(planHash, approvedBy, auditReason.trim())
   if (!await store.claimExecution(scope, planHash)) throw new Error('execution_claim_pending')
   const approvedPlan = await getScopedPlan(store, scope, planHash)
   if (!approvedPlan.approvedBy || !approvedPlan.auditReason) throw new Error('approval_record_missing')
+  if (approvedPlan.approvedBy !== approvedBy || approvedPlan.auditReason !== auditReason.trim()) throw new ExecutionAuthorityError('approval_record_mismatch', 403)
   const timestamp = new Date().toISOString()
   const executingReceipt: GovernedExecutionReceipt = {
     id: `exe_${randomUUID()}`, planHash, provider: binding.providerId,
@@ -142,6 +165,15 @@ export async function approveGovernedAction(scope: ExecutionScope, planHash: str
   // Persist intent before calling the provider. An error after this point is
   // ambiguous: the claim is deliberately never released or redispatched.
   await store.putReceipt(scope, executingReceipt)
+  if (authority && approval) {
+    const current = await requireExecutionAuthority(request, authorityOptions, scope, approvedBy, 'proposal:approve', true)
+    if (current) { assertAuthorityUnchanged(authority, current); assertApprovalClaims(approval, current, plan, binding) }
+    const currentBinding = await store.getBinding(scope.tenantId, scope.workspaceId, binding.id)
+    if (!currentBinding) throw new Error('binding_not_found')
+    assertBindingAuthorized(currentBinding, plan.operation)
+    assertOrganizationExecutionBinding(currentBinding, scope)
+    if (JSON.stringify(currentBinding) !== JSON.stringify(binding)) throw new ExecutionAuthorityError('approved_binding_changed', 403)
+  }
   const transport = createCapabilityTransport(request)
   const providerReceipt = await transport.approve(planHash, approvedPlan.auditReason)
   const acknowledgedReceipt = { ...executingReceipt, providerReceipt }
@@ -159,15 +191,16 @@ export async function approveGovernedAction(scope: ExecutionScope, planHash: str
       evidence: acknowledgedReceipt.evidence, publishedAt: timestamp,
     })
   }
-  return verifyGovernedReadback(scope, planHash, approvedBy, request)
+  return verifyGovernedReadback(scope, planHash, approvedBy, request, authorityOptions)
 }
 
-async function finishReconciliation(plan: GovernedActionPlan, binding: TenantConnectorBinding, receipt: GovernedExecutionReceipt): Promise<GovernedExecutionResult> {
+async function finishReconciliation(plan: GovernedActionPlan, binding: TenantConnectorBinding, receipt: GovernedExecutionReceipt, guard?: () => Promise<void>): Promise<GovernedExecutionResult> {
   const store = createGovernedExecutionStore()
   const scope = { tenantId: plan.tenantId, workspaceId: plan.workspaceId }
   const planHash = plan.planHash
   const sample = receipt.evidence === 'development_sample'
   if (plan.operation === 'connector.binding.activate') {
+    await guard?.()
     await createMarketplaceRegistryStore().putInstallation({
       id: `${plan.tenantId}:${plan.workspaceId}:${plan.payload.listingId}`,
       tenantId: plan.tenantId, workspaceId: plan.workspaceId,
@@ -177,6 +210,7 @@ async function finishReconciliation(plan: GovernedActionPlan, binding: TenantCon
   }
   // The existing event primary key makes this repeatable across crashes without
   // allocating another memory revision. The approval reference is not its hash.
+  await guard?.()
   await createOrganizationMemoryStore().appendEventOnce(plan.tenantId, plan.workspaceId, `${planHash}:projection`, {
     eventType: 'connector.readback', providerId: binding.providerId, connectionId: binding.id,
     evidence: receipt.evidence, correlationId: plan.correlationId, planHash,
@@ -188,6 +222,7 @@ async function finishReconciliation(plan: GovernedActionPlan, binding: TenantCon
     },
   })
   await store.appendSync({ originEventId: `${planHash}:projection`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'outbound', state: 'projection_refreshed', planHash })
+  await guard?.()
   const finalReceipt = await store.putReceipt(scope, { ...receipt, stage: 'reconciled' as const })
   return { state: 'reconciled', planHash, receipt: finalReceipt,
     projection: await getOrganizationMemoryProjection(plan.tenantId, plan.workspaceId),
@@ -195,7 +230,8 @@ async function finishReconciliation(plan: GovernedActionPlan, binding: TenantCon
   }
 }
 
-export async function verifyGovernedReadback(scope: ExecutionScope, planHash: string, actor: string, request?: Request): Promise<GovernedExecutionResult> {
+export async function verifyGovernedReadback(scope: ExecutionScope, planHash: string, actor: string, request?: Request, authorityOptions?: ExecutionAuthorityOptions): Promise<GovernedExecutionResult> {
+  const authority = await requireExecutionAuthority(request, authorityOptions, scope, actor, 'capability.execute', true)
   const store = createGovernedExecutionStore()
   const plan = await getScopedPlan(store, scope, planHash)
   assertReadbackPlan(plan)
@@ -209,6 +245,17 @@ export async function verifyGovernedReadback(scope: ExecutionScope, planHash: st
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
   assertBindingAuthorized(binding, plan.operation)
+  assertOrganizationExecutionBinding(binding, scope, authority === null)
+  const guard = async () => {
+    if (!authority) return
+    const current = await requireExecutionAuthority(request, authorityOptions, scope, actor, 'capability.execute', true)
+    if (current) assertAuthorityUnchanged(authority, current)
+    const currentBinding = await store.getBinding(scope.tenantId, scope.workspaceId, binding.id)
+    if (!currentBinding) throw new Error('binding_not_found')
+    assertBindingAuthorized(currentBinding, plan.operation)
+    assertOrganizationExecutionBinding(currentBinding, scope)
+    if (JSON.stringify(currentBinding) !== JSON.stringify(binding)) throw new ExecutionAuthorityError('approved_binding_changed', 403)
+  }
   const options = { allowDevelopmentSample: receipt.evidence === 'development_sample' && isGovernedExecutionPreview() }
   // A persisted verified readback is sufficient to repair local projections;
   // retries do not need another provider request or a new observation timestamp.
@@ -224,21 +271,29 @@ export async function verifyGovernedReadback(scope: ExecutionScope, planHash: st
     updatedAt: recovering ? receipt.updatedAt : new Date().toISOString(),
   }
   // Save verification before projection; save reconciliation only after it.
+  await guard()
   const checkpoint = await store.putReceipt(scope, verifiedReceipt)
   const checkpointMatched = (checkpoint.stage === 'verifying_readback' || checkpoint.stage === 'reconciled') && matchGovernedReadback(plan, checkpoint.independentReadback, checkpoint.providerReceipt, options).matched
   await store.appendSync({ originEventId: `${planHash}:readback:${checkpointMatched ? 'matched' : 'mismatch'}`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'inbound', state: checkpointMatched ? 'provider_readback_matched' : 'provider_readback_mismatch', planHash })
   if (!checkpointMatched) return { state: 'readback_failed', planHash, receipt: checkpoint, audit: { planHash, correlationId: plan.correlationId, approver: plan.approvedBy ?? actor, readback: 'mismatch' } }
-  return finishReconciliation(plan, binding, checkpoint)
+  if (authority) {
+    const current = await requireExecutionAuthority(request, authorityOptions, scope, actor, 'capability.execute', true)
+    if (current) assertAuthorityUnchanged(authority, current)
+  }
+  return finishReconciliation(plan, binding, checkpoint, guard)
 }
 
 
-export async function rejectGovernedAction(scope: ExecutionScope, planHash: string, auditReason: string, actor: string) {
+export async function rejectGovernedAction(scope: ExecutionScope, planHash: string, auditReason: string, actor: string, request?: Request, authorityOptions?: ExecutionAuthorityOptions, reviewedPlanHash?: string) {
+  const authority = await requireExecutionAuthority(request, authorityOptions, scope, actor, 'proposal:approve', true)
+  if (authority && reviewedPlanHash !== planHash) throw new ExecutionAuthorityError('reviewed_plan_hash_mismatch', 409)
   if (!auditReason.trim()) throw new Error('audit_reason_required')
   const store = createGovernedExecutionStore()
   const plan = await getScopedPlan(store, scope, planHash)
   if (plan.state !== 'proposal') throw new Error('plan_not_approvable')
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
+  assertOrganizationExecutionBinding(binding, scope, authority === null)
   await store.markRejected(planHash, actor, auditReason.trim())
   if ((await getScopedPlan(store, scope, planHash)).state !== 'rejected') throw new Error('plan_not_approvable')
   await store.appendSync({ originEventId: `${planHash}:rejected`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'outbound', state: 'proposal_rejected', planHash })

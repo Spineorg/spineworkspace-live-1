@@ -13,6 +13,7 @@ import { createOrganizationMemoryStore, resetOrganizationMemoryPreview } from '.
 import { openGovernedSqlFixture } from '../../../packages/database/test/fixtures/governed-sql-fixture.mjs'
 import type { GovernedExecutionReceipt } from '../../../contracts/governed-execution'
 import type { OrganizationMemoryProjection } from '../../../contracts/organization-memory'
+import { freezeOnboardingPlan, provisionOnboarding } from './services/onboarding'
 import { syntheticExecutionAuthority } from './test-support/current-authority'
 
 // Real Hono handlers, JWT verification and MCP HTTP transport; only the issuer
@@ -34,7 +35,7 @@ const proposal = {
 const successfulReadback = () => ({ state: 'observed', entity: { id: entityId, state: 'suspended' } })
 const successfulAck = () => ({ state: 'executed_unverified', planHash, dispatched: true })
 const originalEnvironment = { ...process.env }
-const environmentKeys = ['NODE_ENV', 'REPLIT_DEPLOYMENT', 'GOVERNED_EXECUTION_PREVIEW', 'GOVERNED_EXECUTION_PERSISTENCE', 'ORGANIZATION_MEMORY_PREVIEW', 'ORGANIZATION_MEMORY_PERSISTENCE', 'SPINE_GATEWAY_URL', 'ONE_AUTH_JWKS_URL', 'ONE_AUTH_ISSUER', 'ONE_AUTH_AUDIENCE']
+const environmentKeys = ['NODE_ENV', 'REPLIT_DEPLOYMENT', 'GOVERNED_EXECUTION_PREVIEW', 'GOVERNED_EXECUTION_PERSISTENCE', 'ORGANIZATION_MEMORY_PREVIEW', 'ORGANIZATION_MEMORY_PERSISTENCE', 'SPINE_GATEWAY_URL', 'ONE_AUTH_JWKS_URL', 'ONE_AUTH_ISSUER', 'ONE_AUTH_AUDIENCE', 'PLATFORM_PROVISIONING_URL']
 const authority = syntheticExecutionAuthority([scope,
   { ...scope, tenantId: 'tenant-other' }, { ...scope, workspaceId: 'workspace-other' },
 ])
@@ -138,7 +139,7 @@ async function scopedToken(principalScope: typeof scope) {
 async function prepare() {
   const response = await request('/api/governed-execution/proposals', proposal)
   expect(response.status).toBe(201)
-  const result = await response.json()
+  const result = await response.json() as { plan: { createdBy: string } }
   expect(result).toMatchObject({ state: 'approval_required', dispatched: false, plan: { planHash, correlationId } })
   return result
 }
@@ -148,7 +149,7 @@ const count = (tool: string) => calls.filter(call => call.tool === tool).length
 async function projection(): Promise<OrganizationMemoryProjection> {
   const response = await request('/api/organization-memory/projection')
   expect(response.status).toBe(200)
-  return response.json()
+  return response.json() as Promise<OrganizationMemoryProjection>
 }
 const projectionEvents = async () => (await createOrganizationMemoryStore().listEvents(scope.tenantId, scope.workspaceId)).filter(event => event.approvedPlanHash === planHash)
 
@@ -213,7 +214,7 @@ describe('governed execution routes through a loopback MCP gateway', () => {
     } })
     const response = await approve()
     expect(response.status).toBe(200)
-    const result = await response.json()
+    const result = await response.json() as { receipt: { id: string } }
     expect(result).toMatchObject({ state: 'reconciled', planHash, receipt: { planHash, stage: 'reconciled', evidence: 'observed', independentReadback: successfulReadback() }, audit: { planHash, correlationId, readback: 'matched' } })
     const receiptResponse = await request(`/api/governed-execution/receipts/${planHash}`)
     expect(receiptResponse.status).toBe(200)
@@ -603,4 +604,100 @@ describe('real governed routes with the MySQL adapter and a durable SQLite compa
     expect(count('approve_action')).toBe(1)
     expect(count('get_entity_detail')).toBe(1)
   })
+})
+
+describe('current execution authority at the actual HTTP boundary', () => {
+  it('rejects machine-backed membership as interactive human approval', async () => {
+    await prepare()
+    const original = authority.membership!
+    vi.spyOn(authority, 'membership').mockImplementation(async input => {
+      const result = await original(input)
+      return result.ok ? { ...result, actor: { ...result.actor, credentialKind: 'gateway_assertion' as const } } : result
+    })
+    const response = await approve()
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ reason: 'interactive_human_required' })
+    expect(count('approve_action')).toBe(0)
+  })
+
+  it('rechecks membership after canonical approval callback before claiming or dispatching', async () => {
+    await prepare()
+    const original = authority.approveFrozenPlan!
+    vi.spyOn(authority, 'approveFrozenPlan').mockImplementation(async input => {
+      const result = await original(input)
+      vi.spyOn(authority, 'membership').mockResolvedValue({ ok: false, status: 403, code: 'synthetic_membership_revoked' })
+      return result
+    })
+    expect((await approve()).status).toBe(403)
+    expect((await createGovernedExecutionStore().getPlan(planHash))?.state).toBe('proposal')
+    expect(count('approve_action')).toBe(0)
+  })
+
+  it.each(['planHash', 'tenantId', 'workspaceId', 'actorId', 'approvedBy', 'connectionId', 'capabilityId', 'toolCapabilityId'] as const)('rejects callback claims with a mismatched %s without dispatch', async field => {
+    await prepare()
+    const original = authority.approveFrozenPlan!
+    vi.spyOn(authority, 'approveFrozenPlan').mockImplementation(async input => ({ ...await original(input), [field]: `wrong-${field}` }))
+    const response = await approve()
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ reason: 'frozen_plan_approval_mismatch' })
+    expect(count('approve_action')).toBe(0)
+  })
+
+  it('rejects a personal binding in the organization execution path', async () => {
+    const store = createGovernedExecutionStore()
+    const binding = await store.getBinding(scope.tenantId, scope.workspaceId, bindingId)
+    await store.putBinding({ ...binding!, subjectType: 'user', subjectId: 'fixture-reviewer' })
+    const response = await request('/api/governed-execution/proposals', proposal)
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ reason: 'organization_owned_binding_required' })
+    expect(count('prepare_action')).toBe(0)
+  })
+})
+
+describe('verified identity stays distinct from binding subject', () => {
+  it.each(['sub', 'exp'])('requires JWT %s even if a binding subject is present', async missing => {
+    let jwt = new SignJWT({ runtime_profile: 'development', profile_verified: true, tenant_id: scope.tenantId, workspace_id: scope.workspaceId, binding_subject_id: 'fixture-reviewer', binding_subject_type: 'user' })
+      .setProtectedHeader({ alg: 'RS256' }).setIssuer(process.env.ONE_AUTH_ISSUER!).setAudience(process.env.ONE_AUTH_AUDIENCE!)
+    if (missing !== 'sub') jwt = jwt.setSubject('fixture-reviewer')
+    if (missing !== 'exp') jwt = jwt.setExpirationTime('5m')
+    token = await jwt.sign(keyPair.privateKey)
+    const response = await request('/api/governed-execution/proposals', proposal)
+    expect(response.status).toBe(401)
+    expect(count('prepare_action')).toBe(0)
+  })
+
+  it('uses the verified human sub rather than an organization binding subject', async () => {
+    token = await new SignJWT({ runtime_profile: 'development', profile_verified: true, tenant_id: scope.tenantId, workspace_id: scope.workspaceId, binding_subject_id: scope.tenantId, binding_subject_type: 'organization' })
+      .setProtectedHeader({ alg: 'RS256' }).setSubject('fixture-reviewer').setIssuer(process.env.ONE_AUTH_ISSUER!).setAudience(process.env.ONE_AUTH_AUDIENCE!).setExpirationTime('5m').sign(keyPair.privateKey)
+    await prepare()
+    expect((await createGovernedExecutionStore().getPlan(planHash))?.createdBy).toBe('fixture-reviewer')
+    expect((await approve()).status).toBe(200)
+    expect((await createGovernedExecutionStore().getPlan(planHash))?.approvedBy).toBe('fixture-reviewer')
+  })
+
+  it('reloads an organization binding revoked by the approval callback before claiming', async () => {
+    await prepare()
+    const original = authority.approveFrozenPlan!
+    vi.spyOn(authority, 'approveFrozenPlan').mockImplementation(async input => {
+      const result = await original(input)
+      await createGovernedExecutionStore().putBinding({ ...input.binding, lifecycleStage: 'revoked' })
+      return result
+    })
+    expect((await approve()).status).toBe(403)
+    expect((await createGovernedExecutionStore().getPlan(planHash))?.state).toBe('proposal')
+    expect(count('approve_action')).toBe(0)
+  })
+})
+
+it('does not let a global provisioning URL bypass reviewed onboarding execution authority', async () => {
+  const input = { organization: 'Acme', workspace: 'Revenue', businessModel: 'product' as const, industry: 'Technology', role: 'Owner', environment: 'Development' as const,
+    operatingProfile: 'fixture', focus: 'fixture', requestedProfile: 'development' as const, objectives: [], applications: [], entryIntent: 'platform' as const }
+  const request = new Request('https://platform.fixture/onboarding', { headers: { authorization: `Bearer ${token}` } })
+  const plan = await freezeOnboardingPlan(input, request)
+  process.env.PLATFORM_PROVISIONING_URL = `${process.env.ONE_AUTH_ISSUER}/provision-must-not-call`
+  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  expect(await provisionOnboarding(plan.planHash, request)).toMatchObject({ state: 'unavailable', provisioned: false, reason: 'onboarding_execution_authority_unconfigured' })
+  expect(fetchSpy.mock.calls.some(([url]) => String(url).endsWith('/provision-must-not-call'))).toBe(false)
+  const foreign = await freezeOnboardingPlan({ ...input, organization: 'Unrelated fixture company' }, request)
+  expect(foreign.runtimeProfileVerified).toBe(false)
 })
