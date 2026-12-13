@@ -12,7 +12,7 @@
  *   - The caller authenticates via a Descope Host Access Key minted with `customClaims.host_adapter = "claude-desktop"`.
  *   - Gateway trust headers purge untrusted caller assertions and stamp `x-host-adapter: "claude-desktop"` from the validated token.
  *   - Capabilities and actions proposed by Claude Desktop resolve with `origin: "host_composed"` and `execution_route: "owning_host"`.
- *   - Consequential writes require Human Approval in Spine Workbench.
+ *   - Consequential writes require Human Approval in Human Workbench.
  *
  * URLs are resolved from config fabric bindings (platform-bindings url_rules):
  *   GATEWAY_URL     → custom/SSE connector endpoint
@@ -96,6 +96,6 @@ export function claudeDesktopConnectorDescriptor(
     },
     ...(unconfigured.length > 0 ? { unconfigured } : {}),
     instructions:
-      "Add the spineworkspace entry to your claude_desktop_config.json. Ensure the bearer token is a valid Spine Host Access Key with custom claim host_adapter set to 'claude-desktop'. All consequential writes will require human review in the Spine Workbench.",
+      "Add the spineworkspace entry to your claude_desktop_config.json. Ensure the bearer token is a valid Spine Host Access Key with custom claim host_adapter set to 'claude-desktop'. All consequential writes will require human review in the Human Workbench.",
   };
 }
