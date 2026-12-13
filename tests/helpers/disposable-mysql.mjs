@@ -38,14 +38,28 @@ export async function runDisposableMysqlProof({ sourceFiles, exercise }) {
 
   async function command(binary, args, { env = process.env, cwd = repositoryRoot, timeout = 180_000, allowFailure = false, name = binary, log = true } = {}) {
     const result = await new Promise((resolveCommand, reject) => {
-      const child = spawn(binary, args, { env, cwd, stdio: ['ignore', 'pipe', 'pipe'] })
-      let stdout = '', stderr = '', forceTimer
-      const stop = () => { child.kill('SIGTERM'); forceTimer ??= setTimeout(() => child.kill('SIGKILL'), 5000) }
+      // Terminate only this fresh group, including a test wrapper's descendants.
+      const child = spawn(binary, args, { env, cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      let stdout = '', stderr = '', stopping
+      const killGroup = signal => {
+        if (!child.pid) return
+        try { process.kill(-child.pid, signal) }
+        catch (error) { if (error?.code !== 'ESRCH') throw error }
+      }
+      const stop = () => {
+        if (stopping) return
+        killGroup('SIGTERM')
+        stopping = wait(5000).then(() => killGroup('SIGKILL'))
+      }
       child.stdout.on('data', data => { stdout += data; if (stdout.length > 8_000_000) stop() })
       child.stderr.on('data', data => { stderr += data; if (stderr.length > 8_000_000) stop() })
       const timer = setTimeout(stop, timeout)
-      child.once('error', error => { clearTimeout(timer); clearTimeout(forceTimer); reject(error) })
-      child.once('close', (code, signal) => { clearTimeout(timer); clearTimeout(forceTimer); resolveCommand({ code, signal, stdout, stderr }) })
+      child.once('error', error => { clearTimeout(timer); reject(error) })
+      child.once('close', async (code, signal) => {
+        clearTimeout(timer)
+        try { await stopping; resolveCommand({ code, signal, stdout, stderr }) }
+        catch (error) { reject(error) }
+      })
     })
     if (log) logs.push({ name, command: [binary, ...args], code: result.code, signal: result.signal, stdout: sanitize(result.stdout), stderr: sanitize(result.stderr) })
     if (result.code !== 0 && !allowFailure) throw new Error(`${name} failed (exit ${result.code ?? result.signal}): ${sanitize(result.stderr || result.stdout).slice(0, 1500)}`)
