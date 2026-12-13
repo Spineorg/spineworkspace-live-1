@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createPublicKey, randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { mkdtemp, readFile, writeFile, mkdir, chmod, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -100,18 +100,23 @@ async function run() {
   }
   async function pinServerPublicKey() {
     const deadline = Date.now() + 90_000
+    let lastObservation = { state: 'not_created' }
     while (Date.now() < deadline) {
       const result = await docker(['exec', names.container, 'cat', '/var/lib/mysql/public_key.pem'], { name: 'read-disposable-server-public-key', allowFailure: true, log: false })
       if (result.code === 0) {
-        if (!/^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PUBLIC KEY-----\n?$/.test(result.stdout)) throw new Error('mysql_server_public_key_invalid')
-        serverPublicKey = result.stdout
-        summary.serverPublicKeySha256 = hash(serverPublicKey)
-        step('fixture-server-key-pinned', { sha256: summary.serverPublicKeySha256, source: 'own-labelled-container:/var/lib/mysql/public_key.pem', publicKeyRetrievalEnabled: false })
-        return
+        try {
+          const key = createPublicKey(result.stdout)
+          if (key.asymmetricKeyType !== 'rsa') throw new Error('unexpected_key_type')
+          serverPublicKey = key.export({ type: 'spki', format: 'pem' }).toString()
+          summary.serverPublicKeySha256 = hash(serverPublicKey)
+          step('fixture-server-key-pinned', { sha256: summary.serverPublicKeySha256, source: 'own-labelled-container:/var/lib/mysql/public_key.pem', publicKeyRetrievalEnabled: false })
+          return
+        } catch { lastObservation = { state: 'incomplete_or_invalid', bytes: Buffer.byteLength(result.stdout), header: result.stdout.split('\n')[0].slice(0, 80) } }
       }
-      if (!/No such file or directory/.test(result.stderr)) throw new Error('mysql_server_public_key_inspection_failed')
+      else if (!/No such file or directory/.test(result.stderr)) throw new Error('mysql_server_public_key_inspection_failed')
       await new Promise(resolveWait => setTimeout(resolveWait, 1000))
     }
+    summary.publicKeyFailure = lastObservation
     throw new Error('mysql_server_public_key_timeout')
   }
   async function migrate(name, port) {
