@@ -49,7 +49,7 @@ This report consolidates the design round, the runtime decisions and the source 
 | `github:Spineorg/spineworkspace-live` | Public reference mirror |
 | `github:Spineorg/spine-marketplace` | Versioned package catalogue and distribution |
 
-The Workbench implementation also exists as a host-neutral artifact: one source (`packages/workbench-ui`), deployable to Cloudflare Pages, Netlify, Replit, Lovable, or a local dev server without a fork.
+Together with the standalone Workbench source this is four codebases. The Workbench is packaged as `packages/workbench-ui`: one source, deployable to Cloudflare Pages, Netlify, Replit, Lovable, or a local dev server without a fork. If it is split into its own repository later, the artifact and contracts stay unchanged.
 
 ### 2.2 Application topology
 
@@ -167,7 +167,7 @@ From the decision register (accepted unless noted):
 - **R2** — blobs, artifacts, raw session content, object-store evidence.
 - **Queues** — async ingestion, webhooks, pipelines.
 - **Workflows** — durable multi-step execution.
-- **Clerk** — identity and session issuance; the Gateway verifies issuer, audience and expiry and resolves tenant/role server-side.
+- **Clerk** — identity and session issuance; the Gateway verifies issuer, audience and expiry and resolves tenant/role server-side. Clerk users and organizations map to Neon tenant and membership records; there is no parallel identity store.
 
 ### 4.3 Minimum configuration surface
 
@@ -196,6 +196,8 @@ No provider secret enters the browser, a client bundle, a log, or a frontend rep
 **29 packages:** `adapters`, `analytics`, `api`, `auth`, `bootstrap`, `context`, `core`, `db`, `discovery-fabric`, `gateway-sdk`, `handoff-adapters`, `hermes-spine-memory`, `host-platform-connector`, `integration-tests`, `intelligence`, `kernel`, `loader`, `mcp-bridge`, `memory`, `operator-auth`, `orchestrator`, `rbac`, `skills`, `spine-entities`, `spine-network`, `spine-schema-generator`, `spineworkspace-mcp-tool-connector`, `tenancy`, `webhooks`.
 
 **App:** `apps/docs` — source Next.js app, rebuilt with local UI primitives, inlined brand tokens, PostCSS/Tailwind wiring, and React 19.
+
+**Not recovered as apps:** `apps/admin`, `apps/agentic-home` and `apps/web` from the source tree. They are old UI surfaces; administration lives in Platform, Agentic Home lives inside Platform, and the portable Workbench carries the user-facing workbench experience.
 
 **Workbench:** `packages/workbench-ui` — the portable standalone app; its package manifest and Netlify config are preserved.
 
