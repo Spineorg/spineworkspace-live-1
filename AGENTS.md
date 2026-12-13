@@ -6,8 +6,9 @@ Every coding session in this repository starts with the Architecture Decision Ce
 
 1. `config/architecture/decision-register.json` — accepted, superseded and proposed decisions with implementation status and pending evidence.
 2. `docs/canonical/adr/README.md` and the ADRs it indexes.
-3. `docs/planning/BUILD_SEQUENCE.md` — the binding bottom-to-top build order and acceptance path.
-4. `docs/PROJECT_KNOWLEDGE.md` — repository knowledge and dated amendments.
+3. `docs/planning/MASTER_PLAN.md` — the combined plan: decisions, current state, recovery inventory, workstreams and evidence still owed.
+4. `docs/planning/BUILD_SEQUENCE.md` — the binding bottom-to-top build order and acceptance path.
+5. `docs/PROJECT_KNOWLEDGE.md` — repository knowledge and dated amendments.
 
 The Platform UI exposes the same register at **Develop & Consume → Architecture Decisions**.
 
