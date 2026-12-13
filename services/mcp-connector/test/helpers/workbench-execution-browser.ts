@@ -9,12 +9,12 @@ import { openHeadlessFixture } from './headless-browser'
 
 /** Test-only Clerk hook adapter. Tokens still go through the real HTTP/JWT and
  * current-membership server checks. This is not an external identity proof. */
-export async function buildWorkbenchFixtureBundle() {
+export async function buildWorkbenchFixtureBundle(options: { apiOrigin?: string; surface?: 'workbench' | 'environment' } = {}) {
   const root = fileURLToPath(new URL('../../../../', import.meta.url))
   const bundle = await build({
     absWorkingDir: root, nodePaths: [join(root, 'apps/platform/node_modules')], bundle: true, write: false,
     format: 'esm', platform: 'browser', jsx: 'automatic',
-    define: { 'import.meta.env': JSON.stringify({ DEV: false, VITE_CLERK_PUBLISHABLE_KEY: 'pk_test_isolated_fixture', VITE_PLATFORM_API_URL: '' }), 'process.env.NODE_ENV': JSON.stringify('test') },
+    define: { 'import.meta.env': JSON.stringify({ DEV: false, VITE_CLERK_PUBLISHABLE_KEY: 'pk_test_isolated_fixture', VITE_PLATFORM_API_URL: options.apiOrigin ?? '' }), 'process.env.NODE_ENV': JSON.stringify('test') },
     plugins: [{ name: 'isolated-session-hook', setup(plugin) {
       plugin.onResolve({ filter: /^@clerk\/react$/ }, () => ({ path: 'fixture-session-hook', namespace: 'workbench-fixture' }))
       plugin.onLoad({ filter: /.*/, namespace: 'workbench-fixture' }, () => ({ resolveDir: root, loader: 'tsx', contents: `
@@ -45,15 +45,17 @@ export async function buildWorkbenchFixtureBundle() {
       import { AuthProvider } from './apps/platform/src/providers/auth';
       import { TRPCProvider } from './apps/platform/src/providers/trpc';
       import { WorkbenchApp } from './apps/platform/src/workbench/WorkbenchApp';
+      import { EnvironmentConfigurationPage } from './apps/platform/src/flow/EnvironmentConfigurationPage';
       function FixtureCacheProbe() {
         const client = useQueryClient();
         useEffect(() => {
           window.__seedWorkbenchFixtureCache = () => client.setQueryData(['isolated-old-scope'], 'synthetic-private-fixture');
           window.__workbenchFixtureCachePresent = () => client.getQueryData(['isolated-old-scope']) !== undefined;
+          window.__workbenchFixtureQueryErrors = () => client.getQueryCache().getAll().filter(query => query.state.error).map(query => String(query.state.error));
         }, [client]);
         return null;
       }
-      createRoot(document.getElementById('root')).render(<AuthProvider><TRPCProvider><FixtureCacheProbe /><WorkbenchApp /></TRPCProvider></AuthProvider>);
+      createRoot(document.getElementById('root')).render(<AuthProvider><TRPCProvider><FixtureCacheProbe />${options.surface === 'environment' ? '<EnvironmentConfigurationPage />' : '<WorkbenchApp />'}</TRPCProvider></AuthProvider>);
     ` },
   })
   return bundle.outputFiles[0].text

@@ -5,6 +5,7 @@ import superjson from "superjson";
 import type { AppRouter } from "../../api/router";
 import { useEffect, type ReactNode } from "react";
 import { getSessionToken, subscribeSessionChanges } from "./auth";
+import { workbenchPlatformUrl } from "../workbench/api-origin";
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -12,7 +13,7 @@ const queryClient = new QueryClient();
 const trpcClient = trpc.createClient({
   links: [
     httpBatchLink({
-      url: "/api/trpc",
+      url: `${workbenchPlatformUrl}/api/trpc`,
       transformer: superjson,
       async fetch(input, init) {
         const headers = new Headers(init?.headers);
@@ -21,7 +22,7 @@ const trpcClient = trpc.createClient({
         return globalThis.fetch(input, {
           ...(init ?? {}),
           headers,
-          credentials: "include",
+          credentials: "same-origin",
         });
       },
     }),
