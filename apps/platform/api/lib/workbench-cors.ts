@@ -26,7 +26,7 @@ export async function workbenchCors(c: Context, next: Next) {
   }
   if (origin) {
     c.header('access-control-allow-origin', origin)
-    c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID')
+    c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID, Idempotency-Key')
     c.header('access-control-allow-methods', 'GET, POST, OPTIONS')
   }
   if (c.req.method === 'OPTIONS') return c.body(null, 204)
@@ -38,7 +38,7 @@ export async function workbenchCors(c: Context, next: Next) {
   c.header('vary', vary.join(', '))
   if (origin) {
     c.header('access-control-allow-origin', origin)
-    c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID')
+    c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID, Idempotency-Key')
     c.header('access-control-allow-methods', 'GET, POST, OPTIONS')
   }
 }

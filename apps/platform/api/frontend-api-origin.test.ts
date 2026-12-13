@@ -14,11 +14,12 @@ describe('separate frontend origin at the actual Platform entry point', () => {
     const app = createPlatformApp()
     const origin = process.env.WORKBENCH_ORIGINS
     const preflight = await app.request('/api/trpc/platform.environment.configuration', {
-      method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type' },
+      method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type,idempotency-key' },
     })
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-origin')).toBe(origin)
     expect(preflight.headers.get('access-control-allow-headers')).toContain('Authorization')
+    expect(preflight.headers.get('access-control-allow-headers')).toContain('Idempotency-Key')
     expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
     const readiness = await app.request('/api/health/ready', { headers: { origin } })
     expect(readiness.status).toBe(503)
