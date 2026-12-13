@@ -114,7 +114,7 @@ test('authorized repository document reaches Workbench and an independent MCP ho
   const platform = new Hono()
   platform.use('/api/v1/spine-network/tools/*', async (c, next) => { forwardedHeaders.push(c.req.raw.headers); await next() })
   platform.route('/', createKnowledgeReadRoutes({ resolveAuthority, store: readStore }))
-  platform.route('/', createRepositorySyncRoutes({ resolveAuthority, store: syncStore, sources: [{ source, synchronizerActorIds: [actorId], getSnapshot }] }))
+  platform.route('/', createRepositorySyncRoutes({ resolveAuthority, authorizeActor: async (scope, actor) => memberActive && actor === actorId && scope.tenantId === source.tenantId && scope.workspaceId === source.workspaceId && scope.sourceId === source.sourceId, store: syncStore, sources: [{ source, synchronizerActorIds: [actorId], getSnapshot }] }))
   const platformServer = createAdaptorServer({ fetch: platform.fetch, overrideGlobalObjects: false }) as Server
   servers.push(platformServer)
   const platformUrl = await listen(platformServer)

@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { SOURCE_REVIEW_ROLES } from '../../../../services/knowledge/src/authority-contract'
 import type { KnowledgeSource, VersionedKnowledgeStore } from '../../../../services/knowledge/src/sync/contracts'
+import type { DeliveryAuthority } from '../../../../services/knowledge/src/sync/delivery'
 import { applySyncPage, getResumePosition, reconcileLateEvents } from '../../../../services/knowledge/src/sync/service'
 import type { RepositorySource } from '../../../../tools/knowledge/repository-source.mjs'
 import { workbenchCors } from '../lib/workbench-cors'
@@ -16,6 +17,8 @@ export type RepositorySourceRegistration = {
 }
 export type RepositorySyncOptions = {
   resolveAuthority?: KnowledgeReadOptions['resolveAuthority']
+  /** Current source-specific grant; membership and a configured actor list alone are insufficient. */
+  authorizeActor?: DeliveryAuthority
   store?: VersionedKnowledgeStore
   storeFor?: (source: KnowledgeSource) => VersionedKnowledgeStore | Promise<VersionedKnowledgeStore>
   sources?: RepositorySourceRegistration[]
@@ -48,11 +51,17 @@ export function createRepositorySyncRoutes(options: RepositorySyncOptions = {}) 
         !(SOURCE_REVIEW_ROLES as readonly string[]).includes(authority.role)) {
         return { ok: false as const, status: 403 as const, code: 'repository_sync_forbidden' }
       }
+      if (!options.authorizeActor) return { ok: false as const, status: 503 as const, code: 'knowledge_authority_unconfigured' }
+      if (!await options.authorizeActor(registration.source, authority.userId)) return { ok: false as const, status: 403 as const, code: 'repository_sync_forbidden' }
       return { ok: true as const, authority, registration }
     }
     try {
       const grant = await authorize()
       if (!grant.ok) return c.json({ error: grant.code }, grant.status)
+      const recheck = async () => {
+        const current = await authorize()
+        return current.ok && current.authority.userId === grant.authority.userId && current.registration === grant.registration
+      }
       const store = options.storeFor ? await options.storeFor(grant.registration.source) : options.store
       if (!store) return c.json({ error: 'knowledge_store_unconfigured' }, 503)
       const body: unknown = await c.req.json().catch(() => null)
@@ -64,16 +73,13 @@ export function createRepositorySyncRoutes(options: RepositorySyncOptions = {}) 
       if (source.manifest.source.tenantId !== expectedScope.tenantId || source.manifest.source.workspaceId !== expectedScope.workspaceId || source.manifest.source.sourceId !== expectedScope.sourceId) {
         return c.json({ error: 'repository_scope_mismatch' }, 503)
       }
+      if (!(await recheck())) return c.json({ error: 'repository_sync_forbidden' }, 403)
       const saved = await store.transaction(({ state }) => state.checkpoints.find(item =>
         item.tenantId === expectedScope.tenantId && item.workspaceId === expectedScope.workspaceId && item.sourceId === expectedScope.sourceId))
       // Old pages remain replayable by the retry engine. An interactive sync may
       // not advertise a rewound branch snapshot as its current source state.
       if (saved?.sourceHistory && saved.sourceHistory.commits.length > source.manifest.commits.length) {
         return c.json({ error: 'repository_snapshot_stale' }, 409)
-      }
-      const recheck = async () => {
-        const current = await authorize()
-        return current.ok && current.authority.userId === grant.authority.userId && current.registration === grant.registration
       }
       let counts = { applied: 0, duplicates: 0, stale: 0 }
       let pages = 0
