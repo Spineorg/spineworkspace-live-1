@@ -1,0 +1,138 @@
+# Master plan — Spine Platform and Workspace
+
+**Status:** Binding combined plan. Approved 2026-12-13.
+**Repository:** `Spineorg/spineworkspace-live-1`, `main` at `d69ba91`.
+**Authority:** [decision register](../../config/architecture/decision-register.json), [ADR-2026-12-13-01](../canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md), [ADR-2026-12-13-02](../canonical/adr/ADR-2026-12-13-02-continuity-bridge-runtime-flow.md), [build sequence](BUILD_SEQUENCE.md).
+
+This is the combined view. It merges the approved runtime and topology decisions, the bottom-to-top build order, the Continuity Bridge operating model, the recovery inventory, and the evidence still owed. Where it conflicts with an older document, the decision register wins.
+
+## 1. Locked decisions
+
+| Area | Decision |
+|---|---|
+| Release authority | GitHub `Spineorg/spineworkspace-live-1` and GitHub Actions only. Bitbucket and CircleCI are retired. |
+| Runtime | Cloudflare first for Platform and services: Workers, D1, KV, R2, Queues, Durable Objects. Google Cloud is dormant and opt-in. |
+| Applications | Exactly three deployables: Marketing, Platform, Docs. Workbench is a portable package (`packages/workbench-ui`). |
+| Surfaces | Service Management and Agentic Home are Platform surfaces unless a later decision makes them independent deployables. |
+| Data | Neon PostgreSQL is the fortress database and canonical business truth. Cloudflare owns operational state. MySQL migrations are frozen historical references. |
+| Identity | Clerk is the One Auth issuer behind the existing `ONE_AUTH_*` contract. |
+| First journey | Founder Ops, from Customer Zero. Account Success and other roles do not gate the first release. |
+| Operating model | The Continuity Bridge is the internal Connect & Sync runtime. Spine Network MCP and IW Continuity MCP are host-facing edges. |
+| Build order | Contracts → control plane → memory → intelligence → experiences. A phase starts only when the previous proof passes. |
+
+## 2. Current repository state
+
+Verified on `main`:
+
+- **Applications:** `apps/marketing`, `apps/platform`, `apps/docs`. Workbench at `packages/workbench-ui`.
+- **Services (21):** conformance, connector, continuity, execution, gateway, govern, hermes, intelligence, knowledge, loader, marketplace, mcp-connector, mcp-pool, normalizer, one-auth, payment-gateway, pipeline, shared, spine-fabric, spine-guide, tenants.
+- **Packages (35):** including capability, contracts, database, mapping-studio, model-gateway, models.dev, projection-engine, secrets, spine-schema, workbench-config.
+- **Decisions:** 20 register entries; four new decisions carry implementation status and pending evidence.
+- **Evidence discipline:** release manifests, SBOM, deployment dry-run validation, skill bindings, migration freeze test, architecture-decision test.
+
+Present but not yet proven as one runtime: pipeline, continuity assembler, normalizer, loader, gateway, capability resolver, spine-schema, projection engine, MCP connector.
+
+## 3. Recovery inventory
+
+The reference assets named by the architecture review exist in `/Users/nirmal/Github/spineworkspace-live`, not in the consolidated repository. That source tree contains **46 services, 62 packages**, and applications `admin`, `agentic-home`, `docs`, `marketing`, `platform`, `web`.
+
+Assets to recover or reconcile together, not rebuild separately:
+
+| Asset | Source | Status here |
+|---|---|---|
+| Schema AI | `services/schema-ai` | Absent |
+| Webhook ingress | `services/webhook-ingress` | Absent (logic partly in loader/pipeline) |
+| Connector sync | `services/connector-sync` | Absent (logic in connector) |
+| Projection service | `services/projection` | Absent (engine is a package) |
+| Workflow | `services/workflow` | Absent |
+| Signals | `services/signals` | Absent (evaluators in spine-schema) |
+| Billing service | `services/billing` | Absent (route + payment gateway exist) |
+| One Access | `services/one-access` | Absent (gateway verifies; no separate resolver) |
+| Agent registry | `services/agent-registry` | Absent (registry data exists) |
+| Agent runtime | `services/iw-agent-runtime` | Absent (intelligence exists) |
+| Twin orchestrator | `services/twin-orchestrator` | Absent (Twin actions exist) |
+| Docs app | `apps/docs` | Rebuilt independently; reconcile versions |
+| Agentic Home | `apps/agentic-home` | Absent (surface exists inside Platform) |
+
+Recovery rule: import behind the Bridge contract with tests, record the source revision, and do not create a second implementation beside an existing one.
+
+## 4. Target operating model
+
+**Three loops.**
+
+1. **Inbound:** identity and tenant scope → discovery → Schema AI alignment → sync/webhooks/change capture → eight-stage normalization → canonical writer → Fabric revision → KPI coverage → authorized projections.
+2. **Outbound:** intent → capability resolution → owning host and binding → frozen plan and hash → human approval → dispatch → independent readback → reconciliation → Bridge capture → refreshed Fabric and views.
+3. **Institutional memory:** observations/decisions/executions → intake → classification → evidence and confidence validation → governed promotion → personal/work/organization/AI boundaries → continuity graph and decay → richer context assembly.
+
+**Evidence states stay separate:** declared, observed, executed, read back, reconciled. A provider acknowledgement is not reconciliation. A sample screen is not live data.
+
+**MCP edges:** Spine Network MCP (29 public tools, 5 private continuity operations) and IW Continuity MCP. They expose the runtime; they are not the runtime.
+
+## 5. Build sequence and status
+
+| Phase | Build | Status on `main` | Proof required before moving up |
+|---|---|---|---|
+| 0 | Contracts, Base Spine Schema, envelopes, evidence states, registries | Contracts and schema exist | Two apps cannot describe the same record differently |
+| 1 | One Auth, tenant/workspace/principal, deny-wins policy, service and runner registries | One-auth and Clerk wiring exist | Tenant A cannot reach Tenant B by ID, token, host or projection |
+| 2 | Service Management surface | Platform page only; source console not recovered | Independent preview with real inventory, probes and API readback |
+| 3 | Host connectors, managed providers, capability resolver, connection projections | Connector, marketplace, MCP Pool declaration | Host capability reused without duplicate integration or credential copy |
+| 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity exist; Schema AI absent | Host data becomes a validated canonical revision without manual mapping |
+| 5 | Memory fabric: Postgres, D1, R2, DO, KV, Queues, Workflows, Vectorize | D1 continuity and R2 contracts; MySQL frozen; Postgres baseline pending | Record, artifact and memory item persist with exact revision and evidence |
+| 6 | Entity360, KPI dependencies, deterministic evaluation, role projections | Spine-schema evaluators, projection engine, Entity360 contracts | New coverage activates applicable KPIs automatically |
+| 7 | models.dev, agent and skill registries, agent runtime | models.dev and registry data exist; runtime absent | Authorized delegation returns a real response and scoped run |
+| 8 | Agentic Home surface | Inside Platform; source app absent | Consumes shared registries without duplicating them |
+| 9 | Spine Network MCP, continuity edge, cross-host routing, approval and reconciliation | 29 tools and continuity exchange exist | Host A uses Host B's capability without credential transfer, then readback |
+| 10 | Adaptive Workbench, role/domain solutions | `packages/workbench-ui`; Founder Ops first | Same entity and KPI correct for two roles |
+| 11 | Onboarding, billing, entitlements, migrations, observability, RLS, recovery | Billing routes, release gates, freeze policy | Customer Zero completes the full loop before external production |
+
+## 6. Workstreams in execution order
+
+| Order | Workstream | Outcome |
+|---|---|---|
+| 0 | Decision center and governance | **Done.** Register, ADRs, build sequence, agent entry point. |
+| 1 | PostgreSQL baseline | Core schema in Postgres, migration runner wired, MySQL freeze enforced |
+| 2 | Source recovery | Named Bridge assets imported behind tests with source revision recorded |
+| 3 | Bridge contract | Pipeline, loader, normalizer, continuity, gateway, capability and projections proven as one path |
+| 4 | Inbound loop proof | One host record becomes a canonical revision with provenance |
+| 5 | Outbound loop proof | One approved sandbox action with independent readback and refreshed projection |
+| 6 | Memory loop proof | Governed promotion enters scoped memory and is assembled later |
+| 7 | Cloudflare runtime | Workers bindings, health and deployment observation per service |
+| 8 | Identity negative tests | Cross-tenant denial at discovery, resume and dispatch |
+| 9 | Service Management and Agentic Home surfaces | Consume platform services; no duplicate backends |
+| 10 | Workbench parity | Same truth for two roles; host-neutral deployment observed |
+| 11 | Commercial | Pricing canon, billing collection evidence, external tenant |
+| 12 | Explorer regeneration | Atlas inventory rebuilt from `main`; acceptance tests preserved |
+
+## 7. Acceptance
+
+**End-to-end customer path:**
+
+```text
+Create organization → Base Spine Schema → connect a host → reuse a provider capability
+→ AI extracts and aligns → canonical record and revision persist → KPIs activate
+→ agent returns a real model response → cross-host action approved → owning host executes
+→ independent readback reconciles → Workbench projects by role → continuity preserves evidence
+```
+
+**Bridge cycle:** host A uses host B's capability → Bridge normalizes → Fabric gains context → KPIs update → continuity returns a projection → approved action executes through B → readback reconciles → projections refresh → eligible memory promoted → revocation closes the route.
+
+**Atlas acceptance tests to adopt:** external identity, tool availability, first record, same-host continuity, cross-host continuity, exact approval, real write-back, interrupted delivery, surface parity, tenant isolation. Each maps to phases 1, 3, 4, 9, 10 and 11.
+
+## 8. Evidence still owed
+
+- Postgres baseline review and Neon migration validation at an exact commit.
+- Bridge assets verified as one runtime; each loop observed.
+- Cloudflare Workers bindings and deployment observation per service.
+- Docs and Workbench host deployments observed.
+- Bitbucket repository archived or retired.
+- Pricing canon and billing collection evidence.
+- Explorer regenerated from `main` with Docs included and the closed PR #2 inventory removed.
+
+These are tracked in the decision register as `pendingEvidence`; removing an item requires evidence, not assertion.
+
+## 9. Governance
+
+- A new accepted decision requires an ADR and a register entry.
+- A changed decision marks the old one `superseded` with a pointer.
+- Every session reads `AGENTS.md`, the register, the ADRs and this plan first.
+- The plan is updated when a workstream closes or a decision changes. It is not rewritten to match a new claim.
