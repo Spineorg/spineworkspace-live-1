@@ -64,3 +64,16 @@ test('runtime migration preserves Cloudflare, Neon, and Clerk/One Access boundar
   assert(readme.includes('One Auth / One Access'))
   assert(readme.includes('does not deploy the platform'))
 })
+
+test('13 December 2026 decisions supersede Google-Cloud-primary and Bitbucket authority', () => {
+  const adr = readFileSync(join(root, 'docs/canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md'), 'utf8')
+  assert(adr.includes('Cloudflare is the primary target runtime'))
+  assert(adr.includes('GitHub is the only release authority'))
+  const register = JSON.parse(readFileSync(join(root, 'config/architecture/decision-register.json'), 'utf8'))
+  const hybrid = register.decisions.find(decision => decision.id === 'hybrid-runtime-allocation')
+  assert.equal(hybrid.status, 'superseded')
+  assert.equal(hybrid.supersededBy, 'cloudflare-first-runtime')
+  for (const id of ['cloudflare-first-runtime', 'github-release-authority', 'three-application-topology', 'data-plane-split']) {
+    assert(register.decisions.some(decision => decision.id === id && decision.status === 'accepted'), id)
+  }
+})

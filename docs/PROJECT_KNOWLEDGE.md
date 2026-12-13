@@ -8,6 +8,19 @@
 - **Product promise:** **Context you own. AI you rent. Approval in between.**
 - **Evidence policy:** declaration is not observation; execution is not reconciliation; missing evidence is never rendered as success.
 
+### Infrastructure decisions — 13 December 2026
+
+[ADR-2026-12-13-01](canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md) supersedes the runtime-allocation and release-authority clauses recorded earlier in this document:
+
+- **Runtime:** Cloudflare is the primary target for the Platform and services; Google Cloud is a dormant, opt-in foundation.
+- **Release authority:** GitHub `Spineorg/spineworkspace-live-1` and GitHub Actions only. Bitbucket Pipelines and CircleCI do not gate or publish releases.
+- **Data:** Neon PostgreSQL is the fortress database and canonical business truth; Cloudflare D1, Durable Objects, KV, R2, and Queues own operational state. MySQL migrations are legacy and frozen.
+- **Identity:** Clerk is the canonical identity provider and One Auth issuer; `neon-auth-session` is not a target boundary label.
+- **Applications:** Marketing, Platform, and Docs are the three applications; Workbench is a portable surface deployable to Cloudflare, Netlify, Lovable, Replit, or local development.
+- **First journey:** Founder Ops. Account Success and other role domains remain available but do not gate the first release.
+
+Statements in this document that describe Google Cloud as primary or Bitbucket as the release authority are historical records superseded by that ADR.
+
 This document describes the repository as it exists at the knowledge commit. It is not a production health claim, a customer-count claim, or a statement that every deployment target is currently live.
 
 ### Local working-tree update — integration-led Platform Services, 2026-12-11

@@ -4,6 +4,8 @@ export type ArchitectureDecision = {
   id: string;
   date: string;
   status: "accepted" | "superseded" | "proposed";
+  supersededBy?: string;
+  amendedBy?: string;
   title: string;
   decision: string;
   evidence: string[];
