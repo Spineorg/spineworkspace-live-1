@@ -171,3 +171,4 @@ Production is still served by the old repository's Workers: `app.`, `platform.`,
    7. `packages/spine-network`.
 4. Review the 8 MCP and provider services and the 41 unnamed packages listed in section 5. Port only what the atlas or a live hostname needs.
 5. Re-point production hostnames Worker by Worker, after each one has readback evidence. Retire `apps/web` last.
+6. **Align the Customer Zero tenant id in SQL.** Customer Zero is now the production tenant `iw-customer-zero` (`contracts/customer-zero-blueprint.ts`, organization memory, onboarding; the legacy `tenant-customer-zero` is still accepted as input). But `packages/database/migrations/0002_seed.sql` still seeds the tenancy tables with `tenant-customer-zero`, so in SQL persistence the tenancy row and the memory would disagree. This needs a forward migration and a decision on existing databases.

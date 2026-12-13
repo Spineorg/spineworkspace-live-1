@@ -90,6 +90,7 @@ describe('capability prepare transport', () => {
     const plan = await transport.prepare({ ...input, expectedState })
     expectedState.state = 'active'
     await transport.approve(plan.planHash, 'Synthetic fixture approval')
-    expect(await transport.read('entity-fixture')).toMatchObject({ entity: { id: 'entity-fixture', state: 'suspended' }, evidence: 'development_sample' })
+    // Preview changes are kept per binding; read the target through the plan's binding, as governed readback does.
+    expect(await transport.read('entity-fixture', context.bindingId)).toMatchObject({ entity: { id: 'entity-fixture', state: 'suspended' }, evidence: 'development_sample' })
   })
 })

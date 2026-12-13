@@ -6,6 +6,7 @@ import { developmentOrganizationEvents, developmentOrganizationProfile } from '.
 import type { OrganizationMemoryEventInput } from '../../../contracts/organization-memory'
 import { createOrganizationMemoryStore, resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 import { getOrganizationMemoryProjection } from './services/organization-memory'
+import { customerZeroTenantId } from '../../../contracts/customer-zero-blueprint'
 
 type Row = Record<string, any>
 type SqlFixture = { dialect: 'mysql' | 'postgres'; rows: Row[]; profiles: Row[]; inserts: number; insertedTimestamps: string[] }
@@ -134,7 +135,7 @@ describe('organization memory approval provenance in memory', () => {
   it('scopes append-once identity and event hashes to the tenant and workspace', async () => {
     const store = createOrganizationMemoryStore()
     const development = await store.appendEventOnce(scope.tenantId, scope.workspaceId, origin, input())
-    const customerZero = await store.appendEventOnce('tenant-customer-zero', 'workspace-customer-zero', origin, input())
+    const customerZero = await store.appendEventOnce(customerZeroTenantId, 'workspace-customer-zero', origin, input())
     expect(development.id).not.toBe(customerZero.id)
     expect(development.eventHash).not.toBe(customerZero.eventHash)
     expect(development.approvedPlanHash).toBe(customerZero.approvedPlanHash)
