@@ -1,4 +1,4 @@
-const compatibilityOrigin = import.meta.env.DEV && window.location.port === '3001'
+const compatibilityOrigin = import.meta.env.DEV && typeof window !== 'undefined' && window.location.port === '3001'
   ? 'http://localhost:3000'
   : ''
 

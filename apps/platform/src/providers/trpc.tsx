@@ -3,8 +3,8 @@ import { httpBatchLink } from "@trpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import superjson from "superjson";
 import type { AppRouter } from "../../api/router";
-import type { ReactNode } from "react";
-import { getSessionToken } from "./auth";
+import { useEffect, type ReactNode } from "react";
+import { getSessionToken, subscribeSessionChanges } from "./auth";
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -29,6 +29,10 @@ const trpcClient = trpc.createClient({
 });
 
 export function TRPCProvider({ children }: { children: ReactNode }) {
+  useEffect(() => subscribeSessionChanges(() => {
+    void queryClient.cancelQueries();
+    queryClient.clear();
+  }), []);
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>

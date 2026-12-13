@@ -1,4 +1,5 @@
 import { getSessionToken } from '../providers/auth'
+import { workbenchPlatformUrl } from '../workbench/api-origin'
 import type { Connection, Execution, Proposal } from './context'
 import type { GovernedActionPlan, GovernedExecutionReceipt, TenantConnectorBinding } from '../../../../contracts/governed-execution'
 
@@ -10,7 +11,7 @@ async function headers(): Promise<Headers> {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...init, headers: await headers() })
+  const response = await fetch(`${workbenchPlatformUrl}${path}`, { ...init, headers: await headers(), cache: 'no-store' })
   const payload = await response.json() as T & { reason?: string }
   if (!response.ok) throw new Error(payload.reason || `governed_execution_${response.status}`)
   return payload
@@ -79,12 +80,12 @@ export async function prepareProposal(input: { bindingId: string; operation: 'co
 }
 
 export async function approveExecution(planHash: string, auditReason: string) {
-  const result = await request<{ receipt: GovernedExecutionReceipt }>(`/api/governed-execution/approvals/${encodeURIComponent(planHash)}`, { method: 'POST', body: JSON.stringify({ auditReason }) })
+  const result = await request<{ receipt: GovernedExecutionReceipt }>(`/api/governed-execution/approvals/${encodeURIComponent(planHash)}`, { method: 'POST', body: JSON.stringify({ auditReason, reviewedPlanHash: planHash }) })
   return toExecution(result.receipt)
 }
 
 export async function rejectExecution(planHash: string, auditReason: string) {
-  return request(`/api/governed-execution/approvals/${encodeURIComponent(planHash)}/reject`, { method: 'POST', body: JSON.stringify({ auditReason }) })
+  return request(`/api/governed-execution/approvals/${encodeURIComponent(planHash)}/reject`, { method: 'POST', body: JSON.stringify({ auditReason, reviewedPlanHash: planHash }) })
 }
 
 export async function verifyExecution(planHash: string) {

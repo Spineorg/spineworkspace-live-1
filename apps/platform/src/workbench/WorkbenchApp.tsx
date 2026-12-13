@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, lazy, Suspense } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, lazy, Suspense } from 'react'
 import { AppWindow, ArrowRight, FileText, LayoutDashboard, LockKeyhole, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import { SignInButton } from '@clerk/react'
 import { domainViews, objectives, roleDomains, roles, type BusinessModel } from './data'
@@ -57,6 +57,20 @@ export function WorkbenchApp() {
   const [scope, setScope] = useState<AddOrganizationConnectorInput['scope']>('Workspace')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+  const projectionRequest = useRef<AbortController | null>(null)
+  const scopeEpoch = useRef(0)
+  const clearScope = useCallback(() => {
+    scopeEpoch.current++
+    setProjection(null)
+    setAddOpen(false)
+    setConnectionName('')
+    setFormError('')
+    setDraft('')
+    setRole('Team Member')
+    setBusinessModel('product')
+    setDomainId('account-success')
+    setViewIndex(0)
+  }, [])
 
   const notify = useCallback((message: string) => {
     setNotice(message)
@@ -64,23 +78,29 @@ export function WorkbenchApp() {
   }, [])
 
   const refresh = useCallback(async () => {
+    projectionRequest.current?.abort()
+    const controller = new AbortController()
+    projectionRequest.current = controller
     setStatus('loading')
     setError('')
     try {
-      const data = await fetchOrganizationMemory()
+      const data = await fetchOrganizationMemory(controller.signal)
+      if (controller.signal.aborted) return
       setProjection(data)
       setRole(data.profile.role)
       setBusinessModel(data.profile.businessModel)
       setDomainId(current => data.workbench.domains.includes(current) ? current : data.workbench.domains[0])
       setStatus('ready')
     } catch (caught) {
+      if (controller.signal.aborted) return
       const message = caught instanceof Error ? caught.message : 'projection_unavailable'
+      clearScope()
       setError(message)
       setStatus(message.includes('auth') ? 'authentication_required' : 'error')
     }
-  }, [])
+  }, [clearScope])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => { void refresh(); return () => projectionRequest.current?.abort() }, [refresh])
   useEffect(() => {
     if (!addOpen) return
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setAddOpen(false) }
@@ -106,13 +126,16 @@ export function WorkbenchApp() {
     setFormError('')
     if (connectionName.trim().length < 3) { setFormError('Enter a connection name with at least 3 characters.'); return }
     setSaving(true)
+    const epoch = scopeEpoch.current
     try {
       const result = await proposeOrganizationConnector({ providerId, name: connectionName.trim(), scope })
+      if (epoch !== scopeEpoch.current) return
       setProjection(result.projection)
       setAddOpen(false)
       setStatus('ready')
       notify(`${connectionName.trim()} added to living memory at r${result.projection.revision} · approval required, not dispatched`)
     } catch (caught) {
+      if (epoch !== scopeEpoch.current) return
       setFormError(caught instanceof Error ? caught.message : 'connector_proposal_failed')
     } finally {
       setSaving(false)
@@ -128,18 +151,17 @@ export function WorkbenchApp() {
       <button className="cz-legacy-link" style={{marginLeft:'auto'}} onClick={() => { window.location.hash = '#/customer-zero' }}>Customer Zero</button>
     </header>
 
-    <div className="wb-context"><div><span>Organization</span><strong>{projection?.profile.organization || 'Projection loading'}</strong><small>{projection ? `${projection.profile.tenantId} · ${projection.profile.workspaceId} · ${role}` : 'Loading the organization memory projection'}</small></div><div className="wb-kpis">{kpis.map(item => <span key={item.id}><strong>{item.target}</strong><small>{item.label}</small></span>)}</div></div>
+    <div className="wb-context"><div><span>Organization</span><strong>{projection?.profile.organization || (status === 'loading' ? 'Projection loading' : 'No authorized projection')}</strong><small>{projection ? `${projection.profile.tenantId} · ${projection.profile.workspaceId} · ${role}` : 'Organization context requires a current authorized read'}</small></div>{projection && <div className="wb-kpis">{kpis.map(item => <span key={item.id}><strong>{item.target}</strong><small>{item.label}</small></span>)}</div>}</div>
 
     <MemoryPanel projection={projection} status={status} error={error} onRefresh={() => { void refresh() }} onAdd={() => setAddOpen(true)} />
-    <KnowledgePanel />
-    <TwinActions onProjection={setProjection} />
+    {projection && <><KnowledgePanel key={`knowledge:${projection.profile.tenantId}:${projection.profile.workspaceId}`} /><TwinActions key={`actions:${projection.profile.tenantId}:${projection.profile.workspaceId}`} onProjection={setProjection} onRefresh={refresh} onDenied={reason => { projectionRequest.current?.abort(); clearScope(); setError(reason); setStatus('authentication_required') }} /></>}
 
-    <nav className="wb-domain-tabs" aria-label="Authorized workbench domains">{domains.map(id => <button key={id} className={domainId === id ? 'active' : ''} onClick={() => selectDomain(id)}>{domainViews[id]?.[0]?.domainLabel ?? id}</button>)}</nav>
+    {projection && <><nav className="wb-domain-tabs" aria-label="Authorized workbench domains">{domains.map(id => <button key={id} className={domainId === id ? 'active' : ''} onClick={() => selectDomain(id)}>{domainViews[id]?.[0]?.domainLabel ?? id}</button>)}</nav>
     <div className="wb-modebar"><div><button className={mode === 'Application' ? 'active' : ''} onClick={() => setMode('Application')}><LayoutDashboard size={14} />Application Mode</button><button className={mode === 'Canvas' ? 'active' : ''} onClick={() => setMode('Canvas')}><FileText size={14} />Canvas Mode</button></div><span>{domains.length} authorized domains · same records in both modes</span></div>
 
     <main className="wb-main">
       {mode === 'Application' ? <div className="wb-view-grid">{views.map((item, index) => <section key={`${item.domainId}-${item.title}`}><header><span>0{index + 1}</span><div><small>{item.domainLabel}</small><h2>{item.title}</h2><p>{item.description}</p></div></header><div className="wb-view-metric">{item.metric}</div><div className="wb-records">{item.sample.map((row, rowIndex) => <div key={`${row[0]}-${rowIndex}`}><strong>{row[0]}</strong><span>{row[1]}</span><small>{row[2]}</small></div>)}</div><button className="wb-preview" onClick={() => { setViewIndex(index); setMode('Canvas') }}>Preview {item.title}<ArrowRight size={14} /></button></section>)}</div> : <div className="wb-canvas"><aside>{views.map((item, index) => <button key={item.title} className={viewIndex === index ? 'active' : ''} onClick={() => setViewIndex(index)}><span>0{index + 1}</span><strong>{item.title}</strong><small>{item.metric}</small></button>)}</aside>{view && <section className="wb-document"><header><div><span>{view.domainLabel} · Living business context</span><h1>{view.title}</h1><p>{view.description}</p></div><span className="wb-pill">{view.metric}</span></header><div className="wb-document-kpis">{kpis.map(item => <div key={item.id}><strong>{item.target}</strong><span>{item.label}</span><small>Organization objective</small></div>)}</div><div className="wb-document-records"><span>Connected records</span>{view.sample.map((row, rowIndex) => <div key={`${row[0]}-${rowIndex}`}><strong>{row[0]}</strong><p>{row[1]} · {row[2]}</p></div>)}</div><label className="wb-editor"><span>Working note</span><textarea value={draft} onChange={event => setDraft(event.target.value)} rows={5} /></label><footer><button onClick={() => { localStorage.setItem('spine-workbench-draft', draft); notify('Draft saved locally. No canonical write occurred.') }}>Save local draft</button><button className="wb-primary" onClick={() => { window.open(platformModuleUrl(view.nextModule), '_blank', 'noopener,noreferrer') }}>Open related Platform evidence<ArrowRight size={14} /></button></footer></section>}</div>}
-    </main>
+    </main></>}
 
     <footer className="wb-boundary"><div><AppWindow size={16} /><span><strong>Unified Platform application</strong><small>Workbench is embedded in Platform. The compatibility wrapper preserves standalone builds.</small></span></div><div><Sparkles size={16} /><span><strong>AI Workbench</strong><small>Role-aware Twin and governed proposals.</small></span></div><button onClick={() => { window.open(platformModuleUrl('overview'), '_blank', 'noopener,noreferrer') }}>Open Platform<ArrowRight size={14} /></button></footer>
 
@@ -149,10 +171,10 @@ export function WorkbenchApp() {
 }
 
 function MemoryPanel({ projection, status, error, onRefresh, onAdd }: { projection: OrganizationMemoryProjection | null; status: MemoryStatus; error: string; onRefresh: () => void; onAdd: () => void }) {
-  return <section className="wb-memory-panel" aria-live="polite"><header><div><span>Living memory</span><h2>Connected organization memory</h2><p>Every connector event increases the revision and refreshes this Workbench projection.</p></div><div className="wb-memory-actions"><button onClick={onRefresh}><RefreshCw size={14} />Refresh</button><button className="wb-primary" onClick={onAdd}><Plus size={14} />Add connector</button></div></header>
+  return <section className="wb-memory-panel" aria-live="polite"><header><div><span>Living memory</span><h2>Connected organization memory</h2><p>Every connector event increases the revision and refreshes this Workbench projection.</p></div><div className="wb-memory-actions"><button onClick={onRefresh}><RefreshCw size={14} />Refresh</button><button className="wb-primary" onClick={onAdd} disabled={status !== 'ready'}><Plus size={14} />Add connector</button></div></header>
     {status === 'loading' && <div className="wb-memory-state">Loading the organization memory projection…</div>}
-    {status === 'error' && <div className="wb-memory-state wb-memory-error"><strong>Projection unavailable</strong><span>{error}. The current values cannot be marked as live.</span></div>}
-    {status === 'authentication_required' && <div className="wb-memory-state wb-memory-error"><strong>One Auth is required</strong><span>Sign in to read tenant-owned organization memory.</span>{clerkEnabled ? <SignInButton mode="modal"><button className="wb-primary">Sign in securely</button></SignInButton> : <small>Clerk is not configured in this preview.</small>}</div>}
+    {status === 'error' && <div className="wb-memory-state wb-memory-error" role="alert"><strong>Projection unavailable</strong><span>{error}. Refresh after access or service availability is restored.</span></div>}
+    {status === 'authentication_required' && <div className="wb-memory-state wb-memory-error" role="alert"><strong>One Auth is required</strong><span>Sign in to read tenant-owned organization memory.</span>{clerkEnabled ? <SignInButton mode="modal"><button className="wb-primary">Sign in securely</button></SignInButton> : <small>Clerk is not configured in this preview.</small>}</div>}
     {projection && status === 'ready' && <><div className="wb-memory-meta"><strong>r{projection.revision}</strong><span>Updated {new Date(projection.updatedAt).toLocaleString()}</span><span>{projection.evidence}</span><span>{projection.workbench.views.length} role-authorized views</span></div><div className="wb-source-summary"><span><strong>{projection.sourceSummary.total}</strong><small>Living connectors</small></span><span><strong>{projection.sourceSummary.proposed}</strong><small>Awaiting approval</small></span><span><strong>{projection.sourceSummary.readbackMatched}</strong><small>Sample readbacks matched</small></span><span><strong>{projection.sourceSummary.pendingReadback}</strong><small>Readback not observed</small></span></div><div className="wb-connector-list">{projection.connectors.map(connector => <article key={connector.connectionId}><div><strong>{connector.name}</strong><span className={connector.state === 'proposed' ? 'wb-state-pending' : 'wb-state-sample'}>{connector.state}</span></div><code>{connector.connectionId}</code><p>{connector.scope} · r{connector.revision} · {connector.evidence}</p><small>Readback: {connector.readback} · Dispatched: {String(connector.dispatched)}</small></article>)}</div><details className="wb-event-details"><summary>Recent memory events</summary><div>{projection.recentEvents.map(event => <article key={event.id}><span>r{event.revision}</span><strong>{event.eventType}</strong><p>{event.payload.name}</p>{event.payload.body && <p className="wb-event-body">{event.payload.body}</p>}<small>{event.evidence} · {event.payload.readback}{event.payload.sourceRevision ? ` · ${event.payload.sourceRevision.slice(0, 12)}` : ''}{event.payload.host ? ` · ${event.payload.host}` : ''}</small></article>)}</div></details></>}
   </section>
 }

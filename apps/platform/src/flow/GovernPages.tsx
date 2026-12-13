@@ -4,14 +4,42 @@ import { trpc } from '../providers/trpc'
 import { useFlow } from './context'
 import { Button, DataTable, DefinitionList, Field, Metric, Notice, PageHeader, Panel, Pill } from './ui'
 import { downloadText } from './utils'
+import { governedClient } from '../workbench/governed-client'
+import type { GovernedActionPlan } from '../../../../contracts/governed-execution'
 
 export function ApprovalsPage() {
-  const { proposals, selectedProposalId, setSelectedProposalId, approveProposal, rejectProposal, navigate, setProposals, notify } = useFlow()
+  const { proposals, selectedProposalId, setSelectedProposalId, approveProposal, rejectProposal, navigate } = useFlow()
   const selected = proposals.find(item => item.id === selectedProposalId) || proposals.find(item => item.status === 'Pending') || proposals[0]
   const [reason, setReason] = useState('')
-  useEffect(() => { setReason(selected?.reason || '') }, [selected?.id, selected?.reason])
-  return <div className="flow-page"><PageHeader eyebrow="Govern & Verify · Step 1 of 4" title="Review the frozen execution plan" description="Human approval binds the exact planHash, policy snapshot, and intended outcome. Changed plans never dispatch." actions={<Button onClick={() => { downloadText('governance-evidence.sample.json', JSON.stringify({ sample: true, proposals }, null, 2)) }}><CloudDownload size={15} />Export Evidence</Button>} />
-    <div className="approval-workspace"><Panel title="Frozen proposals" meta={`${proposals.filter(item => item.status === 'Pending').length} awaiting human decision`}><div className="proposal-list">{!proposals.length && <div className="inline-empty">No governed proposals yet. Create one from Integration Manager.</div>}{proposals.map(item => <button key={item.id} className={selected?.id === item.id ? 'active' : ''} onClick={() => setSelectedProposalId(item.id)}><div><Pill>{item.risk} risk</Pill><Pill>{item.status}</Pill></div><strong>{item.title}</strong><code>{item.planHash}</code><small>{item.capability}</small></button>)}</div></Panel>{selected && <Panel title="Action diff & policy trace" meta={`${selected.id} · ${selected.correlation}`} actions={<Pill>{selected.status}</Pill>}><div className="proposal-heading"><div><h3>{selected.title}</h3><p>{selected.summary}</p></div><span className={`risk-block risk-${selected.risk.toLowerCase()}`}>{selected.risk}<small>risk tier</small></span></div><div className="action-diff"><div><span>Current state</span><code>binding.status = "enabled"</code><code>contextRevision = 14</code></div><ArrowRight size={18} /><div><span>Proposed state</span><code>binding.status = "suspended"</code><code>canonicalVersion + 1</code></div></div><DefinitionList items={[["Target capability", <code>{selected.capability}</code>], ['Immutable planHash', <code>{selected.planHash}</code>], ['Policy version', <code>policy_2026_11_28.v1</code>], ['Winning scope', 'Workspace · Org Admin approval'], ['One Access decision', <Pill>Allowed with approval</Pill>], ['Correlation ID', <code>{selected.correlation}</code>]]} /><Notice title="Plan Freeze">Editing scope, target, action, or payload creates a new planHash and invalidates prior approval.</Notice>{selected.status === 'Pending' ? <><Field label="Mandatory audit reason" hint="Recorded with this exact planHash and policy snapshot"><textarea rows={3} value={reason} onChange={event => setReason(event.target.value)} placeholder="Explain the decision and evidence reviewed…" /></Field><div className="approval-actions"><Button variant="danger" disabled={!reason.trim()} onClick={() => rejectProposal(selected.id, reason.trim())}><X size={14} />Reject</Button><Button onClick={() => { setProposals(current => current.map(item => item.id === selected.id ? { ...item, status: 'Rejected', reason: 'Plan changed before approval; dispatch denied.' } : item)); notify('Plan changed · previous proposal cannot dispatch') }}>Simulate changed plan</Button><Button variant="primary" disabled={!reason.trim()} onClick={() => approveProposal(selected.id, reason.trim())}><Check size={14} />Approve & Bind planHash</Button></div></> : <div className="decision-receipt"><Pill>{selected.status}</Pill><div><strong>Decision recorded</strong><p>{selected.reason}</p></div>{selected.status === 'Approved' && <Button onClick={() => navigate('executions')}>Open execution receipt<ArrowRight size={14} /></Button>}</div>}</Panel>}</div>
+  const [reviewed, setReviewed] = useState<GovernedActionPlan | null>(null)
+  const [confirmed, setConfirmed] = useState(false)
+  const [attempted, setAttempted] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    setReason(''); setReviewed(null); setConfirmed(false); setAttempted(false); setError('')
+    if (selected) void governedClient.review(selected.planHash, controller.signal).then(plan => {
+      if (!controller.signal.aborted) setReviewed(plan)
+    }).catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'plan_review_unavailable') })
+    return () => controller.abort()
+  }, [selected?.id, selected?.planHash, selected?.status])
+  const canApprove = reviewed?.planHash === selected?.planHash && ['proposal', 'approved'].includes(reviewed?.state ?? '') && !attempted
+  const decide = async (approve: boolean) => {
+    if (!reviewed || !canApprove || !confirmed || reason.trim().length < 3) return
+    setAttempted(true)
+    if (approve) await approveProposal(reviewed.planHash, reason.trim())
+    else await rejectProposal(reviewed.planHash, reason.trim())
+  }
+  return <div className="flow-page"><PageHeader eyebrow="Govern & Verify" title="Review the frozen execution plan" description="Review the stored scope, complete action input and required readback before deciding." />
+    <div className="approval-workspace"><Panel title="Frozen proposals" meta={`${proposals.filter(item => item.status === 'Pending').length} awaiting human decision`}><div className="proposal-list">{!proposals.length && <div className="inline-empty">No governed proposals yet. Create one from an authorized connection.</div>}{proposals.map(item => <button key={item.id} className={selected?.id === item.id ? 'active' : ''} onClick={() => setSelectedProposalId(item.id)}><Pill>{item.status}</Pill><strong>{item.title}</strong><code>{item.planHash}</code><small>{item.capability}</small></button>)}</div></Panel>
+      {selected && <Panel title="Stored plan review" meta={selected.planHash}>
+        {error && <Notice title="Plan unavailable">{error}. Approval is disabled.</Notice>}
+        {!reviewed && !error && <p role="status">Reading the current stored plan…</p>}
+        {reviewed && <><DefinitionList items={[["Tenant", reviewed.tenantId], ['Workspace', reviewed.workspaceId], ['Connection', reviewed.bindingId], ['Operation', reviewed.operation], ['Frozen plan', <code>{reviewed.planHash}</code>], ['State', reviewed.state], ['Correlation ID', <code>{reviewed.correlationId}</code>]]} /><h3>Exact action input</h3><pre className="wb-plan-json">{JSON.stringify(reviewed.payload, null, 2)}</pre><h3>Required independent readback</h3><pre className="wb-plan-json">{JSON.stringify(reviewed.expectedState, null, 2)}</pre><Notice title="Current authority required">Platform checks membership, organization connection ownership and approval authority against this exact plan again before dispatch.</Notice>
+          {canApprove ? <><Field label="Mandatory audit reason" hint="Recorded for the exact frozen plan"><textarea rows={3} value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} placeholder="Explain the decision and evidence reviewed…" /></Field><label className="wb-review-confirm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />I reviewed the exact scope, input and expected result.</label><div className="approval-actions"><Button variant="danger" disabled={!confirmed || reason.trim().length < 3} onClick={() => { void decide(false) }}><X size={14} />Reject</Button><Button variant="primary" disabled={!confirmed || reason.trim().length < 3} onClick={() => { void decide(true) }}><Check size={14} />Approve frozen plan</Button></div></> : <div className="decision-receipt"><Pill>{reviewed.state}</Pill><p>Use receipt readback to inspect or recover an existing execution. This page will not resend an ambiguous approval.</p><Button onClick={() => navigate('executions')}>Open execution receipts<ArrowRight size={14} /></Button></div>}
+        </>}
+      </Panel>}
+    </div>
   </div>
 }
 
