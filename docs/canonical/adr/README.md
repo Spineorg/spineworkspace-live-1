@@ -27,3 +27,4 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 - Neon PostgreSQL is the fortress database; Cloudflare owns operational state.
 - Clerk is the One Auth issuer.
 - Founder Ops is the first journey.
+- The Continuity Bridge is the internal Connect & Sync runtime; the MCP endpoints are edges.
