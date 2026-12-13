@@ -350,6 +350,23 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     expect(await rows('SELECT * FROM governed_execution_receipts WHERE plan_hash = ?', [planHash])).toEqual(saved)
     expect(count('approve_action')).toBe(1)
     expect(count('get_entity_detail')).toBe(1)
+
+    // MySQL's case-insensitive composite FK can accept a child scope whose
+    // spelling differs from its parent. Both spellings must quarantine that row.
+    for (const other of caseVariantScopes()) {
+      try {
+        await pool!.execute('UPDATE governed_execution_receipts SET tenant_id=?,workspace_id=? WHERE plan_hash=?', [other.tenantId, other.workspaceId, planHash])
+        await expect(store.getReceipt(scope, planHash)).rejects.toThrow('receipt_scope_conflict')
+        expect((await store.listReceipts(scope.tenantId, scope.workspaceId)).some(item => item.planHash === planHash)).toBe(false)
+        expect(await store.listReceipts(other.tenantId, other.workspaceId)).toHaveLength(0)
+        const quarantined = await request(`/api/governed-execution/receipts/${planHash}`)
+        await expectStatus(quarantined, 409)
+        expect(await quarantined.json()).toMatchObject({ reason: 'receipt_scope_conflict' })
+      } finally {
+        await pool!.execute('UPDATE governed_execution_receipts SET tenant_id=?,workspace_id=?,updated_at=? WHERE plan_hash=?', [scope.tenantId, scope.workspaceId, saved[0].updated_at, planHash])
+      }
+    }
+    expect(await rows('SELECT * FROM governed_execution_receipts WHERE plan_hash = ?', [planHash])).toEqual(saved)
   })
 
   it('rolls back a receipt written by the SQL adapter inside a caller-owned MySQL transaction', async () => {
