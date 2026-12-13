@@ -52,7 +52,9 @@ describe("declared data without an API", () => {
     const page = await browser.newPage();
     await openScreen(page, url, "overview");
     const counts = page.locator(".component-counts a");
-    expect(await counts.allTextContents()).toEqual(["18Services", "4Applications", "1Infrastructure"]);
+    // Expect what the declared catalog holds, so adding a service does not break this check.
+    const declared = (kind: string) => getServiceInventory().services.filter((service) => service.kind === kind).length;
+    expect(await counts.allTextContents()).toEqual([`${declared("microservice")}Services`, `${declared("application")}Applications`, `${declared("infrastructure")}Infrastructure`]);
     await counts.filter({ hasText: "Applications" }).click();
     await page.locator("[data-service-id]").first().waitFor();
     const ids = await page.locator("[data-service-id]").evaluateAll(rows => rows.map(r => r.getAttribute("data-service-id")));

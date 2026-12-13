@@ -21,7 +21,7 @@ describe('Service Management endpoint registry', () => {
   })
 
   it('links every screen to source and every entry to output fields', () => {
-    const ui = read('apps/service-management/src/App.tsx')
+    const ui = read('apps/platform/src/service-management/App.tsx') // Platform owns the screens; the standalone app is a wrapper
     const screens = [...ui.matchAll(/\{ id: "([a-z-]+)", label:/g)].map(m => m[1])
     expect(screens.length).toBeGreaterThan(0)
     expect([...new Set(registry.endpoints.flatMap(e => e.screens))].sort()).toEqual(screens.sort())
