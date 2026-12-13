@@ -2,6 +2,8 @@
 
 This work continues the consolidated Platform architecture in `SpineInnovTech/spineworkspace-live-1`. Source inspection started at `9ae08f4083caa22232090d6f92ca224ba93edf27`. The first slice uses synthetic GitHub commit/document revisions to exercise one shared knowledge read path. It does not import real repository history, connect a provider, create a new runtime, or establish durable/live synchronization.
 
+The [repository-flow follow-up](repository-flow.md) adds bounded first-parent history for an explicitly registered local checkout, source-bound ingestion routes, persisted lineage and a real HTTP/SDK fixture proof using a committed synthetic document. It does not activate a live provider or complete the historical manifest below.
+
 Platform, Workbench, the existing Knowledge service, and later authorized host consumers must use the same scoped knowledge read rules. Retrieval returns source context and evidence; it does not promote AI output into canonical truth. Keep the 29-tool public MCP contract unchanged. NotebookLM is not the query backend. A later curated Google Drive projection is a derived, reviewed export, not a second canonical store or a route to obtain NotebookLM answers.
 
 ## Existing boundaries to reuse
