@@ -20,7 +20,11 @@ beforeEach(async () => {
   registration = { source, synchronizerActorIds: [actorId], github: { repositoryId: 1, repositoryFullName: 'fixture/delivery', ref: 'refs/heads/main', actorId, secret: async () => secret },
     getSnapshot: async (head = headSha) => {
       if (head !== headSha) throw new Error('repository_snapshot_changed')
-      return { manifest: { source, headSha, commits, configFingerprint: fingerprint, totalPositions: 3, repository: 'fixture/delivery', refSelector: 'pinned-commit', mode: 'synthetic_local_git' },
+      return { manifest: { schemaVersion: 1, manifestId: fingerprint, source, headSha, commits,
+          configFingerprint: fingerprint, totalPositions: 3, repository: 'fixture/delivery', refSelector: 'pinned-commit', mode: 'synthetic_local_git',
+          allowedPaths: ['note.md'], access: { scope: 'organization', ownerActorId: actorId, allowedActorIds: [] }, category: 'knowledge',
+          maxBlobBytes: 100_000, rootCommit: commits[0],
+          coverage: { firstParentOnly: true, exactPathsOnly: true, renameIdentityPreserved: false, remoteFetch: false }, gaps: ['Synthetic normalized page fixture only'] },
         readPage: async ({ fromPosition, pageSize = 25 }) => {
           const throughPosition = Math.min(3, fromPosition + pageSize)
           return { source, sourceFingerprint: fingerprint, sourceHistory: { headSha, commits }, fromPosition, throughPosition, complete: true,
