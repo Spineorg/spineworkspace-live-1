@@ -20,6 +20,9 @@ function buildProjection(profile: Awaited<ReturnType<ReturnType<typeof createOrg
     dispatched: event.payload.dispatched,
     revision: event.revision,
     addedAt: event.occurredAt,
+    ...(event.approvedPlanHash ? { approvedPlanHash: event.approvedPlanHash } : {}),
+    ...(event.eventHash ? { eventHash: event.eventHash } : {}),
+    ...(event.originEventId ? { originEventId: event.originEventId } : {}),
   }))
   const proposed = connectors.filter(connector => connector.state === 'proposed')
   const readbackMatched = connectors.filter(connector => connector.readback === 'matched_sample' || connector.readback === 'matched')
