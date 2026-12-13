@@ -187,6 +187,7 @@ Production is still served by the old repository's Workers: `app.`, `platform.`,
 2. A production deploy path for the per-service Workers. CI here only verifies.
 3. Rollback, which the old repo had through CircleCI.
 4. The live-verification and readback probes. The hooks report `not_observed` until URLs are configured.
+5. The governed-execution Workflow. Both `infra/cloudflare/wrangler.toml` and `wrangler.sandbox.toml` bind `GOVERNED_EXECUTION` to a `governed-execution` script that no Worker in this repository implements, and the binding has no `class_name`, so `wrangler deploy --dry-run` rejects both files. Their KV ids are also blank, by design. This is unchanged from `main`. The 18 per-service Worker configs all bundle with `wrangler deploy --dry-run` (2026-12-13).
 
 ## 8. Security findings
 
