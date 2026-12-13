@@ -454,7 +454,10 @@ test(`native MySQL knowledge and authority ${phase}`, { skip: !enabled, timeout:
   await commitDocument('Native MySQL knowledge after restart.', 5)
   await enqueue('restart-pending')
   assert.equal((await queue.get(eventSource, 'restart-pending'))?.status, 'pending')
-  await writeFile(stateFile, JSON.stringify({ currentHead }), { mode: 0o600 })
+  await writeFile(stateFile, JSON.stringify({ currentHead,
+    repositoryManifest: (await registrations[0].getSnapshot()).manifest,
+    syntheticManifest: (await registrations[1].getSnapshot()).manifest,
+  }), { mode: 0o600 })
   assert(jwksReads > 0); assert(membershipReads > 10)
   t.diagnostic(JSON.stringify({ realMysql: true, actualPlatformFactory: true, mcpTools: publicTools.length,
     realRollbackAfterRecordInsert: true, commitAcknowledgementLossReobserved: true, queueLeaseFencing: true,

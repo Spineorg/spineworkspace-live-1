@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readdir, writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pinnedMysqlImage, repositoryRoot, runDisposableMysqlProof, sha256 } from './helpers/disposable-mysql.mjs'
 
@@ -12,8 +12,13 @@ if (!process.argv.includes('--run')) {
     sourceFiles: [
       ...migrations.map(name => `packages/database/migrations/${name}`),
       'packages/database/src/migrate.ts', 'packages/database/src/knowledge.ts',
+      'packages/database/src/knowledge-delivery.ts', 'services/knowledge/src/sync/delivery.ts',
       'apps/platform/api/boot.ts', 'apps/platform/api/services/knowledge-runtime.ts',
+      'apps/platform/api/services/current-authority.ts', 'apps/platform/api/services/execution-authority.ts',
+      'apps/platform/api/services/knowledge-authority.ts', 'apps/platform/api/routes/knowledge-delivery.ts',
+      'apps/platform/api/services/governed-execution.ts', 'apps/platform/src/workbench/WorkbenchApp.tsx',
       'services/mcp-connector/test/knowledge-mysql.test.ts',
+      'services/mcp-connector/test/helpers/workbench-execution-browser.ts',
       'tests/knowledge-mysql.mjs', 'tests/helpers/disposable-mysql.mjs', 'tests/helpers/knowledge-mysql-scope.mjs',
     ],
     async exercise(context) {
@@ -52,6 +57,7 @@ if (!process.argv.includes('--run')) {
       assert.deepEqual(await snapshot(), before)
       step('knowledge-state-survived-restart', { tables: tables.length, stateSha256: sha256(JSON.stringify(before)) })
       await runTests('after-restart')
+      await writeFile(join(evidenceDirectory, 'source-fixtures.json'), context.sanitize(await readFile(join(context.directory, 'proof-state.json'), 'utf8')))
       summary.finalTableCounts = Object.fromEntries(await Promise.all(tables.map(async table => [table, (await rows(`SELECT COUNT(*) AS n FROM \`${table}\``))[0].n])))
       step('knowledge-final-table-counts', summary.finalTableCounts)
     },
