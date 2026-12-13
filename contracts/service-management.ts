@@ -92,7 +92,7 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     contract: 'mysql.v8.4', version: '8.4', health: null, readiness: null, source: 'deployment_manifest', dependencies: [],
   },
   'service-management': {
-    kind: 'application', layer: 'Experience', description: 'Service Management control-plane screens, published on Cloudflare Pages.', packageName: '@spineworkspace/service-management-app', port: 3010,
+    kind: 'application', layer: 'Experience', description: 'Portable Service Management surface built from the Platform implementation; an independent preview with its own Pages target, not a fourth application.', packageName: '@spineworkspace/service-management-ui', port: 3010,
     contract: 'static-web.v1', version: 'workspace', health: '/', readiness: '/', source: 'application_manifest',
     dependencies: [{ serviceId: 'service-management-api', relationship: 'runtime', detail: 'VITE_SERVICE_MANAGEMENT_API_URL control-plane API' }],
   },
@@ -164,7 +164,7 @@ export const deploymentRunners: DeploymentRunner[] = [
   },
   {
     id: 'cloudflare-pages', label: 'Cloudflare Pages', kind: 'cloud_runtime', environment: 'Cloudflare', serviceIds: ['service-management'],
-    coverage: 'partial', evidence: 'declared', command: 'npx wrangler pages deploy apps/service-management/dist --project-name spine-service-management',
+    coverage: 'partial', evidence: 'declared', command: 'npx wrangler pages deploy packages/service-management-ui/dist --project-name spine-service-management',
     note: 'Static control-plane screens. A published deployment is observed only through the Cloudflare inventory.',
   },
 ]

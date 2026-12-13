@@ -35,7 +35,7 @@ Two implementations existed:
 
 The standalone screens declare that they were ported from the Console page's panels, and they extend it. Under the `unified-operations-app` decision they are now the single implementation, at `apps/platform/src/service-management`. Platform shows them in its Services module (`#/platform/services/<screen>`).
 
-`apps/service-management` is a thin wrapper that keeps its own Pages target and Clerk entry, like `apps/workbench`. `tests/consolidation.test.mjs` prevents a second implementation from returning.
+`packages/service-management-ui` is a thin wrapper that keeps its own Pages target and Clerk entry, like `packages/workbench-ui`: a portable surface for independent preview, not a fourth application (`three-application-topology`). `tests/consolidation.test.mjs` prevents a second implementation from returning.
 
 ## 4. Parity with the architecture atlas
 

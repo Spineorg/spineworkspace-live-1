@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 
-const { chromium } = createRequire(new URL('../apps/service-management/package.json', import.meta.url))('playwright')
+const { chromium } = createRequire(new URL('../packages/service-management-ui/package.json', import.meta.url))('playwright')
 Object.assign(process.env, {
   NODE_ENV: 'test', REPLIT_DEPLOYMENT: '0',
   GOVERNED_EXECUTION_PREVIEW: '1', GOVERNED_EXECUTION_PERSISTENCE: 'memory',

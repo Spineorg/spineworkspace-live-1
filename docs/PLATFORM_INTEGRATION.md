@@ -11,7 +11,7 @@ This ledger records the consolidation of the Spine Platform and Workbench into o
 - Target repository: `Spineorg/spineworkspace-live-1`.
 - Original recovery source: `Spineorg/spineworkspace-live`.
 - Product repositories and the platform repository remain separate.
-- Platform owns the Service Management implementation (`apps/platform/src/service-management`) and shows it in the Services module at `#/platform/services`. `apps/service-management` is a thin wrapper that keeps its own publish target and Clerk entry, and the control-plane API stays the separate `services/service-management-api` Worker; neither is absorbed into the Platform kernel. The Console's earlier Service Management page, whose panels were ported into these screens, is retired (`tests/consolidation.test.mjs`).
+- Platform owns the Service Management implementation (`apps/platform/src/service-management`) and shows it in the Services module at `#/platform/services`. `packages/service-management-ui` is a portable thin wrapper that keeps its own publish target and Clerk entry, and the control-plane API stays the separate `services/service-management-api` Worker; neither is absorbed into the Platform kernel. The Console's earlier Service Management page, whose panels were ported into these screens, is retired (`tests/consolidation.test.mjs`).
 - No force-push, production deployment, live-provider activation, payment collection, subscription activation, or canonical promotion is authorized by this ledger.
 - Replit state is not merged or reconciled while the Replit connection is unavailable.
 

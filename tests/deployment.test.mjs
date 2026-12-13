@@ -284,7 +284,7 @@ test('each release includes the Service Management screen, API, package and endp
   for (const profile of ['development', 'customer_zero', 'external']) {
     const release = read('release/' + profile + '.json')
     const paths = release.packages.map(item => item.path)
-    for (const path of ['apps/service-management','services/service-management-api','packages/service-management']) {
+    for (const path of ['packages/service-management-ui','services/service-management-api','packages/service-management']) {
       assert(paths.includes(path), profile + ' is missing ' + path)
     }
     for (const key of ['serviceManagementEndpoints','serviceManagementWorker','serviceManagementMigration']) {

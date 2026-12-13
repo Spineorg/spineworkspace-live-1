@@ -17,9 +17,9 @@ test('Platform owns the embedded Workbench implementation and compatibility wrap
 
 test('Platform owns the Service Management implementation and the standalone app stays a thin wrapper', () => {
   const implementation = read('apps/platform/src/service-management/App.tsx')
-  const wrapper = read('apps/service-management/src/App.tsx')
+  const wrapper = read('packages/service-management-ui/src/App.tsx')
   assert(implementation.includes('export function App('))
-  assert(wrapper.includes("../../platform/src/service-management/App"))
+  assert(wrapper.includes("../../../apps/platform/src/service-management/App"))
   assert(!wrapper.includes('function App('))
   assert(read('apps/platform/src/App.tsx').includes("import('./service-management/PlatformServiceManagement')"))
   // The Console's earlier page was ported into these screens and retired; one owner per surface.
