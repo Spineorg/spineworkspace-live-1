@@ -31,4 +31,14 @@ export async function workbenchCors(c: Context, next: Next) {
   }
   if (c.req.method === 'OPTIONS') return c.body(null, 204)
   await next()
+  // Adapters such as tRPC return their own Response and do not inherit Hono's
+  // prepared headers. Apply the same allowlist to that final response as well.
+  const vary = (c.res.headers.get('vary') ?? '').split(',').map(value => value.trim()).filter(Boolean)
+  if (!vary.some(value => value.toLowerCase() === 'origin')) vary.push('Origin')
+  c.header('vary', vary.join(', '))
+  if (origin) {
+    c.header('access-control-allow-origin', origin)
+    c.header('access-control-allow-headers', 'Authorization, Content-Type, X-Correlation-ID')
+    c.header('access-control-allow-methods', 'GET, POST, OPTIONS')
+  }
 }

@@ -60,10 +60,12 @@ export function createKnowledgeRuntime(options: KnowledgeRuntimeOptions) {
     wakeAt = undefined
     running = (async () => {
       try {
-        await runKnowledgeDeliveryWake({ queue, storeFor, sources, authorizeActor: options.authorizeActor, requestWake })
+        const result = await runKnowledgeDeliveryWake({ queue, storeFor, sources, authorizeActor: options.authorizeActor, requestWake })
         lastError = null
         const due = await queue.nextWakeAt(sources.map(item => item.source))
-        if (due !== null) requestWake(Math.max(0, due - Date.now()))
+        // SKIP LOCKED can leave an overdue job visible while a peer owns its
+        // row lock. Back off empty wakes; explicit ingestion wakes stay immediate.
+        if (due !== null) requestWake(Math.max(result.claimed === 0 ? 1_000 : 0, due - Date.now()))
       } catch (error) {
         lastError = 'knowledge_delivery_unavailable'
         // Recovery wake only; it never discovers a source or invents a job.
@@ -80,7 +82,7 @@ export function createKnowledgeRuntime(options: KnowledgeRuntimeOptions) {
   const routes = new Hono()
   routes.route('/', createKnowledgeReadRoutes({ resolveAuthority: options.resolveAuthority,
     store: { listLatest: scope => storeFor(scope).listLatest(scope) } }))
-  routes.route('/', createRepositorySyncRoutes({ resolveAuthority: options.resolveAuthority, storeFor, sources }))
+  routes.route('/', createRepositorySyncRoutes({ resolveAuthority: options.resolveAuthority, authorizeActor: options.authorizeActor, storeFor, sources }))
   routes.route('/', createKnowledgeDeliveryRoutes({ queue, resolveAuthority: options.resolveAuthority,
     sources, authorizeActor: options.authorizeActor, wake: () => requestWake(0) }))
 
