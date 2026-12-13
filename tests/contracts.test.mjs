@@ -210,3 +210,10 @@ test('category-driven Mapping Studio stays headless and agent compatible', () =>
   assert(manifest.includes('platformCreateRequire'), 'Platform production bundle must avoid duplicate createRequire declarations')
   assert.equal(publicTools.length, 29, 'Mapping Studio must not break the ratified public MCP contract')
 })
+
+test('preview starts from the bundled production entry', () => {
+  const pkg = read('package.json')
+  assert.equal(pkg.scripts.dev, 'NODE_ENV=production node dist/boot.js')
+  assert.equal(pkg.scripts.start, 'NODE_ENV=production node dist/boot.js')
+  assert.equal(pkg.scripts['dev:all'], 'npx --yes pnpm@9.15.9 -r --parallel dev')
+})
