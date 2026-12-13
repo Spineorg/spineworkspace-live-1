@@ -22,7 +22,7 @@ export type KnowledgeReadOptions = {
 const readTools = new Set<string>(knowledgeReadTools)
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-async function unconfiguredAuthority(request: Request): Promise<KnowledgeAuthorityResult> {
+export async function unconfiguredKnowledgeAuthority(request: Request): Promise<KnowledgeAuthorityResult> {
   const auth = await authenticateOneAuth(request)
   if (!auth.ok) return { ok: false, status: auth.status, code: auth.error }
   // The MCP development bypass is not a Knowledge membership authority.
@@ -35,7 +35,7 @@ async function unconfiguredAuthority(request: Request): Promise<KnowledgeAuthori
 export function createKnowledgeReadRoutes(options: KnowledgeReadOptions = {}) {
   const app = new Hono()
   const search = new SearchService({}, null)
-  const resolveAuthority = options.resolveAuthority ?? unconfiguredAuthority
+  const resolveAuthority = options.resolveAuthority ?? unconfiguredKnowledgeAuthority
   const limit = bodyLimit({ maxSize: 64 * 1024, onError: c => c.json({ error: 'request_too_large' }, 413) })
 
   for (const path of ['/api/knowledge/read', '/api/v1/spine-network/tools/:name']) {

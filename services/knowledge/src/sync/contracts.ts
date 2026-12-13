@@ -33,27 +33,53 @@ export const knowledgeRecordSchema = z.strictObject({
 }).refine(record => record.approval !== "tombstone" || record.text === "", "tombstones must not carry text");
 export type KnowledgeRecord = z.infer<typeof knowledgeRecordSchema>;
 
-// This envelope represents verified, normalized SYNTHETIC fixtures only. It is
-// not a signature verifier or authority to accept a live provider's raw payload.
-export const syntheticKnowledgeEventSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  eventId: identifier,
-  sourcePosition: position,
-  verification: z.strictObject({ kind: z.literal("synthetic_fixture"), verified: z.literal(true), fixtureId: identifier }),
-  record: knowledgeRecordSchema,
+// Verification envelopes are created by injected server capabilities, never
+// accepted as authority from a network request body. Repository verification
+// means local Git object identity, not production provider or user identity.
+const syntheticVerificationSchema = z.strictObject({ kind: z.literal("synthetic_fixture"), verified: z.literal(true), fixtureId: identifier });
+const repositoryVerificationSchema = z.strictObject({
+  kind: z.literal("local_repository"), verified: z.literal(true),
+  repository: z.literal("SpineInnovTech/spineworkspace-live-1"),
+  commitSha: z.string().regex(/^[a-f0-9]{40}$/),
+  blobSha: z.string().regex(/^[a-f0-9]{40}$/).nullable(),
+  contentSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  path: z.string().min(1).max(512),
+  manifestId: z.string().regex(/^[a-f0-9]{64}$/),
+  approvalRevision: z.number().int().min(0).max(999),
+  approvalReceiptSha256: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
 });
+const eventShape = {
+  schemaVersion: z.literal(1), eventId: identifier, sourcePosition: position,
+  record: knowledgeRecordSchema,
+};
+export const syntheticKnowledgeEventSchema = z.strictObject({ ...eventShape, verification: syntheticVerificationSchema });
 export type SyntheticKnowledgeEvent = z.infer<typeof syntheticKnowledgeEventSchema>;
+export const verifiedKnowledgeEventSchema = z.strictObject({ ...eventShape, verification: z.discriminatedUnion("kind", [syntheticVerificationSchema, repositoryVerificationSchema]) });
+export type VerifiedKnowledgeEvent = z.infer<typeof verifiedKnowledgeEventSchema>;
 
+export const repositorySourceHistorySchema = z.strictObject({
+  headSha: z.string().regex(/^[a-f0-9]{40}$/),
+  commits: z.array(z.string().regex(/^[a-f0-9]{40}$/)).min(1).max(10_000),
+}).refine(history => history.commits.at(-1) === history.headSha && new Set(history.commits).size === history.commits.length, "repository_history_invalid");
+const sourceMetadataShape = {
+  sourceFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  sourceHistory: repositorySourceHistorySchema.optional(),
+};
+export const knowledgeSourceMetadataSchema = z.strictObject(sourceMetadataShape).refine(metadata => Boolean(metadata.sourceFingerprint) === Boolean(metadata.sourceHistory), "repository_source_metadata_incomplete");
+export type KnowledgeSourceMetadata = z.infer<typeof knowledgeSourceMetadataSchema>;
 export const syncPageSchema = z.strictObject({
+  ...sourceMetadataShape,
   source: knowledgeSourceSchema,
   fromPosition: position,
   throughPosition: position,
   complete: z.literal(true),
-  events: z.array(syntheticKnowledgeEventSchema).max(1000),
-}).refine(page => page.fromPosition <= page.throughPosition, "page bounds are reversed");
+  events: z.array(verifiedKnowledgeEventSchema).max(1000),
+}).refine(page => page.fromPosition <= page.throughPosition, "page bounds are reversed")
+  .refine(page => Boolean(page.sourceFingerprint) === Boolean(page.sourceHistory), "repository_source_metadata_incomplete")
+  .refine(page => !page.sourceHistory || page.throughPosition <= page.sourceHistory.commits.length, "repository_cursor_beyond_history");
 export type KnowledgeSyncPage = z.infer<typeof syncPageSchema>;
 
-const checkpointSchema = knowledgeSourceSchema.extend({ highWatermark: position });
+const checkpointSchema = knowledgeSourceSchema.extend({ highWatermark: position, ...sourceMetadataShape }).refine(checkpoint => Boolean(checkpoint.sourceFingerprint) === Boolean(checkpoint.sourceHistory), "repository_source_metadata_incomplete").refine(checkpoint => !checkpoint.sourceHistory || checkpoint.highWatermark <= checkpoint.sourceHistory.commits.length, "repository_cursor_beyond_history");
 const receiptSchema = knowledgeSourceSchema.extend({ eventId: identifier, fingerprint: z.string().regex(/^[a-f0-9]{64}$/), sourcePosition: position });
 export const retrySchema = z.strictObject({
   id: identifier,
@@ -64,7 +90,7 @@ export const retrySchema = z.strictObject({
   maxDelayMs: z.number().int().min(1).max(86_400_000),
   nextAttemptAt: position,
   status: z.enum(["pending", "dead_letter"]),
-  lastErrorCode: z.enum(["event_payload_conflict", "record_revision_conflict", "scope_mismatch", "checkpoint_gap", "page_position_invalid", "sync_failed"]).nullable(),
+  lastErrorCode: z.enum(["event_payload_conflict", "record_revision_conflict", "scope_mismatch", "checkpoint_gap", "page_position_invalid", "source_fingerprint_mismatch", "source_history_rewritten", "sync_failed"]).nullable(),
 });
 export type KnowledgeRetry = z.infer<typeof retrySchema>;
 export const knowledgeSnapshotSchema = z.strictObject({
