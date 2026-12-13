@@ -1,3 +1,5 @@
+> Historical record — superseded by the authorized Bitbucket-only CI lane. Do not apply the GitHub workflow patches or run the historical owner commands below. Use [the private mirror and Bitbucket activation runbook](BITBUCKET_PRIVATE_MIRROR.md). GitHub remains source only; an owner must retire historical Actions triggers before activating the sole Bitbucket lane. Historical observations are retained for audit.
+
 # First Docker smoke: isolated GitHub Actions environment
 
 This applies only to `SpineInnovTech/spineworkspace-live-1` (repository ID `1490594429`). The inspected baseline is `b653eb64b51dff1c0d51c1d2ffafe9102bc87573`, the merge of PR #4. GitHub Actions is the only authorized Linux runner lane for this environment. The source/deployment split and consolidated architecture remain unchanged.

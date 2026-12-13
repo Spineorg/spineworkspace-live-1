@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrationFiles, expectedTables, verifyDatabase, verifyHttp, verifyCleanup, withCleanup } from '../tools/ci/docker-smoke-validation.mjs';
+import { fixtureRunner } from '../tools/mirror/testing.mjs';
 import { assertRunner, redact } from './docker-runtime-smoke.mjs';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -42,13 +43,13 @@ test('cleanup runs after smoke failure and failure is never converted to a pass'
   await assert.rejects(withCleanup(async () => { throw new Error('probe failed'); }, async () => { throw new Error('cleanup failed'); }), error => error instanceof AggregateError && error.errors.length === 2);
 });
 
-test('execution is gated to the correct GitHub Linux repository and exact checkout', () => {
-  const sha = 'a'.repeat(40);
-  const env = { RUN_DOCKER_SMOKE: '1', GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'SpineInnovTech/spineworkspace-live-1', GITHUB_SHA: sha, GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1' };
-  assertRunner(env, 'linux', sha);
-  assertRunner({ ...env, SMOKE_EXPECTED_SHA: sha, GITHUB_SHA: 'b'.repeat(40) }, 'linux', sha);
-  assert.throws(() => assertRunner({ ...env, RUN_DOCKER_SMOKE: '0' }, 'linux', sha));
-  assert.throws(() => assertRunner({ ...env, GITHUB_REPOSITORY: 'SpineInnovTech/spineworkspace-live' }, 'linux', sha));
+test('execution is gated to the verified private Bitbucket Linux mapping and owner-selected SHA', () => {
+  const sha = 'a'.repeat(40); const env = fixtureRunner(sha);
+  assert.equal(assertRunner(env, 'linux', sha).provider, 'bitbucket');
+  for (const patch of [{ RUN_DOCKER_SMOKE: '0' }, { GITHUB_ACTIONS: 'true' }, { BITBUCKET_REPO_FULL_NAME: 'fixture-workspace/spineworkspace-live' },
+    { BITBUCKET_REPO_UUID: '{99999999-9999-9999-9999-999999999999}' }, { SMOKE_EXPECTED_SHA: 'b'.repeat(40) }, { SMOKE_DOCKER_HOST: 'tcp://remote:2375' }]) {
+    assert.throws(() => assertRunner({ ...env, ...patch }, 'linux', sha));
+  }
   assert.throws(() => assertRunner(env, 'darwin', sha));
   assert.throws(() => assertRunner(env, 'linux', 'b'.repeat(40)));
   assert.equal(redact('mysql://spine:fixture-secret@database fixture-secret', ['fixture-secret']), 'mysql://spine:[REDACTED]@database [REDACTED]');

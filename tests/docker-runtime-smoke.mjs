@@ -1,4 +1,4 @@
-// Execute only on the authorized repository's Linux GitHub Actions runner.
+// Execute only on the explicitly mapped private Bitbucket Linux runner.
 // Unit tests and static contract checks never count as this Docker proof.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { assertBitbucketRunner, dockerEndpoint } from '../tools/mirror/assert-bitbucket-runner.mjs';
 import { verifyCleanup, withCleanup } from '../tools/ci/docker-smoke-validation.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -16,14 +17,11 @@ export function redact(text, secrets) {
 }
 export function assertRunner(env, platform, sha) {
   assert.equal(env.RUN_DOCKER_SMOKE, '1', 'Set RUN_DOCKER_SMOKE=1 explicitly');
-  assert.equal(env.GITHUB_ACTIONS, 'true', 'Docker proof requires GitHub Actions');
-  assert.equal(env.GITHUB_REPOSITORY, repository, 'Wrong repository');
-  assert.equal(platform, 'linux', 'Docker proof requires a Linux runner');
-  assert.match(sha, /^[a-f0-9]{40}$/);
-  assert.equal(env.SMOKE_EXPECTED_SHA || env.GITHUB_SHA, sha, 'Checked-out HEAD must equal the selected GitHub SHA');
-  assert.match(env.GITHUB_RUN_ID ?? '', /^\d+$/);
-  assert.match(env.GITHUB_RUN_ATTEMPT ?? '', /^\d+$/);
+  const runner = assertBitbucketRunner(env, platform, sha);
+  dockerEndpoint(env);
+  return runner;
 }
+
 function jsonLine(output, predicate) {
   for (const line of output.trim().split('\n').reverse()) {
     try { const value = JSON.parse(line); if (predicate(value)) return value; } catch {}
@@ -35,22 +33,20 @@ export async function runSmoke() {
   const shaResult = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
   assert.equal(shaResult.status, 0, 'Cannot resolve checked-out commit');
   const sha = shaResult.stdout.trim();
-  assertRunner(process.env, process.platform, sha);
+  const runner = assertRunner(process.env, process.platform, sha);
   assert(existsSync(resolve(root, 'pnpm-lock.yaml')), 'Frozen lockfile is required');
   const evidenceDir = resolve(root, 'test-results/docker-smoke');
   mkdirSync(evidenceDir, { recursive: true });
   const temp = mkdtempSync(join(tmpdir(), 'spine-smoke-'));
-  const project = `spine-ci-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}-${randomBytes(4).toString('hex')}`;
+  const project = `spine-ci-${runner.runId}-${randomBytes(4).toString('hex')}`;
   const image = `${project}:smoke`;
   const secrets = [randomBytes(24).toString('hex'), randomBytes(24).toString('hex')];
   const fixtureFile = join(temp, 'fixture.env');
   writeFileSync(fixtureFile, `SMOKE_IMAGE=${image}\nSMOKE_SHA=${sha}\nSMOKE_ROOT_PASSWORD=${secrets[0]}\nSMOKE_DB_PASSWORD=${secrets[1]}\n`, { mode: 0o600 });
   const evidence = {
-    result: 'failed', repository, sha, eventSha: process.env.GITHUB_SHA, expectedSha: process.env.SMOKE_EXPECTED_SHA || process.env.GITHUB_SHA, startedAt: new Date().toISOString(),
-    runId: process.env.GITHUB_RUN_ID, runAttempt: process.env.GITHUB_RUN_ATTEMPT,
-    jobName: process.env.GITHUB_JOB ?? null,
-    runUrl: `https://github.com/${repository}/actions/runs/${process.env.GITHUB_RUN_ID}`,
-    runnerOS: process.env.RUNNER_OS ?? process.platform,
+    result: 'failed', repository, sha, runner, expectedSha: runner.expectedSha, startedAt: new Date().toISOString(),
+    runId: runner.runId, pipelineUuid: runner.pipelineUuid, stepUuid: runner.stepUuid,
+    runUrl: runner.runUrl, runnerOS: process.platform,
     project, commands: [], migration: null, proof: null, cleanup: { verified: false },
     scope: 'Ephemeral MySQL migrations and Platform process smoke; expected identity-readiness refusal. No live provider, OAuth, cross-host or deployment proof.',
   };
@@ -62,7 +58,7 @@ export async function runSmoke() {
   const dockerEnv = { ...process.env };
   for (const name of ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH']) delete dockerEnv[name];
   const docker = (args, { allowFailure = false, timeout = 30_000 } = {}) => {
-    const fullArgs = ['--host=unix:///var/run/docker.sock', ...args];
+    const fullArgs = [`--host=${dockerEndpoint(process.env)}`, ...args];
     if (!cleanupPhase) {
       const remaining = workDeadline - Date.now();
       if (remaining <= 0) throw new Error('Docker smoke work budget exhausted; cleanup is still required');

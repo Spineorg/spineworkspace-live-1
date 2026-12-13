@@ -1,36 +1,21 @@
+// The historical buildx publication lane is retired in this environment.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-
 const root = new URL('..', import.meta.url).pathname
-const pipeline = readFileSync(join(root, 'bitbucket-pipelines.yml'), 'utf8')
-
-test('Buildx Cloud publication is manual, multi-platform and uses docker:cli', () => {
-  const parsed = spawnSync('python3', ['-c', 'import yaml; yaml.safe_load(open("bitbucket-pipelines.yml", encoding="utf-8"))'], { cwd: root, encoding: 'utf8' })
+const pipeline = readFileSync(new URL('../bitbucket-pipelines.yml', import.meta.url), 'utf8')
+test('Bitbucket pipeline is custom-only and contains no deploy or registry publication', () => {
+  const parsed = spawnSync('python3', ['-c', 'import json,yaml; print(json.dumps(yaml.safe_load(open("bitbucket-pipelines.yml", encoding="utf-8"))))'], { cwd: root, encoding: 'utf8' })
   assert.equal(parsed.status, 0, parsed.stderr)
-  assert(pipeline.includes('buildx-cloud:'))
-  assert(pipeline.includes('image: docker:cli'))
-  assert(pipeline.includes('trigger: manual'))
-  assert(pipeline.includes('services:\n            - docker'))
-  assert(pipeline.includes('--platform linux/amd64,linux/arm64'))
-  assert(pipeline.includes('--push --tag "$IMAGE_NAME" .'))
+  const data = JSON.parse(parsed.stdout)
+  assert.deepEqual(Object.keys(data.pipelines), ['custom'])
+  assert.deepEqual(Object.keys(data.pipelines.custom), ['verified-private-mirror'])
+  assert.doesNotMatch(pipeline, /--push|docker login|deployment:|tools\/deploy|publish-packages|buildx-cloud|CLOUD_BUILDER_NAME|DOCKER_ACCESS_TOKEN/)
 })
-
-test('builder creation is idempotent and registry authentication stays on stdin', () => {
-  assert(pipeline.includes('echo "$DOCKER_ACCESS_TOKEN" | docker login --username "$DOCKER_ACCOUNT" --password-stdin'))
-  assert(pipeline.includes('BUILDER_NAME="cloud-${DOCKER_ACCOUNT}-${CLOUD_BUILDER_NAME}"'))
-  assert(pipeline.includes('if ! docker buildx inspect "$BUILDER_NAME"'))
-  assert(pipeline.includes('else docker buildx use "$BUILDER_NAME"'))
-  assert(!pipeline.includes('docker login --password '))
-  assert(!pipeline.includes('x-access-token'))
-})
-
-test('publication variables are required and image naming supports a registry override', () => {
-  for (const name of ['DOCKER_ACCOUNT', 'CLOUD_BUILDER_NAME', 'DOCKER_ACCESS_TOKEN', 'BITBUCKET_REPO_SLUG']) {
-    assert(pipeline.includes(`${name} is required`))
-  }
-  assert(pipeline.includes('IMAGE_NAME="${DOCKER_IMAGE_NAME:-$BITBUCKET_REPO_SLUG}"'))
-  assert(pipeline.includes('Manual trigger is the registry publication approval'))
+test('every CI step gates the exact private mapping and keeps checks non-production', () => {
+  assert.equal((pipeline.match(/node tools\/mirror\/assert-bitbucket-runner\.mjs/g) ?? []).length, 2)
+  for (const contract of ['SMOKE_EXPECTED_SHA', 'pnpm@9.15.9', 'install --frozen-lockfile --ignore-scripts', 'tests/mirror*.mjs', 'tests/domain-activation-review.test.mjs', 'tests/docker-runtime-smoke.mjs', 'test-results/docker-smoke/**']) assert(pipeline.includes(contract))
+  assert.match(pipeline, /services: \[docker\]/)
+  assert.doesNotMatch(pipeline, /GITHUB_TOKEN|BITBUCKET_MIRROR_WRITE_TOKEN|GITHUB_SOURCE_READ_TOKEN|NETLIFY|CLOUDFLARE|AWS_/)
 })

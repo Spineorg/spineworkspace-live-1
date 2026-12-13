@@ -8,24 +8,24 @@ import { connectorObjectFor, discoverConnectorObjectModels, providerBindings, va
 const root = new URL('..', import.meta.url).pathname
 const pipeline = readFileSync(join(root, 'bitbucket-pipelines.yml'), 'utf8')
 
-test('Bitbucket Pipelines is valid YAML with parallel runtime and evidence gates', () => {
+test('Bitbucket Pipelines verifies source and Docker evidence without publication', () => {
   const parsed = spawnSync('python3', ['-c', 'import yaml; yaml.safe_load(open("bitbucket-pipelines.yml", encoding="utf-8"))'], { cwd: root, encoding: 'utf8' })
   assert.equal(parsed.status, 0, parsed.stderr)
-  assert(pipeline.includes('- parallel:'))
-  assert(pipeline.includes('pnpm@9.15.9 build'))
-  assert(pipeline.includes('pnpm@9.15.9 test'))
-  assert(pipeline.includes('audit --audit-level low'))
-  assert(pipeline.includes('tools/replit-config.mjs'))
+  assert(pipeline.includes('verified-private-mirror:'))
+  assert(pipeline.includes('install --frozen-lockfile --ignore-scripts'))
+  assert(pipeline.includes('audit --audit-level moderate'))
+  assert(pipeline.includes('tests/docker-runtime-smoke.mjs'))
+  assert(!pipeline.includes('deployment:'))
 })
 
-test('GitHub mirroring is manual, history-preserving and credential-safe', () => {
-  assert(pipeline.includes('mirror-github:'))
-  assert(pipeline.includes('trigger: manual'))
-  assert(pipeline.includes('--allow-unrelated-histories -s ours'))
-  assert(pipeline.includes('http.extraHeader="Authorization: Bearer ${GITHUB_TOKEN}"'))
-  assert(!pipeline.includes('x-access-token'))
-  assert(!pipeline.includes('git@github.com'))
-  assert(!pipeline.includes('run:'))
+test('historical reverse GitHub merge and publication jobs are absent', () => {
+  assert(!pipeline.includes('mirror-github:'))
+  assert(!pipeline.includes('--allow-unrelated-histories'))
+  assert(!pipeline.includes('GITHUB_TOKEN'))
+  assert(!pipeline.includes('git push'))
+  const staged = JSON.parse(readFileSync(join(root, 'tools/mirror/mapping.example.json'), 'utf8'))
+  assert.equal(staged.enabled, false)
+  assert.equal(staged.destination, null)
 })
 
 test('Atlassian object metadata remains declared and binding-validated', () => {
