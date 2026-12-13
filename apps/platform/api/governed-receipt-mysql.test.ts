@@ -9,8 +9,9 @@ import { createPool, type Pool, type RowDataPacket } from 'mysql2/promise'
 import * as executionDatabase from '../../../packages/database/src/governed-execution'
 import { createOrganizationMemoryStore, type OrganizationMemoryStore } from '../../../packages/database/src/organization-memory'
 import type { GovernedExecutionReceipt } from '../../../contracts/governed-execution'
-import { governedExecutionRoutes } from './routes/governed-execution'
-import { organizationMemoryRoutes } from './routes/organization-memory'
+import { createGovernedExecutionRoutes } from './routes/governed-execution'
+import { createOrganizationMemoryRoutes } from './routes/organization-memory'
+import { syntheticExecutionAuthority } from './test-support/current-authority'
 
 // This suite never selects a default database. Only the dedicated harness may
 // enable it, with a private manifest and a matching generated loopback URL.
@@ -76,9 +77,7 @@ function harnessConfiguration(): { manifest: HarnessManifest; url: string } {
 
 const environmentKeys = ['GOVERNED_EXECUTION_PREVIEW', 'ORGANIZATION_MEMORY_PREVIEW', 'REPLIT_DEPLOYMENT', 'SPINE_GATEWAY_URL', 'ONE_AUTH_JWKS_URL', 'ONE_AUTH_ISSUER', 'ONE_AUTH_AUDIENCE'] as const
 const originalEnvironment = Object.fromEntries(environmentKeys.map(key => [key, process.env[key]]))
-const app = new Hono()
-  .route('/api/governed-execution', governedExecutionRoutes)
-  .route('/api/organization-memory', organizationMemoryRoutes)
+let app: Hono
 
 describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed receipts on harness-owned MySQL', () => {
   let manifest: HarnessManifest
@@ -105,7 +104,7 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
-  const approve = (bearer = token) => request(`/api/governed-execution/approvals/${planHash}`, { auditReason: 'Reviewed the isolated MySQL receipt fixture' }, bearer)
+  const approve = (bearer = token) => request(`/api/governed-execution/approvals/${planHash}`, { auditReason: 'Reviewed the isolated MySQL receipt fixture', reviewedPlanHash: planHash }, bearer)
   const readback = (bearer = token) => request(`/api/governed-execution/receipts/${planHash}/readback`, {}, bearer)
 
   async function scopedToken(tokenScope: Scope) {
@@ -166,6 +165,14 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     const configuration = harnessConfiguration()
     manifest = configuration.manifest
     scope = { tenantId: manifest.tenantId, workspaceId: manifest.workspaceId }
+    // These explicit current-membership and approval records are synthetic;
+    // the JWT verifier, route handlers and receipt/organization stores are real.
+    const authority = syntheticExecutionAuthority([scope,
+      { ...scope, tenantId: manifest.otherTenantId }, { ...scope, workspaceId: manifest.otherWorkspaceId },
+      ...caseVariantScopes(),
+    ], { principalId: `fixture-reviewer-${manifest.runId}` })
+    app = new Hono().route('/api/governed-execution', createGovernedExecutionRoutes(authority))
+      .route('/api/organization-memory', createOrganizationMemoryRoutes({ membership: authority.membership }))
     pool = createPool({ uri: configuration.url, connectionLimit: 6, multipleStatements: false, timezone: 'Z' })
     const [serverIdentity] = await rows('SELECT DATABASE() AS databaseName, VERSION() AS serverVersion')
     expect(serverIdentity.databaseName).toBe(manifest.database)
@@ -256,7 +263,7 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     expect(await rows('SELECT plan_hash FROM onboarding_plans WHERE plan_hash = ?', [planHash])).toHaveLength(0)
     const response = await approve()
     await expectStatus(response, 200)
-    const result = await response.json()
+    const result = await response.json() as { receipt: { id: string } }
     expect(result).toMatchObject({ state: 'reconciled', planHash, receipt: { evidence: 'observed', stage: 'reconciled', providerReceipt: ack(), independentReadback: observed() } })
     const saved = await rows('SELECT * FROM governed_execution_receipts WHERE plan_hash = ?', [planHash])
     expect(saved).toHaveLength(1)
