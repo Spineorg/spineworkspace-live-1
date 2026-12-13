@@ -114,7 +114,10 @@ export const emptyKnowledgeSnapshot = (): KnowledgeSnapshot => ({ schemaVersion:
 export interface KnowledgeTransaction { state: KnowledgeSnapshot }
 export interface VersionedKnowledgeStore {
   // Must isolate callbacks and commit the entire validated state atomically.
-  // Throwing (including a failed durable commit) must leave the old state intact.
+  // Callback/pre-commit aborts leave the old state intact. A backend whose COMMIT
+  // acknowledgement is indeterminate must throw knowledge_commit_outcome_unknown;
+  // callers must re-observe the checkpoint and replay idempotently, not infer a
+  // rollback from that exception. This does not promise exactly-once delivery.
   transaction<T>(work: (transaction: KnowledgeTransaction) => Promise<T> | T): Promise<T>;
   // Returns latest states, including refusals/tombstones; callers must apply
   // approval and current actor access AFTER choosing the latest revision.
