@@ -55,7 +55,7 @@ Customer Zero is the first tenant of the unified Platform, embedded at `#/platfo
 - Google Cloud: 31 source assertions and 6 repository tests passed.
 - Python agent: 10 unit tests passed.
 - Release manifests, skill index, deployment contracts, security suite, and consolidation suite: passed.
-- CI contracts: GitHub Actions and Bitbucket Pipelines use frozen installs and moderate-or-higher audit gates. The Docker smoke path includes a disposable Compose stack, real migration bundle, readiness checks, and cleanup. Runner execution is not observed in this sandbox.
+- CI correction (2026-12-12): main at `b653eb6` did not contain the described Docker smoke job or CI-contract file. Its lockfile also mismatched the dependency overrides. The follow-up review adds a dedicated smoke harness and supplies the missing workflow as an owner-applied patch; see [the runbook](ci/GITHUB_DOCKER_SMOKE.md). GitHub Actions is the only authorized runner for this separate environment. No container-free check counts as Docker execution.
 - Browser checks: unified Work Dashboard, Workbench, Customer Zero, Service Management, Kimi observation, and responsive layouts passed with no browser errors or horizontal overflow. Profile Toolkit Organization/Personal switching, Books/Hooks/Sync tabs, book inspection, Personal empty state, and approval navigation also passed at desktop and 375px widths with zero console errors.
 
 No production deployment, live tenant OAuth, payment collection, Terraform apply, Google ADK integration, canonical reconciliation, or successful GitHub-hosted/Bitbucket runner execution is claimed by this acceptance record.

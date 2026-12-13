@@ -3,6 +3,7 @@ import { ArrowRight, Plus, Rocket, ShieldCheck } from 'lucide-react'
 import { useFlow } from './context'
 import { Button, DefinitionList, Field, Modal, Notice, PageHeader, Panel, Pill } from './ui'
 import { getSessionToken } from '../providers/auth'
+import { workbenchPlatformUrl } from '../workbench/api-origin'
 import { toProposal } from './execution'
 import type { GovernedActionPlan, MarketplaceListing, TenantInstallation } from '../../../../contracts/governed-execution'
 
@@ -20,7 +21,7 @@ async function api(path: string, init?: RequestInit) {
   if (init?.body) headers.set('content-type', 'application/json')
   const token = await getSessionToken()
   if (token) headers.set('authorization', `Bearer ${token}`)
-  return fetch(path, { ...init, headers })
+  return fetch(`${workbenchPlatformUrl}${path}`, { ...init, headers, credentials: 'same-origin', cache: 'no-store' })
 }
 
 export function MarketplacePage() {

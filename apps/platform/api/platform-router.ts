@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { createRouter, publicQuery } from "./middleware";
 import { evaluateRuntimeBinding } from "../contracts/marketplace-bindings/runtime-binding.mjs";
 import { getCompiledIndex, getCompiledListing, getCompiledProfile, observeGateway, observeOneAuthDiscovery } from "./services/marketplace";
@@ -108,7 +109,12 @@ export const platformRouter = createRouter({
     execute: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:"), auditReason: z.string().trim().min(3).max(500) })).mutation(async ({ ctx, input }) => {
       const { principal, reason } = await resolveOneAuthPrincipal(ctx.req)
       if (!principal?.tenantId || !principal.workspaceId) return { state: "authorization_required", reason, readback: "not_observed" }
-      return executeCloudflareAction({ tenantId: principal.tenantId, workspaceId: principal.workspaceId }, principal, input.planHash, input.auditReason)
+      try {
+        return await executeCloudflareAction({ tenantId: principal.tenantId, workspaceId: principal.workspaceId }, principal, input.planHash, input.auditReason)
+      } catch (error) {
+        if (error instanceof Error && ['legacy_governed_receipt_requires_review', 'receipt_scope_conflict'].includes(error.message)) throw new TRPCError({ code: 'CONFLICT', message: error.message, cause: error })
+        throw error
+      }
     }),
   }),
   modelDelegation: createRouter({

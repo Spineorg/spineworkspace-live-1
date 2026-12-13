@@ -49,41 +49,72 @@ def read_engineering_metadata() -> dict[str, Any]:
     }
 
 
+def _pipeline_steps(entries: Any, trigger: str, image: Any, deployment: Any = None) -> list[dict[str, Any]]:
+    if not isinstance(entries, list):
+        raise ValueError("Pipeline entries must be a list")
+    steps = []
+    for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError("Pipeline entry must be an object")
+        if "step" in item:
+            detail = item["step"]
+            if not isinstance(detail, dict) or not isinstance(detail.get("script", []), list):
+                raise ValueError("Pipeline step is invalid")
+            steps.append({
+                "name": detail.get("name"),
+                "trigger": detail.get("trigger", trigger),
+                "image": detail.get("image", image),
+                "services": detail.get("services", []),
+                "deployment": detail.get("deployment", deployment),
+                "script": detail.get("script", []),
+            })
+        elif "parallel" in item:
+            parallel = item["parallel"]
+            nested = parallel.get("steps") if isinstance(parallel, dict) else parallel
+            steps.extend(_pipeline_steps(nested, trigger, image, deployment))
+        elif "stage" in item and isinstance(item["stage"], dict):
+            stage = item["stage"]
+            steps.extend(_pipeline_steps(stage.get("steps"), stage.get("trigger", trigger), image, stage.get("deployment", deployment)))
+        elif "variables" not in item or not isinstance(item["variables"], list):
+            raise ValueError("Unsupported pipeline entry")
+    return steps
+
+
 def read_pipeline_contract() -> dict[str, Any]:
-    """Inspect the declared Bitbucket pipeline without executing it."""
+    """Inspect declared automatic/custom steps; never execute or infer a live run."""
     try:
         document = yaml.safe_load(PIPELINE_PATH.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        if not isinstance(document, dict) or not isinstance(document.get("pipelines"), dict):
+            raise ValueError("Pipelines must be an object")
+        definitions = document["pipelines"]
+        contracts = []
+        for kind, configured in definitions.items():
+            groups = {"default": configured} if kind == "default" else configured
+            if kind not in {"default", "custom", "branches", "tags", "pull-requests"} or not isinstance(groups, dict):
+                raise ValueError("Unsupported pipeline group")
+            for name, entries in groups.items():
+                trigger = "manual" if kind == "custom" else "event"
+                steps = _pipeline_steps(entries, trigger, document.get("image"))
+                variables = [variable.get("name") for entry in entries for variable in entry.get("variables", []) if isinstance(variable, dict) and isinstance(variable.get("name"), str)]
+                contracts.append({"name": name, "kind": kind, "trigger": trigger, "variables": variables, "steps": steps})
+    except (OSError, yaml.YAMLError, ValueError):
         return {
             "status": "pipeline_unavailable",
-            "message": "Bitbucket pipeline configuration is missing or invalid.",
+            "message": "Bitbucket pipeline configuration is missing, invalid or unsupported.",
             "execution": "not_executed",
         }
 
-    parallel = document.get("pipelines", {}).get("default", [])
-    validation_steps = []
-    if parallel and isinstance(parallel[0], dict):
-        for item in parallel[0].get("parallel", []):
-            if not isinstance(item, dict):
-                continue
-            details = item.get("step", item)
-            if isinstance(details, dict) and details.get("name"):
-                validation_steps.append(details["name"])
-    custom = document.get("pipelines", {}).get("custom", {})
-    buildx = (custom.get("buildx-cloud") or [{}])[0]
-    buildx_step = buildx.get("step", {})
+    custom = {item["name"]: item for item in contracts if item["kind"] == "custom"}
+    buildx = custom.get("buildx-cloud")
+    mirror = custom.get("mirror-github")
     return {
         "status": "success",
         "evidence": "repository_pipeline_contract",
-        "validationSteps": validation_steps,
-        "buildxCloud": {
-            "trigger": buildx_step.get("trigger"),
-            "image": buildx_step.get("image"),
-            "script": buildx_step.get("script", []),
-        },
-        "mirrorGithub": {
-            "trigger": (custom.get("mirror-github") or [{}])[0].get("step", {}).get("trigger"),
-        },
+        "validationSteps": [step["name"] for contract in contracts for step in contract["steps"] if isinstance(step["name"], str)],
+        "pipelines": contracts,
+        "automaticPipelines": [item["name"] for item in contracts if item["kind"] != "custom"],
+        "buildxCloud": {"declared": buildx is not None, "trigger": buildx["trigger"] if buildx else None},
+        "mirrorGithub": {"declared": mirror is not None, "trigger": mirror["trigger"] if mirror else None},
         "execution": "not_executed",
         "providerReadback": "not_observed",
     }

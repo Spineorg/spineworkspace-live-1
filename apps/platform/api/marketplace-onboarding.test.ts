@@ -99,13 +99,13 @@ describe('marketplace onboarding REST boundary', () => {
     })
     expect(publication.status).toBe(201)
     const plan = await publication.json() as { plan: { planHash: string } }
-    const published = await app.request(`/api/marketplace-onboarding/publications/${plan.plan.planHash}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ auditReason: 'Reviewed and approved' }) })
+    const published = await app.request(`/api/marketplace-onboarding/publications/${plan.plan.planHash}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ auditReason: 'Reviewed and approved', reviewedPlanHash: plan.plan.planHash }) })
     expect(published.status).toBe(200)
 
     const activation = await app.request('/api/marketplace-onboarding/activations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ listingId: 'zendesk@1.0.0' }) })
     expect(activation.status).toBe(201)
     const activationPlan = await activation.json() as { plan: { planHash: string } }
-    const activated = await app.request(`/api/marketplace-onboarding/activations/${activationPlan.plan.planHash}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ auditReason: 'Approved activation' }) })
+    const activated = await app.request(`/api/marketplace-onboarding/activations/${activationPlan.plan.planHash}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ auditReason: 'Approved activation', reviewedPlanHash: activationPlan.plan.planHash }) })
     expect(activated.status).toBe(200)
     expect((await activated.json() as { state: string }).state).toBe('reconciled')
     const access = await app.request('/api/marketplace-onboarding/workspace-access?listingId=zendesk%401.0.0')

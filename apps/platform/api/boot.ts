@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { bodyLimit } from "hono/body-limit";
 import type { HttpBindings } from "@hono/node-server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
@@ -8,17 +10,31 @@ import { env } from "./lib/env";
 import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
-import { organizationMemoryRoutes } from "./routes/organization-memory";
-import { governedExecutionRoutes } from "./routes/governed-execution";
+import { createOrganizationMemoryRoutes, organizationMemoryRoutes } from "./routes/organization-memory";
+import { createGovernedExecutionRoutes, governedExecutionRoutes } from "./routes/governed-execution";
 import { ingestionRoutes } from "./routes/ingestion";
 import { marketplaceOnboardingRoutes } from "./routes/marketplace-onboarding";
 import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
 import { mappingStudioRoutes } from "./routes/mapping-studio";
 import { profileToolkitRoutes } from "./routes/profile-toolkit";
+import { knowledgeReadRoutes } from "./routes/knowledge-read";
+import { repositorySyncRoutes } from "./routes/repository-sync";
 import { createRateLimit } from "./lib/rate-limit";
+import { workbenchCors } from "./lib/workbench-cors";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
+import type { KnowledgeRuntime } from "./services/knowledge-runtime";
+export { createKnowledgeRuntime } from "./services/knowledge-runtime";
+export { createPlatformKnowledgeAuthority } from "./services/knowledge-authority";
 
+export type PlatformAppOptions = {
+  knowledge?: Pick<KnowledgeRuntime, 'routes' | 'status'>
+  executionAuthority?: Parameters<typeof createGovernedExecutionRoutes>[0]
+}
+
+// The same application factory serves production boot and isolated integration.
+// Capability adapters are server-owned; absent authority remains fail closed.
+export function createPlatformApp(options: PlatformAppOptions = {}) {
 const app = new Hono<{ Bindings: HttpBindings }>();
 
 app.use("*", async (c, next) => {
@@ -30,6 +46,9 @@ app.use("*", async (c, next) => {
 // This is a bounded per-instance guard. Edge or distributed rate limits remain
 // a deployment responsibility when multiple Platform replicas are running.
 app.use("/api/*", createRateLimit({ windowMs: 60_000, limit: 600 }));
+// Separate frontend builds use the same exact origin allowlist and bearer auth.
+app.use("/api/trpc/*", workbenchCors);
+app.use("/api/health/*", workbenchCors);
 
 // One middleware for both halves of request observability, because they need the
 // same scope and the same id:
@@ -97,7 +116,15 @@ app.get("/health/ready", (c) => {
 app.get("/api/health", (c) => c.json(observePlatformLiveness()));
 app.get("/api/health/ready", async (c) => {
   const observation = await observePlatformReadiness();
-  return c.json(observation, observation.ready ? 200 : 503);
+  const knowledge = options.knowledge?.status();
+  // Configured adapters are a prerequisite, not proof of external authority.
+  const activation = [
+    { id: "current_membership", state: options.executionAuthority?.membership ? "configured" : "configuration_required", detail: "Current membership adapter registration" },
+    { id: "human_approval", state: options.executionAuthority?.approveFrozenPlan ? "configured" : "configuration_required", detail: "Canonical human approval adapter registration" },
+    { id: "knowledge_delivery", state: knowledge?.started && !knowledge.closed && !knowledge.lastError && knowledge.registeredSources > 0 ? "configured" : "configuration_required", detail: "Durable Knowledge runtime startup" },
+  ];
+  const ready = observation.ready && activation.every(check => check.state === "configured");
+  return c.json({ ...observation, ready, status: ready ? "ready" : "configuration_required", checks: [...observation.checks, ...activation] }, ready ? 200 : 503);
 });
 app.use("/api/trpc/*", async (c) => {
   return fetchRequestHandler({
@@ -107,14 +134,19 @@ app.use("/api/trpc/*", async (c) => {
     createContext,
   });
 });
-app.route("/api/organization-memory", organizationMemoryRoutes);
-app.route("/api/governed-execution", governedExecutionRoutes);
+app.route("/api/organization-memory", options.executionAuthority ? createOrganizationMemoryRoutes(options.executionAuthority) : organizationMemoryRoutes);
+app.route("/api/governed-execution", options.executionAuthority ? createGovernedExecutionRoutes(options.executionAuthority) : governedExecutionRoutes);
 app.route("/api/ingestion", ingestionRoutes);
 app.route("/api/marketplace-onboarding", marketplaceOnboardingRoutes);
 app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
 app.route("/api/v1/mapping-studio", mappingStudioRoutes);
 app.route("/api/profile-toolkit", profileToolkitRoutes);
+if (options.knowledge) app.route("/", options.knowledge.routes);
+else {
+  app.route("/", knowledgeReadRoutes);
+  app.route("/", repositorySyncRoutes);
+}
 
 // Browser-side log sink (see lib/clientlog.ts). Must be registered before the
 // /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the
@@ -141,9 +173,13 @@ app.onError((err, c) => {
   return c.json({ error: "Internal Server Error" }, 500);
 });
 
+return app;
+}
+
+const app = createPlatformApp();
 export default app;
 
-if (env.isProduction) {
+if (env.isProduction && process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const { serve } = await import("@hono/node-server");
   const { serveStaticFiles } = await import("./lib/vite");
   serveStaticFiles(app);

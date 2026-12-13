@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createGovernedExecutionStore } from '../../../../packages/database/src/governed-execution'
-import { resolveOneAuthPrincipal } from './one-auth'
+import { resolveCurrentAuthority, type ResolvedCurrentAuthority } from './current-authority'
+import { requireFrozenApproval, assertApprovalClaims, assertAuthorityUnchanged, assertOrganizationExecutionBinding, ExecutionAuthorityError, type ExecutionAuthorityOptions } from './execution-authority'
+import { matchGovernedReadback, validateGovernedProviderEnvelope, validateGovernedReadbackPlan } from './governed-readback'
 import type { RuntimePrincipal } from '../../contracts/marketplace-bindings/runtime-binding.mjs'
 import type { CloudflareActionExecutionResult, CloudflareActionInput, CloudflareActionPlanResult, CloudflareConnectionState, CloudflareInventory, CloudflareResource, CloudflareResourceGroup, CloudflareResourceKind } from '../../../../contracts/cloudflare'
-import type { GovernedActionPlan, GovernedExecutionReceipt, GovernedOperation } from '../../../../contracts/governed-execution'
+import type { GovernedActionPlan, GovernedExecutionReceipt, GovernedOperation, TenantConnectorBinding } from '../../../../contracts/governed-execution'
 
 type FetchImplementation = typeof fetch
 type ApiResult = { result: unknown; resultInfo?: Record<string, unknown> }
@@ -23,12 +25,7 @@ class CloudflareApiError extends Error {
 
 const apiRoot = process.env.CLOUDFLARE_API_BASE_URL?.replace(/\/$/, '') || 'https://api.cloudflare.com/client/v4'
 
-function cloudflareCredentials() {
-  return {
-    token: process.env.CLOUDFLARE_API_TOKEN?.trim() || null,
-    accountId: process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || null,
-  }
-}
+export type CloudflareApiCredential = { token: string | null; accountId: string | null }
 
 function errorForStatus(status: number, retryAfter: string | null) {
   if (status === 401) return new CloudflareApiError('authentication', status)
@@ -38,10 +35,10 @@ function errorForStatus(status: number, retryAfter: string | null) {
   return new CloudflareApiError('schema', status)
 }
 
-async function requestCloudflare(fetchImpl: FetchImplementation, path: string, init: RequestInit = {}): Promise<ApiResult> {
-  const { token } = cloudflareCredentials()
+async function requestCloudflare(fetchImpl: FetchImplementation, path: string, init: RequestInit = {}, credentials?: CloudflareApiCredential): Promise<ApiResult> {
+  const { token } = credentials ?? { token: null }
   if (!token) throw new CloudflareApiError('authentication', null)
-  const scopedPath = path.startsWith('/user/') || path.startsWith('/zones') ? path : `/accounts/${cloudflareCredentials().accountId ?? ''}${path}`
+  const scopedPath = path.startsWith('/user/') || path.startsWith('/zones') ? path : `/accounts/${encodeURIComponent(credentials?.accountId ?? '')}${path}`
   const url = new URL(`${apiRoot}${scopedPath}`)
   let response: Response
   try {
@@ -55,11 +52,15 @@ async function requestCloudflare(fetchImpl: FetchImplementation, path: string, i
   }
   const retryAfter = response.headers.get('retry-after')
   const text = (await response.text()).slice(0, 2_000_000)
-  let payload: { success?: boolean; result?: unknown; result_info?: Record<string, unknown>; errors?: unknown } = {}
-  try { payload = JSON.parse(text) as typeof payload } catch { /* handled as a schema failure below */ }
-  if (!response.ok || payload.success === false) throw errorForStatus(response.status, retryAfter)
-  if (!Object.keys(payload).length) throw new CloudflareApiError('schema', response.status)
-  return { result: payload.result, resultInfo: payload.result_info }
+  let payload: unknown
+  try { payload = JSON.parse(text) } catch { /* handled as a schema failure below */ }
+  if (!response.ok) throw errorForStatus(response.status, retryAfter)
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new CloudflareApiError('schema', response.status)
+  const envelope = payload as Record<string, unknown>
+  if (envelope.success === false) throw errorForStatus(response.status, retryAfter)
+  if (!Object.hasOwn(envelope, 'success') || envelope.success !== true || !Object.hasOwn(envelope, 'result') ||
+    !validateGovernedProviderEnvelope(envelope, { allowDevelopmentSample: false }).valid) throw new CloudflareApiError('schema', response.status)
+  return { result: envelope.result, resultInfo: envelope.result_info as Record<string, unknown> | undefined }
 }
 
 function connectionState(error: unknown): CloudflareConnectionState {
@@ -71,11 +72,11 @@ function connectionState(error: unknown): CloudflareConnectionState {
   return 'unavailable'
 }
 
-export async function verifyCloudflareConnection(fetchImpl: FetchImplementation = fetch): Promise<{ state: CloudflareConnectionState; observedAt: string | null; retryAfter: string | null }> {
-  const { token, accountId } = cloudflareCredentials()
+export async function verifyCloudflareConnection(fetchImpl: FetchImplementation = fetch, credentials?: CloudflareApiCredential): Promise<{ state: CloudflareConnectionState; observedAt: string | null; retryAfter: string | null }> {
+  const { token, accountId } = credentials ?? { token: null, accountId: null }
   if (!token || !accountId) return { state: 'not_configured', observedAt: null, retryAfter: null }
   try {
-    await requestCloudflare(fetchImpl, '/user/tokens/verify')
+    await requestCloudflare(fetchImpl, '/user/tokens/verify', {}, credentials)
     return { state: 'verified', observedAt: new Date().toISOString(), retryAfter: null }
   } catch (error) {
     return { state: connectionState(error), observedAt: new Date().toISOString(), retryAfter: error instanceof CloudflareApiError ? error.retryAfter : null }
@@ -155,7 +156,7 @@ const groupDefinitions: Record<CloudflareResourceKind, CloudflareGroupDefinition
   zones: { label: 'Zones', path: '/zones' },
 }
 
-async function listResourceGroup(fetchImpl: FetchImplementation, kind: CloudflareResourceKind): Promise<CloudflareResourceGroup> {
+async function listResourceGroup(fetchImpl: FetchImplementation, kind: CloudflareResourceKind, credentials?: CloudflareApiCredential): Promise<CloudflareResourceGroup> {
   const definition = groupDefinitions[kind]
   const zoneId = process.env.CLOUDFLARE_ZONE_ID?.trim()
   const path = definition.path ?? (definition.zonePath && zoneId ? definition.zonePath(zoneId) : null)
@@ -165,7 +166,7 @@ async function listResourceGroup(fetchImpl: FetchImplementation, kind: Cloudflar
     let truncated = false
     for (let page = 1; page <= 10; page += 1) {
       const separator = path.includes('?') ? '&' : '?'
-      const { result, resultInfo } = await requestCloudflare(fetchImpl, `${path}${separator}per_page=50&page=${page}`)
+      const { result, resultInfo } = await requestCloudflare(fetchImpl, `${path}${separator}per_page=50&page=${page}`, {}, credentials)
       const values = resourcesFromResult(result)
       resources.push(...values.map(value => resource(kind, value)))
       const totalPages = Number(resultInfo?.total_pages ?? page)
@@ -182,69 +183,47 @@ async function listResourceGroup(fetchImpl: FetchImplementation, kind: Cloudflar
   }
 }
 
-export async function listCloudflareResources(fetchImpl: FetchImplementation = fetch) {
-  return Promise.all((Object.keys(groupDefinitions) as CloudflareResourceKind[]).map(kind => listResourceGroup(fetchImpl, kind)))
+export async function listCloudflareResources(fetchImpl: FetchImplementation = fetch, credentials?: CloudflareApiCredential) {
+  return Promise.all((Object.keys(groupDefinitions) as CloudflareResourceKind[]).map(kind => listResourceGroup(fetchImpl, kind, credentials)))
 }
 
-export async function getCloudflareInventory(request: Request, fetchImpl: FetchImplementation = fetch): Promise<CloudflareInventory> {
-  const verification = await verifyCloudflareConnection(fetchImpl)
-  const controlEnabled = process.env.CLOUDFLARE_CONTROL_ENABLED === '1'
-  const base = {
-    connection: {
-      tokenState: verification.state,
-      accountConfigured: Boolean(cloudflareCredentials().accountId),
-      controlEnabled,
-      observedAt: verification.observedAt,
-      retryAfter: verification.retryAfter,
-    },
-    groups: [] as CloudflareResourceGroup[],
-    planCount: 0,
-  }
-  if (verification.state !== 'verified') return { ...base, state: verification.state, note: 'Cloudflare token verification did not succeed. No resource or control claim is available.' }
-  const { principal, reason } = await resolveOneAuthPrincipal(request)
-  if (!principal?.tenantId || !principal.workspaceId) return { ...base, state: 'authorization_required', note: `Cloudflare token is verified, but an authorized tenant/workspace principal is required before inventory is returned. ${reason ?? ''}`.trim() }
-  const [groups, plans] = await Promise.all([listCloudflareResources(fetchImpl), createGovernedExecutionStore().listPlans(principal.tenantId, principal.workspaceId)])
-  const degraded = groups.some(group => group.state !== 'observed')
-  return {
-    ...base,
-    state: degraded ? 'unavailable' : 'verified',
-    groups,
-    planCount: plans.filter(plan => plan.bindingId.startsWith('conn_cloudflare_')).length,
-    note: degraded ? 'Cloudflare inventory is partially available. Each resource group retains its own evidence state.' : 'Cloudflare inventory was read through the authenticated API. Read access does not imply mutation authority.',
-  }
+export async function getCloudflareInventory(_request: Request, _fetchImpl: FetchImplementation = fetch): Promise<CloudflareInventory> {
+  // No current tenant-owned inventory adapter is mounted. Global account
+  // configuration is neither membership nor permission to reveal its resources.
+  return { state: 'authorization_required', connection: { tokenState: 'not_configured', accountConfigured: false, controlEnabled: false, observedAt: null, retryAfter: null }, groups: [], planCount: 0,
+    note: 'Cloudflare tenant inventory authority is not configured.' }
 }
 
-async function requireControl(fetchImpl: FetchImplementation) {
-  const verification = await verifyCloudflareConnection(fetchImpl)
-  if (verification.state !== 'verified') throw new Error(`cloudflare_${verification.state}`)
+export type CloudflareTenantCredential = { tenantId: string; workspaceId: string; subjectType: 'organization'; subjectId: string; accountId: string; credentialRef: string; token: string }
+export type CloudflareExecutionAuthorityOptions = {
+  request: Request
+  authority: ExecutionAuthorityOptions
+  reviewedPlanHash?: string
+  resolveTenantCredential: (input: { scope: { tenantId: string; workspaceId: string }; authority: ResolvedCurrentAuthority; operation: GovernedOperation; plan?: GovernedActionPlan; binding?: TenantConnectorBinding }) => Promise<CloudflareTenantCredential>
+}
+async function cloudflareExecutionAuthority(scope: { tenantId: string; workspaceId: string }, options: CloudflareExecutionAuthorityOptions | undefined, operation: GovernedOperation, permission: string, plan?: GovernedActionPlan, binding?: TenantConnectorBinding) {
+  if (!options?.resolveTenantCredential) throw new ExecutionAuthorityError('cloudflare_tenant_credential_authority_unconfigured', 503)
+  const authority = await resolveCurrentAuthority(options.request, options.authority.membership, permission, true)
+  if (!authority.ok) throw new ExecutionAuthorityError(authority.code, authority.status)
+  if (authority.context.tenantId !== scope.tenantId || authority.context.workspaceId !== scope.workspaceId) throw new ExecutionAuthorityError('execution_actor_scope_mismatch', 403)
+  const credential = await options.resolveTenantCredential({ scope, authority, operation, plan, binding })
+  if (!credential || credential.tenantId !== scope.tenantId || credential.workspaceId !== scope.workspaceId || credential.subjectType !== 'organization' || credential.subjectId !== scope.tenantId ||
+      typeof credential.accountId !== 'string' || !/^[a-zA-Z0-9_-]{1,96}$/.test(credential.accountId) || typeof credential.token !== 'string' || !credential.token.trim() || typeof credential.credentialRef !== 'string' || !credential.credentialRef.trim() ||
+      (plan && plan.payload.accountId !== credential.accountId) || (binding && binding.credentialRef !== credential.credentialRef)) throw new ExecutionAuthorityError('cloudflare_tenant_credential_mismatch', 403)
   if (process.env.CLOUDFLARE_CONTROL_ENABLED !== '1') throw new Error('cloudflare_control_disabled')
+  return { authority, credential }
 }
-
-function bindingIdFor(operation: GovernedOperation) {
-  if (operation === 'cloudflare.worker.subdomain.set') return 'conn_cloudflare_worker_subdomain'
-  if (operation === 'cloudflare.pages.deployment.retry') return 'conn_cloudflare_pages_retry'
-  return 'conn_cloudflare_pages_rollback'
+function bindingIdFor(operation: GovernedOperation, scope?: { tenantId: string; workspaceId: string }) {
+  const base = operation === 'cloudflare.worker.subdomain.set' ? 'conn_cloudflare_worker_subdomain' : operation === 'cloudflare.pages.deployment.retry' ? 'conn_cloudflare_pages_retry' : 'conn_cloudflare_pages_rollback'
+  return scope ? `${base}_${createHash('sha256').update(JSON.stringify(scope)).digest('hex').slice(0, 16)}` : base
 }
-
-async function ensureCloudflareBinding(scope: { tenantId: string; workspaceId: string }, principal: RuntimePrincipal, operation: GovernedOperation) {
+async function ensureCloudflareBinding(scope: { tenantId: string; workspaceId: string }, credential: CloudflareTenantCredential, operation: GovernedOperation) {
   const store = createGovernedExecutionStore()
-  const id = bindingIdFor(operation)
+  const id = bindingIdFor(operation, scope)
   const existing = await store.getBinding(scope.tenantId, scope.workspaceId, id)
-  if (existing) return existing
-  return store.putBinding({
-    id,
-    tenantId: scope.tenantId,
-    workspaceId: scope.workspaceId,
-    providerId: 'cloudflare',
-    subjectType: principal.subjectType ?? 'organization',
-    subjectId: principal.subjectId ?? scope.tenantId,
-    transport: 'direct_adapter',
-    capabilityId: operation,
-    lifecycleStage: 'verified',
-    oauthCustody: 'platform-secret-manager',
-    credentialRef: 'secret-manager://cloudflare/api-token',
-    readbackState: 'matched',
-  })
+  if (existing) { assertOrganizationExecutionBinding(existing, scope); if (existing.credentialRef !== credential.credentialRef) throw new ExecutionAuthorityError('cloudflare_tenant_credential_mismatch', 403); return existing }
+  return store.putBinding({ id, ...scope, providerId: 'cloudflare', subjectType: 'organization', subjectId: scope.tenantId, transport: 'direct_adapter', capabilityId: operation,
+    lifecycleStage: 'verified', oauthCustody: 'platform-secret-manager', credentialRef: credential.credentialRef, readbackState: 'not_observed' })
 }
 
 function deploymentInput(input: CloudflareActionInput) {
@@ -252,24 +231,27 @@ function deploymentInput(input: CloudflareActionInput) {
   return { projectName: input.projectName, deploymentId: input.deploymentId }
 }
 
-export async function planCloudflareAction(scope: { tenantId: string; workspaceId: string }, principal: RuntimePrincipal, input: CloudflareActionInput, fetchImpl: FetchImplementation = fetch): Promise<CloudflareActionPlanResult> {
-  await requireControl(fetchImpl)
-  const binding = await ensureCloudflareBinding(scope, principal, input.operation)
+export async function planCloudflareAction(scope: { tenantId: string; workspaceId: string }, _principal: RuntimePrincipal, input: CloudflareActionInput, fetchImpl: FetchImplementation = fetch, authorization?: CloudflareExecutionAuthorityOptions): Promise<CloudflareActionPlanResult> {
+  const { authority, credential } = await cloudflareExecutionAuthority(scope, authorization, input.operation, 'work:write')
   const expectedState: Record<string, unknown> = input.operation === 'cloudflare.worker.subdomain.set'
     ? { enabled: input.enabled }
     : { projectName: input.projectName, sourceDeploymentId: input.deploymentId, action: input.operation === 'cloudflare.pages.deployment.retry' ? 'retry' : 'rollback' }
+  const payload = { ...deploymentInput(input), accountId: credential.accountId }
+  const validation = validateGovernedReadbackPlan({ operation: input.operation, bindingId: bindingIdFor(input.operation, scope), payload, expectedState })
+  if (!validation.valid) throw new Error(validation.reason)
+  await requestCloudflare(fetchImpl, '/user/tokens/verify', {}, credential)
+  const binding = await ensureCloudflareBinding(scope, credential, input.operation)
 
   if (input.operation === 'cloudflare.worker.subdomain.set') {
-    const { result } = await requestCloudflare(fetchImpl, `/workers/scripts/${encodeURIComponent(input.scriptName)}/subdomain`)
+    const { result } = await requestCloudflare(fetchImpl, `/workers/scripts/${encodeURIComponent(input.scriptName)}/subdomain`, {}, credential)
     const current = result && typeof result === 'object' ? result as Record<string, unknown> : {}
     if (current.enabled === input.enabled) return { state: 'no_change_required', dispatched: false, readback: 'not_observed' }
   } else {
-    await requestCloudflare(fetchImpl, `/pages/projects/${encodeURIComponent(input.projectName)}/deployments/${encodeURIComponent(input.deploymentId)}`)
+    await requestCloudflare(fetchImpl, `/pages/projects/${encodeURIComponent(input.projectName)}/deployments/${encodeURIComponent(input.deploymentId)}`, {}, credential)
   }
 
   const timestamp = new Date().toISOString()
-  const payload = deploymentInput(input)
-  const planHash = `sha256:${createHash('sha256').update(JSON.stringify({ version: 'cloudflare-action.v1', scope, bindingId: binding.id, operation: input.operation, payload, expectedState, createdBy: principal.subjectId, createdAt: timestamp })).digest('hex')}`
+  const planHash = `sha256:${createHash('sha256').update(JSON.stringify({ version: 'cloudflare-action.v1', scope, bindingId: binding.id, operation: input.operation, payload, expectedState, createdBy: authority.identity.principalId, createdAt: timestamp })).digest('hex')}`
   const plan: GovernedActionPlan = {
     planHash,
     tenantId: scope.tenantId,
@@ -281,7 +263,7 @@ export async function planCloudflareAction(scope: { tenantId: string; workspaceI
     expectedState,
     state: 'proposal',
     correlationId: `corr_${randomUUID()}`,
-    createdBy: principal.subjectId ?? scope.tenantId,
+    createdBy: authority.identity.principalId,
     approvedBy: null,
     auditReason: null,
     createdAt: timestamp,
@@ -293,55 +275,99 @@ export async function planCloudflareAction(scope: { tenantId: string; workspaceI
   return { state: 'approval_required', plan, dispatched: false, readback: 'not_observed' }
 }
 
-function deploymentVerificationId(result: unknown, fallback: string) {
-  if (!result || typeof result !== 'object') return null
+function deploymentVerificationId(result: unknown) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return null
   const value = result as Record<string, unknown>
-  return typeof value.id === 'string' ? value.id : typeof value.deployment_id === 'string' ? value.deployment_id : fallback
+  const id = Object.hasOwn(value, 'id') ? value.id : undefined
+  const deploymentId = Object.hasOwn(value, 'deployment_id') ? value.deployment_id : undefined
+  const validId = (candidate: unknown): candidate is string => typeof candidate === 'string' && candidate.trim().length > 0
+  if ((Object.hasOwn(value, 'id') && !validId(id)) || (Object.hasOwn(value, 'deployment_id') && !validId(deploymentId))) return null
+  if (validId(id) && validId(deploymentId) && id !== deploymentId) return null
+  return validId(id) ? id : validId(deploymentId) ? deploymentId : null
 }
 
-export async function executeCloudflareAction(scope: { tenantId: string; workspaceId: string }, principal: RuntimePrincipal, planHash: string, auditReason: string, fetchImpl: FetchImplementation = fetch): Promise<CloudflareActionExecutionResult> {
+export async function executeCloudflareAction(scope: { tenantId: string; workspaceId: string }, _principal: RuntimePrincipal, planHash: string, auditReason: string, fetchImpl: FetchImplementation = fetch, authorization?: CloudflareExecutionAuthorityOptions): Promise<CloudflareActionExecutionResult> {
   if (!auditReason.trim()) throw new Error('audit_reason_required')
-  await requireControl(fetchImpl)
+  if (!authorization?.resolveTenantCredential) throw new ExecutionAuthorityError('cloudflare_tenant_credential_authority_unconfigured', 503)
   const store = createGovernedExecutionStore()
   const plan = await store.getPlan(planHash)
   if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId) throw new Error('plan_not_found')
-  const existing = await store.getReceipt(planHash)
-  if (existing?.stage === 'reconciled') return { state: 'reconciled', planHash, receipt: existing, readback: 'matched' }
+  const validation = validateGovernedReadbackPlan(plan)
+  if (!validation.valid) throw new Error(validation.reason)
+  if (!plan.operation.startsWith('cloudflare.')) throw new Error('readback_operation_unsupported')
+  const binding = await store.getBinding(scope.tenantId, scope.workspaceId, plan.bindingId)
+  if (!binding || binding.providerId !== 'cloudflare' || binding.transport !== 'direct_adapter' || binding.capabilityId !== plan.operation || binding.lifecycleStage !== 'verified') throw new Error('binding_not_authorized')
+  assertOrganizationExecutionBinding(binding, scope)
+  const { authority } = await cloudflareExecutionAuthority(scope, authorization, plan.operation, 'proposal:approve', plan, binding)
+  if (authorization.reviewedPlanHash !== planHash) throw new ExecutionAuthorityError('reviewed_plan_hash_mismatch', 409)
+  const finish = async (receipt: GovernedExecutionReceipt): Promise<CloudflareActionExecutionResult> => {
+    if (receipt.planHash !== planHash || receipt.idempotencyKey !== planHash || receipt.provider !== 'cloudflare' || receipt.evidence !== 'observed') throw new Error('execution_recovery_required')
+    if (receipt.stage === 'reconciled') {
+      if (!matchGovernedReadback(plan, receipt.independentReadback, receipt.providerReceipt, { allowDevelopmentSample: false }).matched) throw new Error('execution_recovery_required')
+      await store.appendSync({ originEventId: `${planHash}:readback`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: 'cloudflare', connectionId: plan.bindingId, direction: 'inbound', state: 'provider_readback_matched', planHash })
+      return { state: 'reconciled', planHash, receipt, readback: 'matched' }
+    }
+    if (receipt.stage !== 'readback_failed' && receipt.stage !== 'execution_failed') throw new Error('execution_recovery_required')
+    await store.appendSync({ originEventId: `${planHash}:${receipt.stage === 'execution_failed' ? 'execution_failed' : 'readback'}`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: 'cloudflare', connectionId: plan.bindingId, direction: 'inbound', state: receipt.stage === 'execution_failed' ? 'execution_failed' : 'provider_readback_mismatch', planHash })
+    return { state: receipt.stage, planHash, receipt, readback: receipt.stage === 'execution_failed' ? 'not_observed' : 'mismatch' }
+  }
+  const existing = await store.getReceipt(scope, planHash)
+  if (existing) {
+    if (existing.stage === 'reconciled') return finish(existing)
+    throw new Error('execution_recovery_required')
+  }
+  if (plan.state === 'executing') throw new Error('execution_recovery_required')
   if (plan.state !== 'proposal' && plan.state !== 'approved') throw new Error('plan_not_approvable')
-  await store.markApproved(planHash, principal.subjectId ?? scope.tenantId, auditReason.trim())
+  const approval = await requireFrozenApproval(authorization.request, authorization.authority, authority, plan, binding, auditReason.trim(), authorization.reviewedPlanHash)
+  const reviewedBinding = await store.getBinding(scope.tenantId, scope.workspaceId, binding.id)
+  if (!reviewedBinding || reviewedBinding.lifecycleStage !== 'verified' || JSON.stringify(reviewedBinding) !== JSON.stringify(binding)) throw new ExecutionAuthorityError('approved_binding_changed', 403)
+  const reviewedAuthority = await cloudflareExecutionAuthority(scope, authorization, plan.operation, 'proposal:approve', plan, reviewedBinding)
+  assertAuthorityUnchanged(authority, reviewedAuthority.authority)
+  if (!approval) throw new ExecutionAuthorityError('execution_approval_authority_unconfigured', 503)
+  assertApprovalClaims(approval, reviewedAuthority.authority, plan, reviewedBinding)
+  if (plan.state === 'approved' && (plan.approvedBy !== authority.identity.principalId || plan.auditReason !== auditReason.trim())) throw new ExecutionAuthorityError('approval_record_mismatch', 403)
+  await store.markApproved(planHash, authority.identity.principalId, auditReason.trim())
+  if (!await store.claimExecution(scope, planHash)) throw new Error('execution_claim_pending')
+  const claimedPlan = await store.getPlan(planHash)
+  if (claimedPlan?.approvedBy !== authority.identity.principalId || claimedPlan.auditReason !== auditReason.trim()) throw new ExecutionAuthorityError('approval_record_mismatch', 403)
   const timestamp = new Date().toISOString()
   const executing: GovernedExecutionReceipt = {
     id: `exe_${randomUUID()}`, planHash, provider: 'cloudflare', idempotencyKey: planHash, stage: 'executing', evidence: 'observed', providerReceipt: null, independentReadback: null, canonicalVersion: null, createdAt: timestamp, updatedAt: timestamp,
   }
-  await store.putReceipt(executing)
+  const claimedReceipt = await store.putReceipt(scope, executing)
+  if (claimedReceipt.stage !== 'executing') return finish(claimedReceipt)
 
+  const current = await cloudflareExecutionAuthority(scope, authorization, plan.operation, 'proposal:approve', plan, binding)
+  assertAuthorityUnchanged(authority, current.authority)
+  if (!approval) throw new ExecutionAuthorityError('execution_approval_authority_unconfigured', 503)
+  assertApprovalClaims(approval, current.authority, plan, binding)
+  const currentBinding = await store.getBinding(scope.tenantId, scope.workspaceId, binding.id)
+  if (!currentBinding || currentBinding.lifecycleStage !== 'verified' || JSON.stringify(currentBinding) !== JSON.stringify(binding)) throw new ExecutionAuthorityError('approved_binding_changed', 403)
+  assertOrganizationExecutionBinding(currentBinding, scope)
+  const credential = current.credential
+  let providerReceipt: unknown = null
+  let independentReadback: unknown = null
+  let finalReceipt: GovernedExecutionReceipt
   try {
-    let providerReceipt: unknown
-    let independentReadback: unknown
-    let matched = false
     if (plan.operation === 'cloudflare.worker.subdomain.set') {
       const scriptName = String(plan.payload.scriptName)
-      providerReceipt = (await requestCloudflare(fetchImpl, `/workers/scripts/${encodeURIComponent(scriptName)}/subdomain`, { method: 'POST', body: JSON.stringify({ enabled: plan.expectedState.enabled }) })).result
-      independentReadback = (await requestCloudflare(fetchImpl, `/workers/scripts/${encodeURIComponent(scriptName)}/subdomain`)).result
-      matched = Boolean(independentReadback && typeof independentReadback === 'object' && (independentReadback as Record<string, unknown>).enabled === plan.expectedState.enabled)
+      providerReceipt = (await requestCloudflare(fetchImpl, `/workers/scripts/${encodeURIComponent(scriptName)}/subdomain`, { method: 'POST', body: JSON.stringify({ enabled: plan.expectedState.enabled }) }, credential)).result
+      independentReadback = (await requestCloudflare(fetchImpl, `/workers/scripts/${encodeURIComponent(scriptName)}/subdomain`, {}, credential)).result
     } else {
       const projectName = String(plan.payload.projectName)
       const sourceDeploymentId = String(plan.payload.deploymentId)
       const action = plan.operation === 'cloudflare.pages.deployment.retry' ? 'retry' : 'rollback'
-      providerReceipt = (await requestCloudflare(fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}/deployments/${encodeURIComponent(sourceDeploymentId)}/${action}`, { method: 'POST' })).result
-      const verificationId = deploymentVerificationId(providerReceipt, sourceDeploymentId)
+      providerReceipt = (await requestCloudflare(fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}/deployments/${encodeURIComponent(sourceDeploymentId)}/${action}`, { method: 'POST' }, credential)).result
+      const verificationId = deploymentVerificationId(providerReceipt)
       if (!verificationId) throw new Error('cloudflare_deployment_verification_missing')
-      independentReadback = (await requestCloudflare(fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}/deployments/${encodeURIComponent(verificationId)}`)).result
-      matched = Boolean(independentReadback && typeof independentReadback === 'object' && deploymentVerificationId(independentReadback, verificationId) === verificationId)
+      independentReadback = (await requestCloudflare(fetchImpl, `/pages/projects/${encodeURIComponent(projectName)}/deployments/${encodeURIComponent(verificationId)}`, {}, credential)).result
     }
+    const { matched } = matchGovernedReadback(plan, independentReadback, providerReceipt, { allowDevelopmentSample: false })
     const receipt: GovernedExecutionReceipt = { ...executing, stage: matched ? 'reconciled' : 'readback_failed', providerReceipt, independentReadback, updatedAt: new Date().toISOString() }
-    await store.putReceipt(receipt)
-    await store.appendSync({ originEventId: `${planHash}:readback`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: 'cloudflare', connectionId: plan.bindingId, direction: 'inbound', state: matched ? 'provider_readback_matched' : 'provider_readback_mismatch', planHash })
-    return { state: matched ? 'reconciled' : 'readback_failed', planHash, receipt, readback: matched ? 'matched' : 'mismatch' }
+    finalReceipt = await store.putReceipt(scope, receipt)
   } catch (error) {
-    const receipt: GovernedExecutionReceipt = { ...executing, stage: 'execution_failed', independentReadback: null, updatedAt: new Date().toISOString() }
-    await store.putReceipt(receipt)
-    await store.appendSync({ originEventId: `${planHash}:execution_failed`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: 'cloudflare', connectionId: plan.bindingId, direction: 'inbound', state: 'execution_failed', planHash })
-    return { state: 'execution_failed', planHash, receipt, readback: 'not_observed' }
+    const receipt: GovernedExecutionReceipt = { ...executing, stage: 'execution_failed', providerReceipt, independentReadback, updatedAt: new Date().toISOString() }
+    finalReceipt = await store.putReceipt(scope, receipt)
   }
+  return finish(finalReceipt)
 }

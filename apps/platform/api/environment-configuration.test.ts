@@ -116,7 +116,13 @@ describe("environment and deployment bindings", () => {
     expect(liveness.status).toBe(200);
     expect(await liveness.json()).toMatchObject({ service: "platform", status: "healthy", ready: true, evidence: "process_observation" });
     const readiness = await app.request("/api/health/ready");
-    expect(readiness.status).toBe(200);
-    expect(await readiness.json()).toMatchObject({ service: "platform", status: "ready", ready: true, evidence: "configuration_observation" });
+    expect(readiness.status).toBe(503);
+    const body = await readiness.json() as { checks: unknown[] };
+    expect(body).toMatchObject({ service: "platform", status: "configuration_required", ready: false, evidence: "configuration_observation" });
+    expect(body.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "current_membership", state: "configuration_required" }),
+      expect.objectContaining({ id: "human_approval", state: "configuration_required" }),
+      expect.objectContaining({ id: "knowledge_delivery", state: "configuration_required" }),
+    ]));
   }, 15_000);
 });

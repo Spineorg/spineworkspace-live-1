@@ -17,8 +17,8 @@ async function parse<T>(response: Response): Promise<T> {
   return payload
 }
 
-export async function fetchOrganizationMemory(): Promise<OrganizationMemoryProjection> {
-  const response = await fetch(`${platformUrl}/api/organization-memory/projection`, { headers: await headers() })
+export async function fetchOrganizationMemory(signal?: AbortSignal): Promise<OrganizationMemoryProjection> {
+  const response = await fetch(`${platformUrl}/api/organization-memory/projection`, { headers: await headers(), cache: 'no-store', signal })
   return parse<OrganizationMemoryProjection>(response)
 }
 

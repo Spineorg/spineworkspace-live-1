@@ -1,0 +1,325 @@
+[
+  {
+    "name": "source-sha",
+    "command": [
+      "git",
+      "rev-parse",
+      "HEAD"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "49fc69a26536ab641e68b2d47274a5e2ade4b7f5\n",
+    "stderr": ""
+  },
+  {
+    "name": "source-worktree",
+    "command": [
+      "git",
+      "status",
+      "--porcelain"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "?? docs/evidence/2026-12-13/governed-receipt-schema.md\n",
+    "stderr": ""
+  },
+  {
+    "name": "pinned-image",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "image",
+      "inspect",
+      "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378",
+      "--format",
+      "{{.Id}} {{.Os}}/{{.Architecture}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "sha256:1e675fcd2f5817c01d4f8ec4546d34b4508fe7462e333a93ee9a79ef252e9280 linux/amd64\n",
+    "stderr": ""
+  },
+  {
+    "name": "create-task-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "create",
+      "--driver",
+      "bridge",
+      "--label",
+      "spine.receipt-schema.run=mxl5gbwn5ca14f98",
+      "spine-receipt-net-mxl5gbwn5ca14f98"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "6bd59f144f408912be2c440272e051b93e9af778f6aa71b0ab8b95d256109fd2\n",
+    "stderr": ""
+  },
+  {
+    "name": "create-disposable-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "create",
+      "--label",
+      "spine.receipt-schema.run=mxl5gbwn5ca14f98",
+      "spine-receipt-data-mxl5gbwn5ca14f98"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-receipt-data-mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "start-disposable-mysql",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "run",
+      "--detach",
+      "--pull=never",
+      "--name",
+      "spine-receipt-mysql-mxl5gbwn5ca14f98",
+      "--label",
+      "spine.receipt-schema.run=mxl5gbwn5ca14f98",
+      "--network",
+      "spine-receipt-net-mxl5gbwn5ca14f98",
+      "--publish",
+      "127.0.0.1::3306",
+      "--env-file",
+      "/tmp/spine-receipt-mysql-zciNSC/mysql.env",
+      "--mount",
+      "type=volume,source=spine-receipt-data-mxl5gbwn5ca14f98,target=/var/lib/mysql",
+      "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "7dbae08200410cf70e14ef799232a23814f95fd36b759554955e259631e85245\n",
+    "stderr": ""
+  },
+  {
+    "name": "mysql-loopback-port",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "port",
+      "spine-receipt-mysql-mxl5gbwn5ca14f98",
+      "3306/tcp"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "127.0.0.1:32772\n",
+    "stderr": ""
+  },
+  {
+    "name": "full-migrator-apply-0001-through-0008",
+    "command": [
+      "/workspace/.cache/npm/_npx/2e6a4a8ac0b42ddf/node_modules/node/bin/node",
+      "/workspace/spine-knowledge-slice/node_modules/tsx/dist/cli.mjs",
+      "packages/database/src/migrate.ts"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "{\"profile\":\"development\",\"migrated\":true,\"statements\":44,\"atomicSchemaRollback\":false,\"governedReceiptSchema\":{\"table\":\"governed_execution_receipts\",\"scopeForeignKey\":true,\"nativeEvidence\":true,\"timestampPrecision\":3}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "full-migrator-reapply-0001-through-0008",
+    "command": [
+      "/workspace/.cache/npm/_npx/2e6a4a8ac0b42ddf/node_modules/node/bin/node",
+      "/workspace/spine-knowledge-slice/node_modules/tsx/dist/cli.mjs",
+      "packages/database/src/migrate.ts"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "{\"profile\":\"development\",\"migrated\":true,\"statements\":44,\"atomicSchemaRollback\":false,\"governedReceiptSchema\":{\"table\":\"governed_execution_receipts\",\"scopeForeignKey\":true,\"nativeEvidence\":true,\"timestampPrecision\":3}}\n",
+    "stderr": ""
+  },
+  {
+    "name": "real-mysql-hono-store-tests",
+    "command": [
+      "/workspace/.cache/npm/_npx/2e6a4a8ac0b42ddf/node_modules/node/bin/node",
+      "/workspace/spine-knowledge-slice/apps/platform/node_modules/vitest/vitest.mjs",
+      "run",
+      "api/governed-receipt-mysql.test.ts",
+      "--maxWorkers=1",
+      "--reporter=json",
+      "--outputFile=/tmp/spine-receipt-mysql-zciNSC/vitest.json"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "JSON report written to /tmp/spine-receipt-mysql-zciNSC/vitest.json\n",
+    "stderr": ""
+  },
+  {
+    "name": "restart-only-disposable-mysql",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "restart",
+      "--time",
+      "30",
+      "spine-receipt-mysql-mxl5gbwn5ca14f98"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "Flag --time has been deprecated, use --timeout instead\nspine-receipt-mysql-mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "mysql-loopback-port",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "port",
+      "spine-receipt-mysql-mxl5gbwn5ca14f98",
+      "3306/tcp"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "127.0.0.1:32773\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-inspect-container",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "container",
+      "inspect",
+      "spine-receipt-mysql-mxl5gbwn5ca14f98",
+      "--format",
+      "{{index .Config.Labels \"spine.receipt-schema.run\"}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-remove-container",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "container",
+      "rm",
+      "--force",
+      "spine-receipt-mysql-mxl5gbwn5ca14f98"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-receipt-mysql-mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-verify-container",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "container",
+      "inspect",
+      "spine-receipt-mysql-mxl5gbwn5ca14f98",
+      "--format",
+      "{{.Name}}"
+    ],
+    "code": 1,
+    "signal": null,
+    "stdout": "\n",
+    "stderr": "Error response from daemon: No such container: spine-receipt-mysql-mxl5gbwn5ca14f98\n"
+  },
+  {
+    "name": "cleanup-inspect-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "inspect",
+      "spine-receipt-net-mxl5gbwn5ca14f98",
+      "--format",
+      "{{index .Labels \"spine.receipt-schema.run\"}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-remove-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "rm",
+      "spine-receipt-net-mxl5gbwn5ca14f98"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-receipt-net-mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-verify-network",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "network",
+      "inspect",
+      "spine-receipt-net-mxl5gbwn5ca14f98",
+      "--format",
+      "{{.Name}}"
+    ],
+    "code": 1,
+    "signal": null,
+    "stdout": "\n",
+    "stderr": "Error response from daemon: network spine-receipt-net-mxl5gbwn5ca14f98 not found\n"
+  },
+  {
+    "name": "cleanup-inspect-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "inspect",
+      "spine-receipt-data-mxl5gbwn5ca14f98",
+      "--format",
+      "{{index .Labels \"spine.receipt-schema.run\"}}"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-remove-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "rm",
+      "spine-receipt-data-mxl5gbwn5ca14f98"
+    ],
+    "code": 0,
+    "signal": null,
+    "stdout": "spine-receipt-data-mxl5gbwn5ca14f98\n",
+    "stderr": ""
+  },
+  {
+    "name": "cleanup-verify-volume",
+    "command": [
+      "docker",
+      "--host=unix:///run/codex-docker/docker.sock",
+      "volume",
+      "inspect",
+      "spine-receipt-data-mxl5gbwn5ca14f98",
+      "--format",
+      "{{.Name}}"
+    ],
+    "code": 1,
+    "signal": null,
+    "stdout": "\n",
+    "stderr": "Error response from daemon: get spine-receipt-data-mxl5gbwn5ca14f98: no such volume\n"
+  }
+]

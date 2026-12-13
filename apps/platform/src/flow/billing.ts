@@ -1,4 +1,5 @@
 import { getSessionToken } from '../providers/auth'
+import { workbenchPlatformUrl } from '../workbench/api-origin'
 import type { BillingWorkspaceView } from '../../contracts/billing'
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -7,7 +8,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body) headers.set('content-type', 'application/json')
   const token = await getSessionToken()
   if (token) headers.set('authorization', `Bearer ${token}`)
-  const response = await fetch(path, { ...init, headers })
+  const response = await fetch(`${workbenchPlatformUrl}${path}`, { ...init, headers, credentials: 'same-origin', cache: 'no-store' })
   const payload = await response.json() as T & { reason?: string }
   if (!response.ok) throw new Error(payload.reason || `billing_${response.status}`)
   return payload

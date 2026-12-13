@@ -41,11 +41,11 @@ Rovo and Jira Coding Agent have no provider binding. `agent_session`, `proposal`
 
 ## GitHub Actions and Docker runtime validation
 
-`.github/workflows/ci.yml` now installs from the frozen lockfile, runs the moderate-or-higher dependency audit, builds and tests the workspace, validates skill bindings, release drift, SBOM, deployment flows, Replit contracts, and the GCP foundation. A separate `docker-smoke` job builds a disposable production-like MySQL/Platform Compose stack, runs migrations inside the runtime, verifies liveness and the expected unauthenticated-readiness refusal, checks migrated tables, uploads sanitized runtime logs, and removes containers and volumes.
+For the separate `SpineInnovTech/spineworkspace-live-1` environment, GitHub Actions is the only authorized runner lane. The Bitbucket and Buildx material elsewhere in this document is historical and is not an activation instruction for this environment.
 
-`docker-smoke` is also available as a manual Bitbucket Pipelines step. It uses only `infra/docker/.env.ci.example` synthetic values and never reads `infra/docker/.env.production`. The current sandbox has no Docker CLI, so local validation is limited to YAML, CI contract tests, build, tests, and migration bundle checks. Actual GitHub-hosted or Bitbucket runner execution is not claimed until independently observed.
+At `b653eb64b51dff1c0d51c1d2ffafe9102bc87573`, the published `ci.yml` contains no Docker job, its audit threshold is `low`, and the described smoke support files were absent. The prior paragraph described an unpublished patch, not verified repository behavior. The main Actions run failed at startup with zero jobs.
 
-The runtime image now includes `packages/database/dist/migrate.js`, allowing `RUN_DB_MIGRATE=1 RUNTIME_PROFILE=development node packages/database/dist/migrate.js` to execute inside the container. The manual `buildx-cloud` publication step uses `infra/docker/Dockerfile.node` rather than the development root Dockerfile and keeps registry publication separate from deployment.
+The review follow-up supplies a dedicated, non-production MySQL/Platform smoke harness and an owner-applied workflow patch. See [the GitHub smoke runbook](ci/GITHUB_DOCKER_SMOKE.md) for publication, exact-SHA execution, evidence, and cleanup. The first real Docker result remains blocked until that workflow starts on an authorized Linux GitHub runner. Local contract checks do not establish Docker or live readiness.
 
 ## Manual GitHub reconciliation
 

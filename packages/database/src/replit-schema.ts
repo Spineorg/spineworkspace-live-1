@@ -1,4 +1,4 @@
-import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
+import { bigint, boolean, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
 
 export const replitOrganizationProfiles = pgTable('organization_profiles', {
   id: varchar('id', { length: 160 }).primaryKey(),
@@ -67,7 +67,34 @@ export const replitGovernedActionPlans = pgTable('governed_action_plans', {
   auditReason: text('audit_reason'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}, table => ({
+  scopeHash: uniqueIndex('governed_plan_scope_hash_unique').on(table.tenantId, table.workspaceId, table.planHash),
+}))
+
+
+// Separate governed receipt ownership. The legacy onboarding receipt table is preserved.
+export const replitGovernedExecutionReceipts = pgTable('governed_execution_receipts', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  planHash: varchar('plan_hash', { length: 96 }).notNull(),
+  provider: varchar('provider', { length: 80 }).notNull(),
+  idempotencyKey: varchar('idempotency_key', { length: 120 }).notNull(),
+  stage: varchar('stage', { length: 32 }).notNull().default('executing'),
+  evidence: varchar('evidence', { length: 32 }).notNull().default('development_sample'),
+  providerReceipt: jsonb('provider_receipt'),
+  independentReadback: jsonb('independent_readback'),
+  canonicalVersion: varchar('canonical_version', { length: 96 }),
+  createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+}, table => ({
+  scopePlan: uniqueIndex('governed_receipt_scope_plan_unique').on(table.tenantId, table.workspaceId, table.planHash),
+  scopeIdempotency: uniqueIndex('governed_receipt_scope_idempotency_unique').on(table.tenantId, table.workspaceId, table.idempotencyKey),
+  planForeignKey: foreignKey({ name: 'governed_receipt_plan_fk',
+    columns: [table.tenantId, table.workspaceId, table.planHash],
+    foreignColumns: [replitGovernedActionPlans.tenantId, replitGovernedActionPlans.workspaceId, replitGovernedActionPlans.planHash],
+  }).onDelete('restrict').onUpdate('restrict'),
+}))
 
 export const replitSyncJournalEvents = pgTable('sync_journal_events', {
   id: varchar('id', { length: 96 }).primaryKey(),

@@ -16,9 +16,44 @@ export type OrganizationMemoryStore = {
   getProfile: (tenantId: string, workspaceId: string) => Promise<OrganizationProfile>
   listEvents: (tenantId: string, workspaceId: string) => Promise<OrganizationMemoryEvent[]>
   appendEvent: (tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput) => Promise<OrganizationMemoryEvent>
+  appendEventOnce: (tenantId: string, workspaceId: string, originKey: string, input: OrganizationMemoryEventInput) => Promise<OrganizationMemoryEvent>
 }
 
-function eventWithRevision(input: OrganizationMemoryEventInput, revision: number): OrganizationMemoryEvent {
+const provenanceKey = '_spineMemoryProvenance'
+const digestPattern = /^sha256:[a-f0-9]{64}$/
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
+const digest = (value: unknown) => `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`
+const canonical = (value: unknown): string => {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+  return `{${Object.entries(value as Record<string, unknown>).filter(([, child]) => child !== undefined).sort(([left], [right]) => left.localeCompare(right)).map(([key, child]) => `${JSON.stringify(key)}:${canonical(child)}`).join(',')}}`
+}
+function timestamp(value: string) {
+  const parsed = new Date(value)
+  if (!Number.isFinite(parsed.getTime())) throw new Error('organization_memory_timestamp_invalid')
+  // MySQL's existing TIMESTAMP column stores whole seconds. Both adapters hash
+  // that common precision; the historical planHash algorithm remains untouched.
+  return new Date(Math.floor(parsed.getTime() / 1000) * 1000).toISOString()
+}
+function validateInput(input: OrganizationMemoryEventInput) {
+  if (!isObject(input.payload) || Object.hasOwn(input.payload, provenanceKey) || Object.hasOwn(input, 'eventHash') || Object.hasOwn(input, 'originEventId')) throw new Error('organization_memory_provenance_reserved')
+  if (input.approvedPlanHash !== undefined && !digestPattern.test(input.approvedPlanHash)) throw new Error('organization_memory_approved_plan_invalid')
+}
+function originId(tenantId: string, workspaceId: string, originKey: string) {
+  if (typeof originKey !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/.test(originKey)) throw new Error('organization_memory_origin_invalid')
+  return `evt_${createHash('sha256').update(JSON.stringify([tenantId, workspaceId, originKey])).digest('hex')}`
+}
+function eventHashFor(tenantId: string, workspaceId: string, event: OrganizationMemoryEvent) {
+  return digest({
+    version: 'spine-memory-event.v1', tenantId, workspaceId,
+    id: event.id, revision: event.revision, eventType: event.eventType, providerId: event.providerId,
+    connectionId: event.connectionId, evidence: event.evidence, correlationId: event.correlationId,
+    planHash: event.planHash, approvedPlanHash: event.approvedPlanHash ?? null, originEventId: event.originEventId ?? null,
+    occurredAt: timestamp(event.occurredAt), payload: JSON.parse(canonical(event.payload)),
+  })
+}
+function eventWithRevision(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput, revision: number, originKey?: string): OrganizationMemoryEvent {
+  validateInput(input)
   const occurredAt = input.occurredAt ?? new Date().toISOString()
   const planHash = `sha256:${createHash('sha256').update(JSON.stringify({
     revision,
@@ -29,7 +64,45 @@ function eventWithRevision(input: OrganizationMemoryEventInput, revision: number
     payload: input.payload,
     occurredAt,
   })).digest('hex')}`
-  return { ...input, id: `evt_${randomUUID()}`, revision, occurredAt, planHash }
+  const event: OrganizationMemoryEvent = { ...input, id: originKey ? originId(tenantId, workspaceId, originKey) : `evt_${randomUUID()}`, revision, occurredAt, planHash, ...(originKey ? { originEventId: originKey } : {}) }
+  return { ...event, eventHash: eventHashFor(tenantId, workspaceId, event) }
+}
+
+function storedPayload(event: OrganizationMemoryEvent) {
+  return { ...event.payload, [provenanceKey]: { version: 1, eventHash: event.eventHash, ...(event.approvedPlanHash ? { approvedPlanHash: event.approvedPlanHash } : {}), ...(event.originEventId ? { originEventId: event.originEventId } : {}) } }
+}
+
+type StoredEventRow = { id: string; revision: number; eventType: string; providerId: string; connectionId: string; evidence: string; correlationId: string; planHash: string; occurredAt: unknown; payload: unknown }
+function restoredEvent(row: StoredEventRow, tenantId: string, workspaceId: string): OrganizationMemoryEvent {
+  const raw: unknown = typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload
+  if (!isObject(raw)) throw new Error('organization_memory_provenance_invalid')
+  const payload = { ...raw }
+  const metadata = payload[provenanceKey]
+  const hasMetadata = Object.hasOwn(payload, provenanceKey)
+  delete payload[provenanceKey]
+  const event: OrganizationMemoryEvent = {
+    id: row.id, revision: row.revision, eventType: row.eventType as OrganizationMemoryEvent['eventType'],
+    providerId: row.providerId, connectionId: row.connectionId, evidence: row.evidence as OrganizationMemoryEvent['evidence'],
+    correlationId: row.correlationId, planHash: row.planHash, occurredAt: iso(row.occurredAt), payload: payload as OrganizationMemoryEvent['payload'],
+  }
+  if (!hasMetadata) return event // Legacy approval provenance is unknown, never inferred.
+  if (!isObject(metadata) || metadata.version !== 1 || Object.keys(metadata).some(key => !['version', 'eventHash', 'approvedPlanHash', 'originEventId'].includes(key)) ||
+    typeof metadata.eventHash !== 'string' || !digestPattern.test(metadata.eventHash) ||
+    (metadata.approvedPlanHash !== undefined && (typeof metadata.approvedPlanHash !== 'string' || !digestPattern.test(metadata.approvedPlanHash))) ||
+    (metadata.originEventId !== undefined && (typeof metadata.originEventId !== 'string' || originId(tenantId, workspaceId, metadata.originEventId) !== event.id))) throw new Error('organization_memory_provenance_invalid')
+  const restored = { ...event, eventHash: metadata.eventHash, ...(typeof metadata.approvedPlanHash === 'string' ? { approvedPlanHash: metadata.approvedPlanHash } : {}), ...(typeof metadata.originEventId === 'string' ? { originEventId: metadata.originEventId } : {}) }
+  if (restored.eventHash !== eventHashFor(tenantId, workspaceId, restored)) throw new Error('organization_memory_provenance_invalid')
+  return restored
+}
+
+function existingOrigin(events: OrganizationMemoryEvent[], tenantId: string, workspaceId: string, originKey: string, input: OrganizationMemoryEventInput) {
+  validateInput(input)
+  const id = originId(tenantId, workspaceId, originKey)
+  const existing = events.find(event => event.id === id)
+  if (!existing) return null
+  const meaning = (event: OrganizationMemoryEventInput) => ({ eventType: event.eventType, providerId: event.providerId, connectionId: event.connectionId, evidence: event.evidence, correlationId: event.correlationId, approvedPlanHash: event.approvedPlanHash ?? null, payload: event.payload })
+  if (existing.originEventId !== originKey || canonical(meaning(existing)) !== canonical(meaning(input)) || (input.occurredAt !== undefined && timestamp(input.occurredAt) !== timestamp(existing.occurredAt))) throw new Error('organization_memory_origin_conflict')
+  return structuredClone(existing)
 }
 
 function iso(value: unknown) {
@@ -41,6 +114,7 @@ class MemoryOrganizationMemoryStore implements OrganizationMemoryStore {
   readonly kind = 'memory' as const
   private profiles = new Map<string, OrganizationProfile>()
   private events = new Map<string, OrganizationMemoryEvent[]>()
+  private writes = new Map<string, Promise<void>>()
 
   constructor() {
     this.reset()
@@ -69,10 +143,32 @@ class MemoryOrganizationMemoryStore implements OrganizationMemoryStore {
   }
 
   async appendEvent(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput) {
-    const current = await this.listEvents(tenantId, workspaceId)
-    const event = eventWithRevision(input, Math.max(0, ...current.map(item => item.revision)) + 1)
-    this.events.set(`${tenantId}:${workspaceId}`, [...current, event])
-    return structuredClone(event)
+    return this.append(tenantId, workspaceId, input)
+  }
+
+  async appendEventOnce(tenantId: string, workspaceId: string, originKey: string, input: OrganizationMemoryEventInput) {
+    return this.append(tenantId, workspaceId, input, originKey)
+  }
+
+  private async append(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput, originKey?: string) {
+    input = structuredClone(input)
+    const scope = JSON.stringify([tenantId, workspaceId])
+    const previous = this.writes.get(scope) ?? Promise.resolve()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    this.writes.set(scope, gate)
+    await previous
+    try {
+      const current = await this.listEvents(tenantId, workspaceId)
+      const existing = originKey === undefined ? null : existingOrigin(current, tenantId, workspaceId, originKey, input)
+      if (existing) return existing
+      const event = eventWithRevision(tenantId, workspaceId, input, Math.max(0, ...current.map(item => item.revision)) + 1, originKey)
+      this.events.set(`${tenantId}:${workspaceId}`, [...current, event])
+      return structuredClone(event)
+    } finally {
+      release()
+      if (this.writes.get(scope) === gate) this.writes.delete(scope)
+    }
   }
 }
 
@@ -102,25 +198,28 @@ class MysqlOrganizationMemoryStore implements OrganizationMemoryStore {
 
   async listEvents(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(organizationMemoryEvents).where(and(eq(organizationMemoryEvents.tenantId, tenantId), eq(organizationMemoryEvents.workspaceId, workspaceId))).orderBy(asc(organizationMemoryEvents.revision))
-    return rows.map(row => ({
-      id: row.id,
-      revision: row.revision,
-      eventType: row.eventType as OrganizationMemoryEvent['eventType'],
-      providerId: row.providerId,
-      connectionId: row.connectionId,
-      evidence: row.evidence as OrganizationMemoryEvent['evidence'],
-      correlationId: row.correlationId,
-      planHash: row.planHash,
-      occurredAt: iso(row.occurredAt),
-      payload: row.payload as OrganizationMemoryEvent['payload'],
-    }))
+    return rows.map(row => restoredEvent(row, tenantId, workspaceId))
   }
 
   async appendEvent(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput) {
+    return this.append(tenantId, workspaceId, input)
+  }
+
+  async appendEventOnce(tenantId: string, workspaceId: string, originKey: string, input: OrganizationMemoryEventInput) {
+    return this.append(tenantId, workspaceId, input, originKey)
+  }
+
+  private async append(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput, originKey?: string) {
+    input = structuredClone(input)
     let lastError: unknown
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const current = await this.listEvents(tenantId, workspaceId)
-      const event = eventWithRevision(input, Math.max(0, ...current.map(item => item.revision)) + 1)
+      const existing = originKey === undefined ? null : existingOrigin(current, tenantId, workspaceId, originKey, input)
+      if (existing) return existing
+      const event = eventWithRevision(tenantId, workspaceId, input, Math.max(0, ...current.map(item => item.revision)) + 1, originKey)
+      // Persist the exact precision used by eventHashFor. A TIMESTAMP(0)
+      // engine may otherwise round .500+ into a different second.
+      const occurredAt = timestamp(event.occurredAt)
       try {
         await this.db.insert(organizationMemoryEvents).values({
           id: event.id,
@@ -133,13 +232,17 @@ class MysqlOrganizationMemoryStore implements OrganizationMemoryStore {
           evidence: event.evidence,
           correlationId: event.correlationId,
           planHash: event.planHash,
-          payload: event.payload,
-          occurredAt: new Date(event.occurredAt),
+          payload: storedPayload(event),
+          occurredAt: new Date(occurredAt),
         })
-        return event
+        return { ...event, occurredAt }
       } catch (error) {
         lastError = error
         if (!isRevisionConflict(error)) throw error
+        if (originKey !== undefined) {
+          const winner = existingOrigin(await this.listEvents(tenantId, workspaceId), tenantId, workspaceId, originKey, input)
+          if (winner) return winner
+        }
       }
     }
     throw lastError
@@ -178,25 +281,28 @@ class ReplitOrganizationMemoryStore implements OrganizationMemoryStore {
 
   async listEvents(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(replitOrganizationMemoryEvents).where(and(eq(replitOrganizationMemoryEvents.tenantId, tenantId), eq(replitOrganizationMemoryEvents.workspaceId, workspaceId))).orderBy(asc(replitOrganizationMemoryEvents.revision))
-    return rows.map(row => ({
-      id: row.id,
-      revision: row.revision,
-      eventType: row.eventType as OrganizationMemoryEvent['eventType'],
-      providerId: row.providerId,
-      connectionId: row.connectionId,
-      evidence: row.evidence as OrganizationMemoryEvent['evidence'],
-      correlationId: row.correlationId,
-      planHash: row.planHash,
-      occurredAt: iso(row.occurredAt),
-      payload: row.payload as OrganizationMemoryEvent['payload'],
-    }))
+    return rows.map(row => restoredEvent(row, tenantId, workspaceId))
   }
 
   async appendEvent(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput) {
+    return this.append(tenantId, workspaceId, input)
+  }
+
+  async appendEventOnce(tenantId: string, workspaceId: string, originKey: string, input: OrganizationMemoryEventInput) {
+    return this.append(tenantId, workspaceId, input, originKey)
+  }
+
+  private async append(tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput, originKey?: string) {
+    input = structuredClone(input)
     let lastError: unknown
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const current = await this.listEvents(tenantId, workspaceId)
-      const event = eventWithRevision(input, Math.max(0, ...current.map(item => item.revision)) + 1)
+      const existing = originKey === undefined ? null : existingOrigin(current, tenantId, workspaceId, originKey, input)
+      if (existing) return existing
+      const event = eventWithRevision(tenantId, workspaceId, input, Math.max(0, ...current.map(item => item.revision)) + 1, originKey)
+      // Persist the exact precision used by eventHashFor. A TIMESTAMP(0)
+      // engine may otherwise round .500+ into a different second.
+      const occurredAt = timestamp(event.occurredAt)
       try {
         await this.db.insert(replitOrganizationMemoryEvents).values({
           id: event.id,
@@ -209,13 +315,17 @@ class ReplitOrganizationMemoryStore implements OrganizationMemoryStore {
           evidence: event.evidence,
           correlationId: event.correlationId,
           planHash: event.planHash,
-          payload: event.payload,
-          occurredAt: new Date(event.occurredAt),
+          payload: storedPayload(event),
+          occurredAt: new Date(occurredAt),
         })
-        return event
+        return { ...event, occurredAt }
       } catch (error) {
         lastError = error
         if (!isRevisionConflict(error)) throw error
+        if (originKey !== undefined) {
+          const winner = existingOrigin(await this.listEvents(tenantId, workspaceId), tenantId, workspaceId, originKey, input)
+          if (winner) return winner
+        }
       }
     }
     throw lastError

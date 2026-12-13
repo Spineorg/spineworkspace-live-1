@@ -1,9 +1,50 @@
 import { createHash } from 'node:crypto'
+import type { GovernedOperation } from '../../../../contracts/governed-execution'
+import { isGovernedExecutionPreview } from '../lib/governed-preview'
+
+export type CapabilityPrepareContext = {
+  tenantId: string
+  workspaceId: string
+  bindingId: string
+  operation: GovernedOperation
+  payload: Record<string, unknown>
+}
+type CapabilityPrepareInput = {
+  capabilityId: string
+  intent: string
+  expectedState: Record<string, unknown>
+  context?: CapabilityPrepareContext
+}
 
 export type CapabilityTransport = {
-  prepare: (input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) => Promise<{ planHash: string; correlationId?: string }>
+  prepare: (input: CapabilityPrepareInput) => Promise<{ planHash: string; correlationId?: string }>
   approve: (planHash: string, auditReason: string) => Promise<unknown>
   read: (entityId: string) => Promise<unknown>
+}
+
+function plainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function preparedPlan(payload: unknown): { planHash: string; correlationId?: string } {
+  if (!plainRecord(payload)) throw new Error('provider_prepare_invalid')
+  const failureStates = ['failed', 'error', 'rejected', 'denied', 'configuration_required', 'authentication_required', 'invalid_params', 'not_found', 'unavailable']
+  if (Object.hasOwn(payload, 'error') || Object.hasOwn(payload, 'errors') || payload.isError === true || payload.ok === false || payload.success === false ||
+    (typeof payload.state === 'string' && failureStates.includes(payload.state)) || (typeof payload.status === 'string' && failureStates.includes(payload.status))) {
+    throw new Error('provider_prepare_rejected')
+  }
+  const identifiers = ['planHash', 'execution_plan_ref'].filter(key => Object.hasOwn(payload, key))
+  if (!identifiers.length) throw new Error('provider_plan_hash_missing')
+  if (identifiers.some(key => typeof payload[key] !== 'string' || !(payload[key] as string).trim())) throw new Error('provider_prepare_invalid')
+  const planHash = payload[identifiers[0]] as string
+  // This governed adapter persists an approved plan digest, not an opaque MCP
+  // reference. Reject incompatible providers before approval or dispatch.
+  if (!/^sha256:[a-f0-9]{64}$/.test(planHash)) throw new Error('provider_plan_hash_invalid')
+  if (identifiers.some(key => payload[key] !== planHash)) throw new Error('provider_prepare_invalid')
+  if (Object.hasOwn(payload, 'correlationId') && (typeof payload.correlationId !== 'string' || !payload.correlationId.trim())) throw new Error('provider_prepare_invalid')
+  return { planHash, ...(Object.hasOwn(payload, 'correlationId') ? { correlationId: payload.correlationId as string } : {}) }
 }
 
 class McpGatewayTransport implements CapabilityTransport {
@@ -28,11 +69,13 @@ class McpGatewayTransport implements CapabilityTransport {
     return response.json()
   }
 
-  async prepare(input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) {
-    const result = await this.call('prepare_action', { capability_id: input.capabilityId, intent: input.intent, input: { expectedState: input.expectedState } }) as { planHash?: string; execution_plan_ref?: string; correlationId?: string }
-    const planHash = result.planHash || result.execution_plan_ref
-    if (!planHash) throw new Error('provider_plan_hash_missing')
-    return { planHash, correlationId: result.correlationId }
+  async prepare(input: CapabilityPrepareInput) {
+    const result = await this.call('prepare_action', {
+      capability_id: input.capabilityId,
+      intent: input.intent,
+      input: { expectedState: input.expectedState, ...(input.context ? { context: input.context } : {}) },
+    })
+    return preparedPlan(result)
   }
 
   approve(planHash: string, auditReason: string) {
@@ -48,9 +91,9 @@ class PreviewTransport implements CapabilityTransport {
   private state: Record<string, unknown> = { healthScore: 48, renewalRisk: 'high', state: 'active' }
   private readonly plans = new Map<string, { intent: string; expectedState: Record<string, unknown> }>()
 
-  async prepare(input: { capabilityId: string; intent: string; expectedState: Record<string, unknown> }) {
+  async prepare(input: CapabilityPrepareInput) {
     const planHash = `sha256:${createHash('sha256').update(JSON.stringify(input)).digest('hex')}`
-    this.plans.set(planHash, { intent: input.intent, expectedState: input.expectedState })
+    this.plans.set(planHash, { intent: input.intent, expectedState: structuredClone(input.expectedState) })
     return { planHash, correlationId: `preview_${planHash.slice(7, 15)}` }
   }
 
@@ -69,7 +112,7 @@ class PreviewTransport implements CapabilityTransport {
 const previewTransport = new PreviewTransport()
 
 export function createCapabilityTransport(request?: Request): CapabilityTransport {
-  if (process.env.GOVERNED_EXECUTION_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1') return previewTransport
+  if (isGovernedExecutionPreview()) return previewTransport
   const baseUrl = process.env.SPINE_GATEWAY_URL?.replace(/\/$/, '')
   if (!baseUrl || (process.env.NODE_ENV === 'production' && !baseUrl.startsWith('https://'))) throw new Error('capability_transport_unavailable')
   const bearer = request?.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null

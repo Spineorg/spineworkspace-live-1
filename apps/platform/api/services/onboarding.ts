@@ -27,8 +27,8 @@ export async function freezeOnboardingPlan(input: OnboardingInput, request: Requ
   const planHash = `sha256:${createHash("sha256").update(JSON.stringify({ version: "spine-onboarding-plan.v1", ...normalized })).digest("hex")}`;
   const plan: OnboardingPlan = {
     ...normalized, version: "spine-onboarding-plan.v1", planHash, state: "plan_frozen", provisioned: false,
-    runtimeProfileVerified: Boolean(principal), createdAt: new Date().toISOString(),
-    note: principal ? "Verified scope is frozen. Platform execution and independent readback are still required." : "Preview plan only. Requested profile is not verified identity or authority. One Auth and Platform provisioning are required before workspace creation.",
+    runtimeProfileVerified: Boolean(principal && principal.tenantId === scope.tenantId && principal.workspaceId === scope.workspaceId), createdAt: new Date().toISOString(),
+    note: principal && principal.tenantId === scope.tenantId && principal.workspaceId === scope.workspaceId ? "Signed identity scope matches the frozen plan. Current membership and execution authority are still required." : "Preview plan only. Requested profile is not verified identity or authority. One Auth and Platform provisioning are required before workspace creation.",
   };
   await getStore().put(plan);
   return plan;
@@ -65,19 +65,7 @@ export async function provisionOnboarding(planHash: string, request: Request) {
   if (principal.tenantId !== scope.tenantId || principal.workspaceId !== scope.workspaceId) {
     return { state: "runtime_scope_mismatch" as const, planHash, provisioned: false, reason: "onboarding_scope_mismatch" };
   }
-  const scopedPlan = { ...plan, ...scope };
-  const provisioningUrl = process.env.PLATFORM_PROVISIONING_URL;
-  if (!provisioningUrl) return { state: "unavailable" as const, planHash, provisioned: false, reason: "platform_provisioning_not_configured" };
-  try {
-    const response = await fetch(provisioningUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json", authorization: request.headers.get("authorization") ?? "", "idempotency-key": plan.planHash, "x-spine-plan-hash": plan.planHash },
-      body: JSON.stringify({ version: plan.version, plan: scopedPlan }), signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) return { state: "failed" as const, planHash, provisioned: false, reason: "platform_provisioning_rejected", status: response.status };
-    const execution = await response.json() as Record<string, unknown>;
-    return { state: "executed_unverified" as const, planHash, provisioned: false, status: response.status, execution, readbackRequired: true, note: "A provisioning response is not a reconciled workspace. Independent readback remains required." };
-  } catch {
-    return { state: "unavailable" as const, planHash, provisioned: false, reason: "platform_provisioning_request_failed" };
-  }
+  // A global provisioning URL is not a human decision over an authorized binding.
+  // No reviewed onboarding execution-authority adapter is configured here.
+  return { state: "unavailable" as const, planHash, provisioned: false, reason: "onboarding_execution_authority_unconfigured" };
 }

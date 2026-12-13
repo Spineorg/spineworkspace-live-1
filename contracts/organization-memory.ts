@@ -26,7 +26,14 @@ export type OrganizationMemoryEvent = {
   connectionId: string
   evidence: MemoryEvidence
   correlationId: string
+  /** Historical event identifier/digest; never infer approval from this field. */
   planHash: string
+  /** Explicit governed plan provenance; absent on unapproved or legacy events. */
+  approvedPlanHash?: string
+  /** Store-generated digest binding the event, scope and explicit provenance. */
+  eventHash?: string
+  /** Server-owned append-once origin, when the event was written with one. */
+  originEventId?: string
   occurredAt: string
   payload: {
     name: string
@@ -41,7 +48,7 @@ export type OrganizationMemoryEvent = {
   }
 }
 
-export type OrganizationMemoryEventInput = Omit<OrganizationMemoryEvent, 'id' | 'revision' | 'occurredAt'> & {
+export type OrganizationMemoryEventInput = Omit<OrganizationMemoryEvent, 'id' | 'revision' | 'occurredAt' | 'eventHash' | 'originEventId'> & {
   occurredAt?: string
 }
 
@@ -56,6 +63,9 @@ export type OrganizationConnectorProjection = {
   dispatched: boolean
   revision: number
   addedAt: string
+  approvedPlanHash?: string
+  eventHash?: string
+  originEventId?: string
 }
 
 export type OrganizationMemoryProjection = {

@@ -1,76 +1,53 @@
-image: node:22
-
-definitions:
-  steps:
-    - step: &validate-runtime
-        name: Build and test workspace
-        clone:
-          depth: full
-        caches:
-          - node
-        script:
-          - corepack enable
-          - npx --yes pnpm@9.15.9 install --ignore-scripts
-          - if [ "${RUN_SECRET_BIND:-0}" = "1" ]; then node tools/bind-secrets.mjs; fi
-          - npx --yes pnpm@9.15.9 build
-          - npx --yes pnpm@9.15.9 test
-        artifacts:
-          - release/**
-    - step: &validate-evidence
-        name: Security and release evidence
-        clone:
-          depth: full
-        script:
-          - corepack enable
-          - npx --yes pnpm@9.15.9 install --ignore-scripts
-          - npx --yes pnpm@9.15.9 audit --audit-level low
-          - node tools/sync-skills.mjs --check
-          - node tools/release.mjs --check
-          - node tools/sbom.mjs
-          - node tools/replit-config.mjs
-          - node tools/replit-deploy-check.mjs
-          - node tools/deploy.mjs --check
-          - node infra/gcp/tests/check-foundation.mjs
-        artifacts:
-          - release/**
-
+# Staged, custom-only verification. No automatic branch, tag, PR or deploy jobs.
+# Owner must approve exact seed verification or accepted private primary phase and SHA.
+image: node:22-bookworm
+clone:
+  depth: full
+options:
+  max-time: 35
 pipelines:
-  default:
-    - parallel:
-        - step: *validate-runtime
-        - step: *validate-evidence
   custom:
-    buildx-cloud:
+    private-platform:
+      - variables:
+          - name: REVIEWED_COMMIT_SHA
+            description: Exact reviewed seed SHA before cutover or owner-reviewed Bitbucket SHA after acceptance
       - step:
-          name: Build and publish multi-platform image
-          image: docker:cli
-          trigger: manual
-          services:
-            - docker
+          name: Frozen dependency and source checks
           script:
-            - ': "${DOCKER_ACCOUNT:?DOCKER_ACCOUNT is required}"'
-            - ': "${CLOUD_BUILDER_NAME:?CLOUD_BUILDER_NAME is required}"'
-            - ': "${DOCKER_ACCESS_TOKEN:?DOCKER_ACCESS_TOKEN is required}"'
-            - ': "${BITBUCKET_REPO_SLUG:?BITBUCKET_REPO_SLUG is required}"'
-            - echo "$DOCKER_ACCESS_TOKEN" | docker login --username "$DOCKER_ACCOUNT" --password-stdin
-            - BUILDER_NAME="cloud-${DOCKER_ACCOUNT}-${CLOUD_BUILDER_NAME}"
-            - if ! docker buildx inspect "$BUILDER_NAME" >/dev/null 2>&1; then docker buildx create --use --driver cloud "${DOCKER_ACCOUNT}/${CLOUD_BUILDER_NAME}"; else docker buildx use "$BUILDER_NAME"; fi
-            - IMAGE_NAME="${DOCKER_IMAGE_NAME:-$BITBUCKET_REPO_SLUG}"
-            - docker buildx build --platform linux/amd64,linux/arm64 --push --tag "$IMAGE_NAME" .
-          # Manual trigger is the registry publication approval. No local Docker build or deployment is performed.
-
-    mirror-github:
+            - node tools/mirror/assert-bitbucket-runner.mjs
+            - node -e "if(process.versions.node.split('.')[0]!=='22')process.exit(1)"
+            - apt-get update
+            - apt-get install --yes --no-install-recommends python3-venv
+            - python3 -m venv /tmp/spine-ci-tools
+            - /tmp/spine-ci-tools/bin/pip install uv==0.13.9 PyYAML==6.0.3
+            - export PATH=/tmp/spine-ci-tools/bin:$PATH
+            - export UV_FROZEN=true
+            - npm install --global pnpm@9.15.9
+            - pnpm install --frozen-lockfile --ignore-scripts
+            - pnpm audit --audit-level moderate
+            - node --test tests/mirror*.mjs tests/ci-contracts.test.mjs tests/buildx-pipeline.test.mjs tests/domain-activation-review.test.mjs
+            - pnpm build
+            - pnpm --filter @spineworkspace/platform exec tsc --noEmit -p tsconfig.server.json
+            - pnpm test
+            - pnpm --filter @spineworkspace/knowledge test
       - step:
-          name: Reconcile and mirror verified source to GitHub
-          trigger: manual
-          clone:
-            depth: full
+          name: Disposable MySQL and Platform Docker smoke
+          image: docker:27.5.1-cli
+          services: [docker]
           script:
-            - git config user.name "Spine Platform Team"
-            - git config user.email "platform@local"
-            - git remote remove github 2>/dev/null || true
-            - git remote add github https://github.com/SpineInnovTech/spineworkspace-live-1.git
-            - git fetch github main
-            - git merge --allow-unrelated-histories -s ours github/main -m "Reconcile GitHub mirror with verified Bitbucket tree"
-            - GIT_TERMINAL_PROMPT=0 git -c http.extraHeader="Authorization: Bearer ${GITHUB_TOKEN}" push https://github.com/SpineInnovTech/spineworkspace-live-1.git HEAD:main
-          # Manual trigger is the release approval. No deployment or production activation occurs here.
+            - apk add --no-cache nodejs git
+            - node -e "if(process.versions.node.split('.')[0]!=='22')process.exit(1)"
+            - node tools/mirror/assert-bitbucket-runner.mjs
+            - export RUN_DOCKER_SMOKE=1
+            - export SMOKE_DOCKER_HOST=tcp://localhost:2375
+            - node tests/docker-runtime-smoke.mjs
+          artifacts:
+            upload:
+              - name: docker-smoke-evidence
+                type: scoped
+                paths: [test-results/docker-smoke/**]
+                capture-on: always
+definitions:
+  services:
+    docker:
+      memory: 3072

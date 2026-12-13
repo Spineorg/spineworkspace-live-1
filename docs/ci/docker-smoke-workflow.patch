@@ -1,0 +1,81 @@
+diff --git a/.github/workflows/docker-smoke.yml b/.github/workflows/docker-smoke.yml
+new file mode 100644
+--- /dev/null
++++ b/.github/workflows/docker-smoke.yml
+@@ -0,0 +1,61 @@
++name: Non-production Docker smoke
++on:
++  pull_request:
++    branches: [main]
++    paths:
++      - '.github/workflows/docker-smoke.yml'
++      - '.dockerignore'
++      - 'infra/docker/Dockerfile.ci'
++      - 'infra/docker/docker-compose.ci.yml'
++      - 'tests/docker-runtime-smoke.mjs'
++      - 'tests/ci-contracts.test.mjs'
++      - 'tools/ci/**'
++      - 'apps/platform/**'
++      - 'packages/**'
++      - 'services/**'
++      - 'package.json'
++      - 'pnpm-lock.yaml'
++      - 'pnpm-workspace.yaml'
++  workflow_dispatch:
++permissions:
++  contents: read
++concurrency:
++  group: docker-smoke-${{ github.event.pull_request.number || github.ref }}
++  cancel-in-progress: false
++jobs:
++  docker-smoke:
++    if: github.repository == 'SpineInnovTech/spineworkspace-live-1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
++    runs-on: ubuntu-24.04
++    timeout-minutes: 35
++    env:
++      CI: 'true'
++      SMOKE_EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          ref: ${{ github.event.pull_request.head.sha || github.sha }}
++          persist-credentials: false
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 22
++      - name: Confirm repository and exact revision
++        run: |
++          test "$GITHUB_REPOSITORY" = SpineInnovTech/spineworkspace-live-1
++          test "$(git rev-parse HEAD)" = "$SMOKE_EXPECTED_SHA"
++          git diff --exit-code
++          docker version
++          docker compose version
++      - name: Check smoke harness contracts
++        run: node --test tests/ci-contracts.test.mjs
++      - name: Build, migrate, probe and clean disposable Docker stack
++        env:
++          RUN_DOCKER_SMOKE: '1'
++        run: node tests/docker-runtime-smoke.mjs
++      - name: Upload smoke evidence even on failure
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: docker-smoke-${{ github.run_id }}-${{ github.run_attempt }}
++          path: test-results/docker-smoke/
++          if-no-files-found: error
++          retention-days: 7
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -14,9 +14,9 @@
+         with:
+           node-version: 22
+       - name: Install dependencies
+-        run: npx --yes pnpm@9.15.9 install --ignore-scripts
++        run: npx --yes pnpm@9.15.9 install --frozen-lockfile --ignore-scripts
+       - name: Dependency security audit
+-        run: npx --yes pnpm@9.15.9 audit --audit-level low
++        run: npx --yes pnpm@9.15.9 audit --audit-level moderate
+       - name: Contract tests
+         run: node --test tests/contracts.test.mjs
+       - name: Build applications and services

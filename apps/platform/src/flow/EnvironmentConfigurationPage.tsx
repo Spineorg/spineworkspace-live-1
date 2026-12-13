@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { CheckCircle2, RefreshCw } from "lucide-react";
 import { trpc } from "../providers/trpc";
+import { getSessionToken } from "../providers/auth";
+import { workbenchPlatformUrl } from "../workbench/api-origin";
 import { Button, DefinitionList, Metric, Notice, PageHeader, Panel, Pill, Tabs } from "./ui";
 
 type ProfileId = "development" | "customer_zero" | "external";
@@ -23,8 +25,15 @@ export function EnvironmentConfigurationPage() {
   const checkReadiness = async () => {
     setChecking(true);
     try {
-      const response = await fetch("/api/health/ready", { headers: { accept: "application/json" } });
-      setReadiness(await response.json());
+      const token = await getSessionToken();
+      const headers = new Headers({ accept: "application/json" });
+      if (token) headers.set("authorization", `Bearer ${token}`);
+      const response = await fetch(`${workbenchPlatformUrl}/api/health/ready`, { headers, credentials: "same-origin", cache: "no-store" });
+      const result: unknown = await response.json();
+      if (!result || typeof result !== "object" || Array.isArray(result) || !("ready" in result) || typeof result.ready !== "boolean" ||
+        !("status" in result) || typeof result.status !== "string" || !("evidence" in result) || typeof result.evidence !== "string" ||
+        (!response.ok && !(response.status === 503 && result.ready === false))) throw new Error("readiness_unavailable");
+      setReadiness(result as Record<string, unknown>);
     } catch {
       setReadiness({ status: "unavailable", ready: false, evidence: "request_failed" });
     } finally {

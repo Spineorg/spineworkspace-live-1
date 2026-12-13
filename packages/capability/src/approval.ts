@@ -55,12 +55,14 @@ export type ApprovalFailureCode =
   | "connection_mismatch";
 
 export class ApprovalError extends Error {
+  readonly code: ApprovalFailureCode;
   constructor(
-    readonly code: ApprovalFailureCode,
+    code: ApprovalFailureCode,
     message: string
   ) {
     super(message);
     this.name = "ApprovalError";
+    this.code = code;
   }
 }
 
@@ -84,7 +86,7 @@ export class InMemoryReplayStore implements ApprovalReplayStore {
   }
 }
 
-async function hmacKey(secret: string): Promise<CryptoKey> {
+async function hmacKey(secret: string) {
   return crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
