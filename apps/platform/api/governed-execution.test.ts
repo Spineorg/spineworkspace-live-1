@@ -121,19 +121,11 @@ describe('governed connector execution', () => {
 })
 
 describe('independent readback mismatch', () => {
-  it('does not reconcile an empty expectation against an empty readback', async () => {
-    const before = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
-    const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: {}, createdBy: 'test-approver', intent: 'Suspend binding' })
-    vi.spyOn(createCapabilityTransport(), 'read').mockResolvedValue({})
-
-    const result = await approveGovernedAction(scope, prepared.plan.planHash, 'Reviewed with no expected-state assertions', 'test-approver')
-
-    expect(result.state).toBe('readback_failed')
-    expect(result.receipt.stage).toBe('readback_failed')
-    expect(result.receipt.canonicalVersion).toBeNull()
-    expect(result.projection).toBeUndefined()
-    expect(result.audit.readback).toBe('mismatch')
-    expect((await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)).revision).toBe(before.revision)
+  it('rejects an empty operation expectation before provider preparation', async () => {
+    const prepare = vi.spyOn(createCapabilityTransport(), 'prepare')
+    await expect(prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: {}, createdBy: 'test-approver', intent: 'Suspend binding' })).rejects.toThrow('readback_plan_invalid:')
+    expect(prepare).not.toHaveBeenCalled()
+    expect(await listExecutionReceipts(scope.tenantId, scope.workspaceId)).toEqual([])
   })
 
   it('fails reconciliation and leaves canonical memory unchanged', async () => {
@@ -145,7 +137,7 @@ describe('independent readback mismatch', () => {
       }
       if (request.url === '/api/v1/spine-network/tools/approve_action') {
         response.writeHead(200, { 'content-type': 'application/json' })
-        response.end(JSON.stringify({ state: 'executed_unverified', dispatched: true }))
+        response.end(JSON.stringify({ state: 'executed_unverified', dispatched: true, planHash: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' }))
         return
       }
       if (request.url === '/api/v1/spine-network/tools/get_entity_detail') {
@@ -159,6 +151,9 @@ describe('independent readback mismatch', () => {
     await once(server, 'listening')
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('Mismatch fixture did not bind')
+    const store = createGovernedExecutionStore()
+    const fixture = await store.getBinding(scope.tenantId, scope.workspaceId, 'conn_salesforce_revenue')
+    await store.putBinding({ ...fixture!, lifecycleStage: 'authorized' })
     process.env.GOVERNED_EXECUTION_PREVIEW = '0'
     process.env.SPINE_GATEWAY_URL = `http://127.0.0.1:${address.port}`
 

@@ -12,7 +12,7 @@ export async function listPublishedListings() {
   return createMarketplaceRegistryStore().listListings()
 }
 
-export async function prepareMarketplacePublication(input: { tenantId: string; workspaceId: string; listing: MarketplaceListing; actor: string }) {
+export async function prepareMarketplacePublication(input: { tenantId: string; workspaceId: string; listing: MarketplaceListing; actor: string }, request?: Request) {
   const manifest = input.listing.manifest
   const calculatedChecksum = `sha256:${createHash('sha256').update(JSON.stringify(manifest)).digest('hex')}`
   if (input.listing.checksum !== calculatedChecksum) throw new Error('checksum_mismatch')
@@ -25,14 +25,14 @@ export async function prepareMarketplacePublication(input: { tenantId: string; w
     expectedState: { state: 'published', checksum: calculatedChecksum },
     createdBy: input.actor,
     intent: `Publish ${input.listing.providerId}@${input.listing.version}`,
-  })
+  }, request)
 }
 
 export async function approveMarketplacePublication(scope: { tenantId: string; workspaceId: string }, planHash: string, auditReason: string, actor: string, request?: Request) {
   return approveGovernedAction(scope, planHash, auditReason, actor, request)
 }
 
-export async function prepareMarketplaceActivation(input: { tenantId: string; workspaceId: string; listingId: string; actor: string }) {
+export async function prepareMarketplaceActivation(input: { tenantId: string; workspaceId: string; listingId: string; actor: string }, request?: Request) {
   const registry = createMarketplaceRegistryStore()
   const listing = await registry.getListing(input.listingId)
   if (!listing) throw new Error('listing_not_published')
@@ -49,7 +49,7 @@ export async function prepareMarketplaceActivation(input: { tenantId: string; wo
     expectedState: { state: 'enabled' },
     createdBy: input.actor,
     intent: `Activate ${listing.providerId} for workspace ${input.workspaceId}`,
-  })
+  }, request)
 }
 
 export async function approveMarketplaceActivation(scope: { tenantId: string; workspaceId: string }, planHash: string, auditReason: string, actor: string, request?: Request) {

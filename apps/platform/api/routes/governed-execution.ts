@@ -35,7 +35,7 @@ export async function scopeFor(request: Request): Promise<Scope | { error: strin
 
 function failure(c: Context, error: unknown) {
   const reason = error instanceof Error ? error.message : 'governed_execution_failed'
-  const status = reason === 'binding_not_found' || reason === 'plan_not_found' || reason === 'execution_receipt_not_found' ? 404 : reason === 'binding_not_authorized' ? 403 : reason === 'plan_hash_conflict' || reason === 'plan_not_approvable' ? 409 : reason === 'audit_reason_required' ? 400 : 503
+  const status = reason === 'binding_not_found' || reason === 'plan_not_found' || reason === 'execution_receipt_not_found' ? 404 : reason === 'binding_not_authorized' || reason === 'binding_operation_mismatch' || reason === 'sample_evidence_not_authorized' ? 403 : reason === 'plan_hash_conflict' || reason === 'plan_not_approvable' || reason === 'execution_claim_pending' || reason === 'execution_outcome_unknown' ? 409 : reason === 'audit_reason_required' || reason.startsWith('readback_plan_invalid:') ? 400 : 503
   return c.json({ state: 'failed', reason, reconciled: false }, status)
 }
 
@@ -96,7 +96,7 @@ governedExecutionRoutes.post('/proposals', bodyLimit({ maxSize: 64 * 1024, onErr
   const input = proposalSchema.safeParse(await c.req.json().catch(() => null))
   if (!input.success) return c.json({ state: 'invalid_params', issues: input.error.issues.map(issue => ({ path: issue.path, message: issue.message })) }, 400)
   try {
-    const result = await prepareGovernedAction({ ...input.data, tenantId: scope.tenantId, workspaceId: scope.workspaceId, createdBy: scope.actor })
+    const result = await prepareGovernedAction({ ...input.data, tenantId: scope.tenantId, workspaceId: scope.workspaceId, createdBy: scope.actor }, c.req.raw)
     return c.json(result, 201)
   } catch (error) { return failure(c, error) }
 })
