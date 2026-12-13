@@ -110,7 +110,7 @@ async function getScopedPlan(
 export async function getExecutionReceipt(scope: ExecutionScope, planHash: string) {
   const store = createGovernedExecutionStore()
   await getScopedPlan(store, scope, planHash)
-  const receipt = await store.getReceipt(planHash)
+  const receipt = await store.getReceipt(scope, planHash)
   if (!receipt) throw new Error('execution_receipt_not_found')
   return receipt
 }
@@ -123,7 +123,7 @@ export async function approveGovernedAction(scope: ExecutionScope, planHash: str
   const binding = await store.getBinding(plan.tenantId, plan.workspaceId, plan.bindingId)
   if (!binding) throw new Error('binding_not_found')
   assertBindingAuthorized(binding, plan.operation)
-  const existingReceipt = await store.getReceipt(planHash)
+  const existingReceipt = await store.getReceipt(scope, planHash)
   // A retry can read or repair local projections, but can never dispatch again.
   if (existingReceipt) return verifyGovernedReadback(scope, planHash, approvedBy, request)
   if (plan.state !== 'proposal' && plan.state !== 'approved') throw new Error('execution_claim_pending')
@@ -141,16 +141,16 @@ export async function approveGovernedAction(scope: ExecutionScope, planHash: str
   }
   // Persist intent before calling the provider. An error after this point is
   // ambiguous: the claim is deliberately never released or redispatched.
-  await store.putReceipt(executingReceipt)
+  await store.putReceipt(scope, executingReceipt)
   const transport = createCapabilityTransport(request)
   const providerReceipt = await transport.approve(planHash, approvedPlan.auditReason)
   const acknowledgedReceipt = { ...executingReceipt, providerReceipt }
   if (!hasDispatchAcknowledgement(acknowledgedReceipt)) {
     const failed = { ...acknowledgedReceipt, stage: 'execution_failed' as const }
-    await store.putReceipt(failed)
+    await store.putReceipt(scope, failed)
     return { state: 'execution_failed', planHash, receipt: failed, audit: { planHash, correlationId: plan.correlationId, approver: approvedPlan.approvedBy, readback: 'not_observed' } }
   }
-  await store.putReceipt(acknowledgedReceipt)
+  await store.putReceipt(scope, acknowledgedReceipt)
   if (plan.operation === 'marketplace.connection.publish') {
     await createMarketplaceRegistryStore().publishListing({
       id: String(plan.payload.id), providerId: String(plan.payload.providerId),
@@ -164,6 +164,7 @@ export async function approveGovernedAction(scope: ExecutionScope, planHash: str
 
 async function finishReconciliation(plan: GovernedActionPlan, binding: TenantConnectorBinding, receipt: GovernedExecutionReceipt): Promise<GovernedExecutionResult> {
   const store = createGovernedExecutionStore()
+  const scope = { tenantId: plan.tenantId, workspaceId: plan.workspaceId }
   const planHash = plan.planHash
   const sample = receipt.evidence === 'development_sample'
   if (plan.operation === 'connector.binding.activate') {
@@ -187,7 +188,7 @@ async function finishReconciliation(plan: GovernedActionPlan, binding: TenantCon
     },
   })
   await store.appendSync({ originEventId: `${planHash}:projection`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'outbound', state: 'projection_refreshed', planHash })
-  const finalReceipt = await store.putReceipt({ ...receipt, stage: 'reconciled' as const })
+  const finalReceipt = await store.putReceipt(scope, { ...receipt, stage: 'reconciled' as const })
   return { state: 'reconciled', planHash, receipt: finalReceipt,
     projection: await getOrganizationMemoryProjection(plan.tenantId, plan.workspaceId),
     audit: { planHash, correlationId: plan.correlationId, approver: plan.approvedBy ?? '', readback: sample ? 'matched_sample' : 'matched' },
@@ -198,7 +199,7 @@ export async function verifyGovernedReadback(scope: ExecutionScope, planHash: st
   const store = createGovernedExecutionStore()
   const plan = await getScopedPlan(store, scope, planHash)
   assertReadbackPlan(plan)
-  const receipt = await store.getReceipt(planHash)
+  const receipt = await store.getReceipt(scope, planHash)
   if (!receipt) throw new Error('execution_receipt_not_found')
   if (!receipt.providerReceipt) throw new Error('execution_outcome_unknown')
   if (!hasDispatchAcknowledgement(receipt)) {
@@ -223,7 +224,7 @@ export async function verifyGovernedReadback(scope: ExecutionScope, planHash: st
     updatedAt: recovering ? receipt.updatedAt : new Date().toISOString(),
   }
   // Save verification before projection; save reconciliation only after it.
-  const checkpoint = await store.putReceipt(verifiedReceipt)
+  const checkpoint = await store.putReceipt(scope, verifiedReceipt)
   const checkpointMatched = (checkpoint.stage === 'verifying_readback' || checkpoint.stage === 'reconciled') && matchGovernedReadback(plan, checkpoint.independentReadback, checkpoint.providerReceipt, options).matched
   await store.appendSync({ originEventId: `${planHash}:readback:${checkpointMatched ? 'matched' : 'mismatch'}`, tenantId: plan.tenantId, workspaceId: plan.workspaceId, providerId: binding.providerId, connectionId: binding.id, direction: 'inbound', state: checkpointMatched ? 'provider_readback_matched' : 'provider_readback_mismatch', planHash })
   if (!checkpointMatched) return { state: 'readback_failed', planHash, receipt: checkpoint, audit: { planHash, correlationId: plan.correlationId, approver: plan.approvedBy ?? actor, readback: 'mismatch' } }

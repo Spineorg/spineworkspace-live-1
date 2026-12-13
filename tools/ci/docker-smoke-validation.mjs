@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export const migrationFiles = [
   '0001_initial.sql', '0002_seed.sql', '0003_living_memory.sql',
   '0004_governed_execution.sql', '0005_marketplace_onboarding.sql',
-  '0006_billing.sql', '0007_fabric.sql',
+  '0006_billing.sql', '0007_fabric.sql', '0008_governed_execution_receipts.sql',
 ];
 
 export function expectedTables(sqlFiles) {

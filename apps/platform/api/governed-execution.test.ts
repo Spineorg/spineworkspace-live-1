@@ -83,7 +83,7 @@ describe('governed connector execution', () => {
 
     expect(dispatch).not.toHaveBeenCalled()
     expect((await store.getPlan(prepared.plan.planHash))?.state).toBe('proposal')
-    expect(await store.getReceipt(prepared.plan.planHash)).toBeNull()
+    expect(await store.getReceipt(scope, prepared.plan.planHash)).toBeNull()
     expect((await store.listSync(scope.tenantId, scope.workspaceId)).map(event => event.state)).toEqual(['proposal_created'])
   })
 

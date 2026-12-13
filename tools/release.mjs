@@ -25,6 +25,8 @@ const manifestFor = profile => {
       compiledBinding: compiled.checksum,
       databaseMigration: fileDigest('packages/database/migrations/0001_initial.sql'),
       databaseSeed: fileDigest('packages/database/migrations/0002_seed.sql'),
+      governedReceiptsMySQLMigration: fileDigest('packages/database/migrations/0008_governed_execution_receipts.sql'),
+      governedReceiptsPostgresMigration: fileDigest('packages/database/migrations/replit/0004_governed_execution_receipts.sql'),
       modelRoutes: fileDigest('packages/models.dev/src/catalog.ts'),
       agentRegistry: fileDigest('packages/agents/src/registry.ts'),
       roleDomains: fileDigest('contracts/role-domains.ts'),

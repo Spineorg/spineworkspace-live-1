@@ -333,7 +333,7 @@ export async function executeCloudflareAction(scope: { tenantId: string; workspa
     await store.appendSync({ originEventId: `${planHash}:${receipt.stage === 'execution_failed' ? 'execution_failed' : 'readback'}`, tenantId: scope.tenantId, workspaceId: scope.workspaceId, providerId: 'cloudflare', connectionId: plan.bindingId, direction: 'inbound', state: receipt.stage === 'execution_failed' ? 'execution_failed' : 'provider_readback_mismatch', planHash })
     return { state: receipt.stage, planHash, receipt, readback: receipt.stage === 'execution_failed' ? 'not_observed' : 'mismatch' }
   }
-  const existing = await store.getReceipt(planHash)
+  const existing = await store.getReceipt(scope, planHash)
   if (existing) {
     if (existing.stage === 'reconciled') return finish(existing)
     throw new Error('execution_recovery_required')
@@ -346,7 +346,7 @@ export async function executeCloudflareAction(scope: { tenantId: string; workspa
   const executing: GovernedExecutionReceipt = {
     id: `exe_${randomUUID()}`, planHash, provider: 'cloudflare', idempotencyKey: planHash, stage: 'executing', evidence: 'observed', providerReceipt: null, independentReadback: null, canonicalVersion: null, createdAt: timestamp, updatedAt: timestamp,
   }
-  const claimedReceipt = await store.putReceipt(executing)
+  const claimedReceipt = await store.putReceipt(scope, executing)
   if (claimedReceipt.stage !== 'executing') return finish(claimedReceipt)
 
   let providerReceipt: unknown = null
@@ -368,10 +368,10 @@ export async function executeCloudflareAction(scope: { tenantId: string; workspa
     }
     const { matched } = matchGovernedReadback(plan, independentReadback, providerReceipt, { allowDevelopmentSample: false })
     const receipt: GovernedExecutionReceipt = { ...executing, stage: matched ? 'reconciled' : 'readback_failed', providerReceipt, independentReadback, updatedAt: new Date().toISOString() }
-    finalReceipt = await store.putReceipt(receipt)
+    finalReceipt = await store.putReceipt(scope, receipt)
   } catch (error) {
     const receipt: GovernedExecutionReceipt = { ...executing, stage: 'execution_failed', providerReceipt, independentReadback, updatedAt: new Date().toISOString() }
-    finalReceipt = await store.putReceipt(receipt)
+    finalReceipt = await store.putReceipt(scope, receipt)
   }
   return finish(finalReceipt)
 }
