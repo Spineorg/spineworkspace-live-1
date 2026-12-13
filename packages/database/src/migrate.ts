@@ -16,7 +16,7 @@ export async function migrateDatabase(profile: RuntimeProfile) {
     if (Number(rows[0]?.acquired) !== 1) throw new Error('database_migration_lock_unavailable')
     locked = true
     for (const statement of statements) { await connection.query(statement); applied++ }
-    for (const filename of ['0002_seed.sql', '0003_living_memory.sql', '0004_governed_execution.sql', '0005_marketplace_onboarding.sql', '0006_billing.sql', '0007_fabric.sql', '0008_governed_execution_receipts.sql']) {
+    for (const filename of ['0002_seed.sql', '0003_living_memory.sql', '0004_governed_execution.sql', '0005_marketplace_onboarding.sql', '0006_billing.sql', '0007_fabric.sql', '0008_governed_execution_receipts.sql', '0009_knowledge.sql']) {
       const sql = await migrationSql(filename)
       const seedStatements = sql.split(/;\s*(?:\r?\n|$)/).map(item => item.trim()).filter(Boolean)
       for (const statement of seedStatements) { await connection.query(statement); applied++ }

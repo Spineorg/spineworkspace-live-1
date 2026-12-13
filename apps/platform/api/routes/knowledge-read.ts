@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import type { KnowledgeAuthority } from '../../../../services/knowledge/src/knowledge-authority'
+import type { KnowledgeAuthority } from '../../../../services/knowledge/src/authority-contract'
 import { SearchService } from '../../../../services/knowledge/src/search/service'
 import { knowledgeReadTools } from '../../../../services/knowledge/src/search/versioned-read'
 import type { VersionedKnowledgeStore } from '../../../../services/knowledge/src/sync/contracts'

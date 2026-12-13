@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { developmentOrganizationProfile } from '../../../../contracts/organization-memory-seed'
 import { addOrganizationConnector, getOrganizationMemoryProjection } from '../services/organization-memory'
-import { resolveOneAuthPrincipal } from '../services/one-auth'
+import { resolveCurrentAuthority, type CurrentMembershipResolver } from '../services/current-authority'
 import { workbenchCors } from '../lib/workbench-cors'
 
 const connectorSchema = z.object({
@@ -12,25 +12,26 @@ const connectorSchema = z.object({
   scope: z.enum(['Organization', 'Workspace', 'User']),
 })
 
-type ResolvedScope = { tenantId: string; workspaceId: string } | { error: string }
+type ResolvedScope = { tenantId: string; workspaceId: string } | { error: string; status: 401 | 403 | 503 }
+export type OrganizationMemoryRouteOptions = { membership?: CurrentMembershipResolver }
 
-async function resolveScope(request: Request): Promise<ResolvedScope> {
-  if (process.env.ORGANIZATION_MEMORY_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1' && process.env.NODE_ENV !== 'production') {
+async function resolveScope(request: Request, options: OrganizationMemoryRouteOptions, write = false): Promise<ResolvedScope> {
+  if (!options.membership && process.env.ORGANIZATION_MEMORY_PREVIEW === '1' && process.env.REPLIT_DEPLOYMENT !== '1' && process.env.NODE_ENV !== 'production') {
     return { tenantId: developmentOrganizationProfile.tenantId, workspaceId: developmentOrganizationProfile.workspaceId }
   }
-  const { principal, reason } = await resolveOneAuthPrincipal(request)
-  if (!principal) return { error: reason ?? 'one_auth_required' }
-  if (!principal.tenantId || !principal.workspaceId) return { error: 'runtime_scope_required' }
-  return { tenantId: principal.tenantId, workspaceId: principal.workspaceId }
+  const current = await resolveCurrentAuthority(request, options.membership, write ? 'work:write' : 'work:read', write)
+  if (!current.ok) return { error: current.code, status: current.status }
+  return { tenantId: current.actor.tenantId, workspaceId: current.context.workspaceId! }
 }
 
-export const organizationMemoryRoutes = new Hono()
+export function createOrganizationMemoryRoutes(options: OrganizationMemoryRouteOptions = {}) {
+const organizationMemoryRoutes = new Hono()
 
 organizationMemoryRoutes.use('*', workbenchCors)
 
 organizationMemoryRoutes.get('/projection', async c => {
-  const scope = await resolveScope(c.req.raw)
-  if ('error' in scope) return c.json({ state: scope.error === 'one_auth_not_configured' ? 'configuration_required' : 'authentication_required', reason: scope.error }, scope.error === 'one_auth_not_configured' ? 503 : 401)
+  const scope = await resolveScope(c.req.raw, options)
+  if ('error' in scope) return c.json({ state: scope.status === 503 ? 'configuration_required' : 'authorization_required', reason: scope.error }, scope.status)
   try {
     const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
     return c.json(projection)
@@ -41,8 +42,8 @@ organizationMemoryRoutes.get('/projection', async c => {
 })
 
 organizationMemoryRoutes.post('/connectors', bodyLimit({ maxSize: 64 * 1024, onError: c => c.body(null, 413) }), async c => {
-  const scope = await resolveScope(c.req.raw)
-  if ('error' in scope) return c.json({ state: scope.error === 'one_auth_not_configured' ? 'configuration_required' : 'authentication_required', reason: scope.error }, scope.error === 'one_auth_not_configured' ? 503 : 401)
+  const scope = await resolveScope(c.req.raw, options, true)
+  if ('error' in scope) return c.json({ state: scope.status === 503 ? 'configuration_required' : 'authorization_required', reason: scope.error }, scope.status)
   const parsed = connectorSchema.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) return c.json({ state: 'invalid_params', issues: parsed.error.issues.map(issue => ({ path: issue.path, message: issue.message })) }, 400)
   try {
@@ -53,3 +54,8 @@ organizationMemoryRoutes.post('/connectors', bodyLimit({ maxSize: 64 * 1024, onE
     return c.json({ state: reason === 'organization_profile_not_found' ? 'not_found' : 'configuration_required', reason }, reason === 'organization_profile_not_found' ? 404 : 503)
   }
 })
+
+return organizationMemoryRoutes
+}
+
+export const organizationMemoryRoutes = createOrganizationMemoryRoutes()

@@ -1,9 +1,11 @@
+import type { readVersionedKnowledge } from '../../../services/knowledge/src/search/versioned-read'
+type SharedKnowledgeRead = Awaited<ReturnType<typeof readVersionedKnowledge>>
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createKnowledgeReadRoutes, type KnowledgeAuthorityResult } from './routes/knowledge-read'
-import type { KnowledgeAuthority } from '../../../services/knowledge/src/knowledge-authority'
+import type { KnowledgeAuthority } from '../../../services/knowledge/src/authority-contract'
 import type { KnowledgeRecord, VersionedKnowledgeStore } from '../../../services/knowledge/src/sync/contracts'
 import * as oneAuth from '../../../services/mcp-connector/src/auth'
 import { callTool } from '../../../services/mcp-connector/src/handlers'
@@ -72,7 +74,7 @@ describe('shared Platform and active Node MCP knowledge reads', () => {
       const initialStore = new JsonFixtureKnowledgeStore(path)
       expect(await applySyncPage(initialStore, { source, fromPosition: 0, throughPosition: 10, complete: true, events: [first] })).toEqual({ applied: 1, duplicates: 0, stale: 0 })
       const initialApp = createKnowledgeReadRoutes({ resolveAuthority, store: initialStore })
-      const initial = await (await platformRead(initialApp, 'get_decisions')).json()
+      const initial = await (await platformRead(initialApp, 'get_decisions')).json() as SharedKnowledgeRead
       expect(initial.records.map((item: { revision: number }) => item.revision)).toEqual([1])
 
       const restartedStore = new JsonFixtureKnowledgeStore(path)
@@ -84,7 +86,7 @@ describe('shared Platform and active Node MCP knowledge reads', () => {
       const readStore = new JsonFixtureKnowledgeStore(path)
       const app = createKnowledgeReadRoutes({ resolveAuthority, store: readStore })
       for (const [tool, args] of tools) {
-        const direct = await (await platformRead(app, tool, args)).json()
+        const direct = await (await platformRead(app, tool, args)).json() as SharedKnowledgeRead
         expect(direct.records).toHaveLength(1)
         expect(direct.records[0]).toMatchObject({ id: 'synced', revision: 2, provenance: { sourceRevision: '2' } })
         expect(direct.revision).not.toBe(initial.revision)
@@ -101,17 +103,17 @@ describe('shared Platform and active Node MCP knowledge reads', () => {
 
   it.each(tools)('returns the same latest authorized revision through %s', async (tool, args) => {
     const app = createKnowledgeReadRoutes({ resolveAuthority, store })
-    const first = await (await platformRead(app, tool, args)).json()
-    expect(first.records.map((item: KnowledgeRecord) => item.revision)).toEqual([1, 1])
+    const first = await (await platformRead(app, tool, args)).json() as SharedKnowledgeRead
+    expect(first.records.map((item) => item.revision)).toEqual([1, 1])
     records = records.map(item => ({ ...item, revision: 2, text: 'Renewal updated in synthetic fixture.', provenance: { ...item.provenance, sourceRevision: '2' } }))
     const response = await platformRead(app, tool, args)
-    const direct = await response.json()
+    const direct = await response.json() as SharedKnowledgeRead
     const mcp = await mcpRead(app, tool, args)
     expect(response.status).toBe(200)
     expect(direct.version).toBe('spine-knowledge-read.v1')
     expect(direct.evidence).toBe('synthetic_fixture')
-    expect(direct.records.map((item: KnowledgeRecord) => item.revision)).toEqual([2, 2])
-    expect(direct.records.every((item: KnowledgeRecord) => item.provenance.sourceRevision === '2')).toBe(true)
+    expect(direct.records.map((item) => item.revision)).toEqual([2, 2])
+    expect(direct.records.every((item) => item.provenance.sourceRevision === '2')).toBe(true)
     expect(mcp.error).toBeUndefined()
     expect(mcp.result?.data).toEqual(direct)
     expect(mcp.result?.receipt).toMatchObject({ evidence: 'gateway_response', executionState: 'not_requested', dispatched: false })
@@ -131,8 +133,8 @@ describe('shared Platform and active Node MCP knowledge reads', () => {
     )
     const app = createKnowledgeReadRoutes({ resolveAuthority, store })
     for (const [tool, args] of tools) {
-      const direct = await (await platformRead(app, tool, args)).json()
-      expect(direct.records.map((item: KnowledgeRecord) => item.id).sort()).toEqual(['organization', 'personal'])
+      const direct = await (await platformRead(app, tool, args)).json() as SharedKnowledgeRead
+      expect(direct.records.map((item) => item.id).sort()).toEqual(['organization', 'personal'])
       expect((await mcpRead(app, tool, args)).result?.data).toEqual(direct)
     }
   })
@@ -140,12 +142,12 @@ describe('shared Platform and active Node MCP knowledge reads', () => {
   it('applies memory scope and category without accepting identity overrides', async () => {
     records.push(record('note', { category: 'memory' }))
     const app = createKnowledgeReadRoutes({ resolveAuthority, store })
-    const personal = await (await platformRead(app, 'get_permitted_memory', { scope: 'personal', category: 'decision' })).json()
-    expect(personal.records.map((item: KnowledgeRecord) => item.id)).toEqual(['personal'])
-    const organization = await (await platformRead(app, 'get_permitted_memory', { scope: 'org', category: 'memory' })).json()
-    expect(organization.records.map((item: KnowledgeRecord) => item.id)).toEqual(['note'])
-    const decisions = await (await platformRead(app, 'get_decisions')).json()
-    expect(decisions.records.every((item: KnowledgeRecord) => item.category === 'decision')).toBe(true)
+    const personal = await (await platformRead(app, 'get_permitted_memory', { scope: 'personal', category: 'decision' })).json() as SharedKnowledgeRead
+    expect(personal.records.map((item) => item.id)).toEqual(['personal'])
+    const organization = await (await platformRead(app, 'get_permitted_memory', { scope: 'org', category: 'memory' })).json() as SharedKnowledgeRead
+    expect(organization.records.map((item) => item.id)).toEqual(['note'])
+    const decisions = await (await platformRead(app, 'get_decisions')).json() as SharedKnowledgeRead
+    expect(decisions.records.every((item) => item.category === 'decision')).toBe(true)
     const forged = await platformRead(app, 'get_permitted_memory', { tenantId: 'other-tenant' })
     expect(forged.status).toBe(400)
     expect((await mcpRead(app, 'get_permitted_memory', { tenantId: 'other-tenant' })).error?.code).toBe('invalid_params')

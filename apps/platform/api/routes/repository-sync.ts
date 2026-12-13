@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { SOURCE_REVIEW_ROLES } from '../../../../services/knowledge/src/knowledge-authority'
+import { SOURCE_REVIEW_ROLES } from '../../../../services/knowledge/src/authority-contract'
 import type { KnowledgeSource, VersionedKnowledgeStore } from '../../../../services/knowledge/src/sync/contracts'
 import { applySyncPage, getResumePosition, reconcileLateEvents } from '../../../../services/knowledge/src/sync/service'
 import type { RepositorySource } from '../../../../tools/knowledge/repository-source.mjs'
@@ -17,6 +17,7 @@ export type RepositorySourceRegistration = {
 export type RepositorySyncOptions = {
   resolveAuthority?: KnowledgeReadOptions['resolveAuthority']
   store?: VersionedKnowledgeStore
+  storeFor?: (source: KnowledgeSource) => VersionedKnowledgeStore | Promise<VersionedKnowledgeStore>
   sources?: RepositorySourceRegistration[]
 }
 const headSha = z.string().regex(/^[a-f0-9]{40}$/)
@@ -52,7 +53,8 @@ export function createRepositorySyncRoutes(options: RepositorySyncOptions = {}) 
     try {
       const grant = await authorize()
       if (!grant.ok) return c.json({ error: grant.code }, grant.status)
-      if (!options.store) return c.json({ error: 'knowledge_store_unconfigured' }, 503)
+      const store = options.storeFor ? await options.storeFor(grant.registration.source) : options.store
+      if (!store) return c.json({ error: 'knowledge_store_unconfigured' }, 503)
       const body: unknown = await c.req.json().catch(() => null)
       const parsed = (operation === 'sync' ? syncInput : reconcileInput).safeParse(body)
       if (!parsed.success) return c.json({ error: 'invalid_params' }, 400)
@@ -62,7 +64,7 @@ export function createRepositorySyncRoutes(options: RepositorySyncOptions = {}) 
       if (source.manifest.source.tenantId !== expectedScope.tenantId || source.manifest.source.workspaceId !== expectedScope.workspaceId || source.manifest.source.sourceId !== expectedScope.sourceId) {
         return c.json({ error: 'repository_scope_mismatch' }, 503)
       }
-      const saved = await options.store.transaction(({ state }) => state.checkpoints.find(item =>
+      const saved = await store.transaction(({ state }) => state.checkpoints.find(item =>
         item.tenantId === expectedScope.tenantId && item.workspaceId === expectedScope.workspaceId && item.sourceId === expectedScope.sourceId))
       // Old pages remain replayable by the retry engine. An interactive sync may
       // not advertise a rewound branch snapshot as its current source state.
@@ -77,7 +79,7 @@ export function createRepositorySyncRoutes(options: RepositorySyncOptions = {}) 
       let pages = 0
       if (operation === 'sync') {
         const input = syncInput.parse(parsed.data)
-        let fromPosition = (await getResumePosition(options.store, expectedScope, input.overlap)).fromPosition
+        let fromPosition = (await getResumePosition(store, expectedScope, input.overlap)).fromPosition
         do {
           const page = await source.readPage({ fromPosition, pageSize: input.pageSize })
           if (page.source.tenantId !== expectedScope.tenantId || page.source.workspaceId !== expectedScope.workspaceId || page.source.sourceId !== expectedScope.sourceId ||
@@ -86,7 +88,7 @@ export function createRepositorySyncRoutes(options: RepositorySyncOptions = {}) 
             return c.json({ error: 'repository_page_binding_mismatch' }, 503)
           }
           if (!(await recheck())) return c.json({ error: 'repository_sync_forbidden' }, 403)
-          const applied = await applySyncPage(options.store, page)
+          const applied = await applySyncPage(store, page)
           for (const key of ['applied', 'duplicates', 'stale'] as const) counts[key] += applied[key]
           pages++
           if (page.throughPosition <= fromPosition) break
@@ -96,12 +98,12 @@ export function createRepositorySyncRoutes(options: RepositorySyncOptions = {}) 
         const input = reconcileInput.parse(parsed.data)
         const events = await source.reconcile({ positions: input.positions })
         if (!(await recheck())) return c.json({ error: 'repository_sync_forbidden' }, 403)
-        counts = await reconcileLateEvents(options.store, expectedScope, events, {
+        counts = await reconcileLateEvents(store, expectedScope, events, {
           sourceFingerprint: source.manifest.configFingerprint,
           sourceHistory: { headSha: source.manifest.headSha, commits: source.manifest.commits },
         })
       }
-      const checkpoint = await getResumePosition(options.store, expectedScope, 0)
+      const checkpoint = await getResumePosition(store, expectedScope, 0)
       return c.json({ state: 'synchronized', evidence: 'local_repository_fixture', sourceId: expectedScope.sourceId,
         headSha: source.manifest.headSha, checkpoint: checkpoint.highWatermark, pages, ...counts,
         snapshotComplete: checkpoint.highWatermark === source.manifest.commits.length,

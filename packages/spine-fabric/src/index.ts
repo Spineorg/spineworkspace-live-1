@@ -141,7 +141,7 @@ export function buildSpineFabricProjection(input: { tenantId: string; workspaceI
       { revision: 1, eventType: 'fixture.seeded' as const, evidence: 'synthetic_fixture' as const, providerDispatched: false as const },
       ...runs.map((run, index) => ({ revision: index + 2, eventType: 'agentic.run.recorded' as const, evidence: 'synthetic_fixture' as const, providerDispatched: false as const })),
     ].slice(-30),
-    storageAdapters: ['organization_memory_events', 'sync_journal_events', 'governed_action_plans', 'governed_execution_receipts', 'execution_receipts', 'tenant_connector_bindings', 'jsonb_payloads', 'object_storage_manifests', 'projection_indexes'],
+    storageAdapters: ['organization_memory_events', 'sync_journal_events', 'governed_action_plans', 'governed_execution_receipts', 'knowledge_store_state', 'knowledge_record_versions', 'knowledge_event_receipts', 'knowledge_source_checkpoints', 'knowledge_retry_jobs', 'knowledge_delivery_jobs', 'execution_receipts', 'tenant_connector_bindings', 'jsonb_payloads', 'object_storage_manifests', 'projection_indexes'],
     boundaries: {
       crossWorkspaceMemory: 'denied',
       aiToCanonicalWrite: 'denied',
