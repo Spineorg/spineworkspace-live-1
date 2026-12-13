@@ -4,7 +4,7 @@
  * Canonical types for the Projection Engine and Workbench command bus.
  *
  * These types define the contract between the platform Projection Engine and
- * every surface (platform Workbench, MCP channel fallback, plugin host) that
+ * every surface (Human Workbench, MCP channel fallback, plugin host) that
  * consumes projections or issues commands. No surface should define these
  * types locally — import from this package.
  *

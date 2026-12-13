@@ -29,7 +29,7 @@ describe("shared session codec", () => {
     const encoded = await codec.encode(await state());
     expect(await codec.decode(encoded, "Bearer other")).toBeNull();
 
-    const otherPurpose = createSessionCodec({ secret: SECRET, purpose: "platform-workbench-session-v1" });
+    const otherPurpose = createSessionCodec({ secret: SECRET, purpose: "human-workbench-session-v1" });
     expect(await otherPurpose.decode(encoded, "Bearer token-1")).toBeNull();
 
     expect(await codec.decode(encoded.replace(/.$/, "A"), "Bearer token-1")).toBeNull();

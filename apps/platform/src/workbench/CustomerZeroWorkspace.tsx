@@ -163,7 +163,7 @@ function CZTopBar({ activeView, onViewChange }: { activeView: CZView; onViewChan
         })}
       </nav>
       <button className="cz-legacy-link" onClick={() => { window.location.hash = '#/workbench' }}>
-        <ArrowLeft size={14} />Role Workbench
+        <ArrowLeft size={14} />Human Workbench
       </button>
     </header>
   )

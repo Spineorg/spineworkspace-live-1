@@ -191,7 +191,7 @@ export default function App() {
       case 'login': return <OneAuthPage />
       case 'accept-invite': return <InvitationPage />
       case 'workspace-handoff': return <WorkspaceHandoffPage />
-      case 'workbench': return <Suspense fallback={<div className="flow-page">Loading Workbench…</div>}><WorkbenchAppLazy /></Suspense>
+      case 'workbench': return <Suspense fallback={<div className="flow-page">Loading Human Workbench…</div>}><WorkbenchAppLazy /></Suspense>
       case 'customer-zero': return <Suspense fallback={<div className="flow-page">Loading Customer Zero…</div>}><CustomerZeroWorkspaceLazy /></Suspense>
       case 'work-dashboard': return <WorkDashboardPage />
       default: return <GenericModulePage routeId={routeId} />

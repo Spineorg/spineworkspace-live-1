@@ -45,7 +45,7 @@ These are defaults for IntegrateWise's own operation. Customer environments can 
 
 | Capability | Default application or tool | Integration route and ownership | Decision and boundary |
 |---|---|---|---|
-| Founder and organization work | Kimi Work + Spine Workbench | Authenticated public Spine MCP, APIs, and Workbench projections | Use for goals, decisions, reviews, and governed proposals—not direct canonical writes. |
+| Founder and organization work | Kimi Work + Human Workbench | Authenticated public Spine MCP, APIs, and Workbench projections | Use for goals, decisions, reviews, and governed proposals—not direct canonical writes. |
 | Engineering assistance | Kimi Code + GitHub | GitHub official integration where approved; repository webhooks and API for canonical evidence | Keep code, reviews, releases, and SBOMs in GitHub. Agent-generated changes use pull requests. |
 | Internal CRM and GTM | **HubSpot** | Existing registry-defined route; choose managed OAuth or verified official interface after review | Lean internal CRM. Do not also run Salesforce as an internal CRM. |
 | Enterprise CRM reference | **Salesforce** | Priority custom Spine connector plus managed OAuth where suitable | First enterprise reference connector because of domain expertise and target customers. It is not a second internal CRM. |
