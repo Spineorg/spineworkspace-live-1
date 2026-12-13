@@ -90,6 +90,43 @@ Of the 24 source files the atlas cites, 20 are present. The 4 missing are:
 - `packages/database` and the Platform API carry MySQL and Postgres paths, and the Docker, DigitalOcean and self-hosted targets are MySQL-first.
 - Choose one canonical store before porting further. The atlas says Neon Postgres.
 
+### 4.1 The atlas walkthroughs against this repository
+
+The atlas walks through two journeys (`#walkthrough`). Each step names the capability, interface, service, package, infrastructure and build phase that carries it. Below, each step is checked against this repository; ❌ marks a service whose code exists only in `spineworkspace-live` and runs there as a live Worker.
+
+**Account renewal** (15 steps, Account A-42):
+
+| # | Step | Phase | Services named | Here |
+|---|---|---|---|---|
+| 1 | Sign in and choose an organization | 01 Service management | One Auth (Clerk), One Access resolver, Gateway | One Auth ✅ Gateway ✅ · One Access ❌ |
+| 2 | Choose the tools | 03 Connector setup | Connector Marketplace, Installation service | ✅ |
+| 3 | Authorize the connection | 03 Connector setup | Integration Manager, connector runtime, capability policy, tenant MCP Pool | ✅ ✅ ✅ · MCP Pool ❌ |
+| 4 | Activate the mapping | 02 Base schema | Activation Hub, API Gateway, configuration versions, Schema AI | ✅ · Schema AI ❌ (the atlas notes it still needs integration) |
+| 5 | Collect the records | 04 Ingress & Loader | Webhook ingress, Loader, Connector Sync | ✅ ✅ · Connector Sync ❌ |
+| 6 | Clean and validate | 05 Normalization | Normalizer | ✅ |
+| 7 | Link the evidence | 07 Evidence linking | Knowledge service | ✅ |
+| 8 | Calculate the signal | 06 KPI pipelines | Signals service | ❌ |
+| 9 | Build shared context | 08 Spine Fabric | Pipeline writer to Neon Postgres | ✅ |
+| 10 | Open the right view | 09 Projections | Entity360, Projection Engine, Gateway | ✅ |
+| 11 | Ask Twin and save a decision | 10 Twin & Work | Agent runtime, Context Fetch, Spine Network MCP | MCP ✅ (29 tools) · Agent runtime ❌ · Context Fetch ❌ |
+| 12 | Resume after an update | 10 Twin & Work | Continuity assembler | ✅ |
+| 13 | Review the proposed action | 11 Governed action | Govern, human approval screen | ✅ (approve and reject) |
+| 14 | Send the approved change | 11 Governed action | Hermes through the tenant's authorized adapter | Hermes ✅ · adapter route through the MCP Pool ❌ |
+| 15 | Verify and refresh | 12 Reconciliation | Hermes readback, re-ingest, projection invalidation | ✅ ✅ · Projection invalidation ❌ |
+
+**Founder Ops** (6 steps, Customer Zero, overdue invoices):
+
+| # | Step | Here |
+|---|---|---|
+| 1 | Select the first view (Clerk sign-in, role, permitted domains; Founder Ops for Customer Zero) | ✅ Customer Zero is `iw-customer-zero` |
+| 2 | Connect HubSpot, Zoho Books and Jira through the tenant MCP Pool | Connectors ✅ · MCP Pool ❌ |
+| 3 | Review cash at risk (invoices linked to the deal's Account ID) | ✅ |
+| 4 | Review Twin's proposal (a frozen Jira task) | Governed prepare and freeze ✅ · Twin ❌ |
+| 5 | Verify the write (execute once, read back, reconcile) | ✅ · the tenant connector route needs the MCP Pool ❌ |
+| 6 | Resume in Claude through Spine Network MCP | ✅ |
+
+**Result.** Both journeys run through every phase except where they need eight services that are not yet here: One Access, MCP Pool, Schema AI, Connector Sync, Signals, the Agent runtime (Twin), Context Fetch and projection invalidation. The MCP Pool and Twin break both journeys, so they come first in the port order in section 9.
+
 ## 5. Parity with `spineworkspace-live`
 
 | | Old | This repo |
