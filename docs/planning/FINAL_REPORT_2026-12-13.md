@@ -27,10 +27,10 @@ This report consolidates the design round, the runtime decisions and the source 
 | Docs app build | `next build` passes with local UI primitives, inlined tokens and React 19 |
 | Workbench build | `vite build` passes |
 | Root build | `pnpm build` passes, including `build-root.mjs` |
+| Root test | `pnpm test` passes (140 tests) |
 
 ### 1.2 Not yet proven
 
-- Root `pnpm test` for the recovered set (see §7).
 - Any Cloudflare deployment, binding or health probe.
 - Any Neon migration against a live database identity at an exact commit.
 - Any Clerk sign-in, external tenant onboarding, or cross-tenant denial test.
@@ -222,6 +222,7 @@ No provider secret enters the browser, a client bundle, a log, or a frontend rep
 - The estate declaration validates; all applications, portable surfaces and services are listed with an explicit portability state.
 - Release, deploy and skills gates pass.
 - Docs and Workbench build.
+- Root build and the full test gate pass.
 - The decision register is consistent with the runtime, repository and application decisions.
 
 Not proven: deployments, bindings, health probes, live database migration, Clerk onboarding, provider readback, reconciliation, marketplace publication, and any end-to-end governed action.
