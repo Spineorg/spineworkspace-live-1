@@ -34,11 +34,23 @@ test('Droplet uses authenticated source archives and restricted SSH', () => {
   assert(droplet.includes('source_addresses = [var.admin_cidr]'))
 })
 
-test('development secret binding uses the selected Infisical environment', () => {
-  const source = read('tools/bind-secrets.mjs')
-  assert(source.includes('getSecrets({ token, projectId, environment })'))
-  assert(!source.includes("environment: 'prod' }"))
-  assert(source.includes("RUNTIME_PROFILE: environment === 'dev' ? 'development' : 'external'"))
+test('development secret binding uses the selected Infisical environment', async () => {
+  const { composeEnvironment } = await import('../tools/bind-secrets.mjs')
+  const secrets = [
+    { secretKey: 'DATABASE_URL', secretValue: 'mysql://spine:db-password@db.internal:3306/spine' },
+    { secretKey: 'JWKS_URL', secretValue: 'https://auth.example.test/jwks' },
+    { secretKey: 'BETTER_AUTH_SECRET', secretValue: 'auth-secret' },
+    { secretKey: 'GH_TOKEN', secretValue: 'github-token' },
+  ]
+  const development = composeEnvironment(secrets, 'dev')
+  assert.equal(development.production.RUNTIME_PROFILE, 'development')
+  assert.equal(development.production.DATABASE_URL, 'mysql://spine:db-password@db.internal:3306/spine')
+  assert.equal(development.production.ONE_AUTH_JWKS_URL, 'https://auth.example.test/jwks')
+  assert.equal(development.production.GITHUB_TOKEN, 'github-token')
+  assert.equal(development.production.MYSQL_USER, 'spine')
+  assert.equal(development.production.MYSQL_DATABASE, 'spine')
+  assert.equal(development.platform.APP_SECRET, 'auth-secret')
+  assert.equal(composeEnvironment(secrets, 'prod').production.RUNTIME_PROFILE, 'external')
 })
 
 test('AWS database credentials use Secrets Manager and Cloudflare validates placeholders', () => {

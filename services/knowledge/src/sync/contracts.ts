@@ -39,7 +39,7 @@ export type KnowledgeRecord = z.infer<typeof knowledgeRecordSchema>;
 const syntheticVerificationSchema = z.strictObject({ kind: z.literal("synthetic_fixture"), verified: z.literal(true), fixtureId: identifier });
 const repositoryVerificationSchema = z.strictObject({
   kind: z.literal("local_repository"), verified: z.literal(true),
-  repository: z.literal("SpineInnovTech/spineworkspace-live-1"),
+  repository: z.literal("Spineorg/spineworkspace-live-1"),
   commitSha: z.string().regex(/^[a-f0-9]{40}$/),
   blobSha: z.string().regex(/^[a-f0-9]{40}$/).nullable(),
   contentSha256: z.string().regex(/^[a-f0-9]{64}$/),
