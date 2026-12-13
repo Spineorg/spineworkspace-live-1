@@ -75,7 +75,18 @@ test('configured separate API origin receives tRPC, readiness and administration
   const bundle = await buildWorkbenchFixtureBundle({ apiOrigin, surface: 'environment' })
   frontend.get('/fixture/workbench.js', c => c.body(bundle, 200, { 'content-type': 'text/javascript' }))
   const administrationBundle = await buildWorkbenchFixtureBundle({ apiOrigin, surface: 'administration' })
-  frontend.get('/fixture/administration', c => c.html(workbenchFixtureHtml.replace('/fixture/workbench.js', '/fixture/administration.js')))
+  frontend.get('/fixture/administration', () => {
+    const html = workbenchFixtureHtml.replace('/fixture/workbench.js', '/fixture/administration.js')
+    const bodyStart = html.indexOf('<body>')
+    const encoder = new TextEncoder()
+    // Reproduce the navigation race deterministically: response headers and
+    // head arrive before body. The browser helper must await this document's
+    // DOMContentLoaded rather than expose an unparsed document to assertions.
+    return new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(encoder.encode(html.slice(0, bodyStart)))
+      setTimeout(() => { controller.enqueue(encoder.encode(html.slice(bodyStart))); controller.close() }, 100)
+    } }), { headers: { 'content-type': 'text/html; charset=UTF-8' } })
+  })
   frontend.get('/fixture/administration.js', c => c.body(administrationBundle, 200, { 'content-type': 'text/javascript' }))
   const frontendOrigin = await serve(frontend)
   process.env.WORKBENCH_ORIGINS = frontendOrigin

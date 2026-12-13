@@ -47,13 +47,20 @@ export async function openHeadlessFixture(binary: string, profileDirectory: stri
     })
     let sequence = 0
     const pending = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void }>()
+    const documentReady = new Set<string>()
+    const navigationWaiters = new Map<string, () => void>()
     socket.addEventListener('message', event => {
       const message = JSON.parse(String(event.data))
+      if (message.method === 'Page.lifecycleEvent' && message.params.name === 'DOMContentLoaded') {
+        const navigation = `${message.sessionId}:${message.params.frameId}:${message.params.loaderId}`
+        documentReady.add(navigation)
+        navigationWaiters.get(navigation)?.()
+      }
       if (!message.id) return
       const request = pending.get(message.id)
       if (!request) return
       pending.delete(message.id)
-      if (message.error) request.reject(new Error(`fixture_cdp_error:${message.error.code}`))
+      if (message.error) request.reject(new Error(`fixture_cdp_error:${message.error.code}`, { cause: message.error }))
       else request.resolve(message.result)
     })
     const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<any>((resolve, reject) => {
@@ -65,10 +72,28 @@ export async function openHeadlessFixture(binary: string, profileDirectory: stri
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
     await send('Runtime.enable', {}, sessionId)
-    await send('Page.navigate', { url }, sessionId)
+    await send('Page.enable', {}, sessionId)
+    await send('Page.setLifecycleEventsEnabled', { enabled: true }, sessionId)
+    const navigation = await send('Page.navigate', { url }, sessionId)
+    if (navigation.errorText || !navigation.loaderId) throw new Error('fixture_browser_navigation_failed')
+    const navigationKey = `${sessionId}:${navigation.frameId}:${navigation.loaderId}`
+    // Page.navigate acknowledges the navigation before the response body is
+    // necessarily parsed. Wait for this exact document, never about:blank or
+    // an earlier frame, before allowing callers to inspect its DOM.
+    if (!documentReady.has(navigationKey)) await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        navigationWaiters.delete(navigationKey)
+        reject(new Error('fixture_browser_document_ready_timeout'))
+      }, 10_000)
+      navigationWaiters.set(navigationKey, () => {
+        clearTimeout(timeout)
+        navigationWaiters.delete(navigationKey)
+        resolve()
+      })
+    })
     const evaluate = async (expression: string) => {
       const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
-      if (result.exceptionDetails) throw new Error('fixture_browser_evaluation_failed')
+      if (result.exceptionDetails) throw new Error('fixture_browser_evaluation_failed', { cause: result.exceptionDetails })
       return result.result.value
     }
     return {
