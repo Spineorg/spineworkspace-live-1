@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { executeCloudflareAction, getCloudflareInventory, listCloudflareResources, planCloudflareAction, verifyCloudflareConnection } from './services/cloudflare'
 import type { RuntimePrincipal } from '../contracts/marketplace-bindings/runtime-binding.mjs'
 
@@ -9,6 +9,7 @@ const scope = { tenantId: 'tenant-test', workspaceId: 'workspace-test' }
 const environmentKeys = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_CONTROL_ENABLED', 'CLOUDFLARE_API_BASE_URL', 'CLOUDFLARE_ZONE_ID', 'GOVERNED_EXECUTION_PERSISTENCE', 'ONE_AUTH_JWKS_URL', 'ONE_AUTH_ISSUER', 'ONE_AUTH_AUDIENCE']
 
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const key of environmentKeys) {
     const value = original[key]
     if (value === undefined) delete process.env[key]
@@ -152,5 +153,147 @@ describe('Cloudflare governed actions', () => {
     expect(result.state).toBe('execution_failed')
     expect(result.receipt.stage).toBe('execution_failed')
     expect(result.readback).toBe('not_observed')
+  })
+
+  it.each([{}, { enabled: 'true' }, { enabled: false }, { enabled: true, partial: true }, { enabled: true, complete: false }, { enabled: true, error: 'denied' }, { enabled: true, evidence: 'development_sample' }])('refuses partial, malformed, mismatched or sample Worker readback %j', async readback => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => {
+      if (init?.method === 'POST') { writes++; return { result: { enabled: true } } }
+      if (url.pathname.endsWith('/subdomain')) return { result: writes ? readback : { enabled: false } }
+      return { result: { status: 'active' } }
+    })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    const result = await executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review synthetic setting', fetchImpl)
+    expect(result.state).toBe('readback_failed')
+    expect(result.receipt.canonicalVersion).toBeNull()
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Repeat uncertain attempt', fetchImpl)).rejects.toThrow('execution_recovery_required')
+    expect(writes).toBe(1)
+  })
+
+  it.each(['cloudflare.pages.deployment.retry', 'cloudflare.pages.deployment.rollback'] as const)('requires an explicit mutation and readback deployment identity for %s', async operation => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    for (const receipt of [{}, { id: 'deployment-new' }]) {
+      resetGovernedExecutionPreview()
+      let writes = 0
+      const fetchImpl = apiFetch((url, init) => {
+        if (init?.method === 'POST') { writes++; return { result: receipt } }
+        if (url.pathname.includes('/deployments/')) return { result: {} }
+        return { result: { status: 'active' } }
+      })
+      const prepared = await planCloudflareAction(scope, principal, { operation, projectName: 'pages-one', deploymentId: 'deployment-old' }, fetchImpl)
+      const result = await executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review synthetic deployment', fetchImpl)
+      expect(result.state).toBe('id' in receipt ? 'readback_failed' : 'execution_failed')
+      await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Repeat uncertain deployment', fetchImpl)).rejects.toThrow('execution_recovery_required')
+      expect(writes).toBe(1)
+    }
+  })
+
+  it('rejects malformed persisted Worker assertions before dispatch', async () => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => {
+      if (init?.method === 'POST') writes++
+      return { result: url.pathname.endsWith('/subdomain') ? { enabled: false } : { status: 'active' } }
+    })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    vi.spyOn(createGovernedExecutionStore(), 'getPlan').mockResolvedValue({ ...prepared.plan!, expectedState: {} })
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review invalid persisted plan', fetchImpl)).rejects.toThrow('readback_assertions_invalid')
+    expect(writes).toBe(0)
+  })
+
+  it('rechecks binding authorization before direct dispatch', async () => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => {
+      if (init?.method === 'POST') writes++
+      return { result: url.pathname.endsWith('/subdomain') ? { enabled: false } : { status: 'active' } }
+    })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    const store = createGovernedExecutionStore()
+    const binding = await store.getBinding(scope.tenantId, scope.workspaceId, prepared.plan!.bindingId)
+    await store.putBinding({ ...binding!, lifecycleStage: 'revoked' })
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review revoked binding', fetchImpl)).rejects.toThrow('binding_not_authorized')
+    expect(writes).toBe(0)
+  })
+
+  it('claims direct execution once and revalidates a stored reconciled receipt', async () => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => {
+      if (init?.method === 'POST') { writes++; return { result: { enabled: true } } }
+      return { result: url.pathname.endsWith('/subdomain') ? { enabled: writes > 0 } : { status: 'active' } }
+    })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    const results = await Promise.allSettled([executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'First synthetic approver', fetchImpl), executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Concurrent synthetic approver', fetchImpl)])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(writes).toBe(1)
+    expect((await executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Replay reconciled result', fetchImpl)).state).toBe('reconciled')
+    const store = createGovernedExecutionStore()
+    const receipt = await store.getReceipt(prepared.plan!.planHash)
+    vi.spyOn(store, 'getReceipt').mockResolvedValueOnce({ ...receipt!, independentReadback: {} }).mockResolvedValueOnce({ ...receipt!, evidence: 'development_sample' })
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Replay invalid receipt', fetchImpl)).rejects.toThrow('execution_recovery_required')
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Replay sample receipt', fetchImpl)).rejects.toThrow('execution_recovery_required')
+    expect(writes).toBe(1)
+  })
+
+  it('keeps the claim after a pre-dispatch persistence failure without retrying the provider', async () => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => {
+      if (init?.method === 'POST') writes++
+      return { result: url.pathname.endsWith('/subdomain') ? { enabled: false } : { status: 'active' } }
+    })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    vi.spyOn(createGovernedExecutionStore(), 'putReceipt').mockRejectedValueOnce(new Error('synthetic_receipt_write_failure'))
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Attempt with persistence fault', fetchImpl)).rejects.toThrow('synthetic_receipt_write_failure')
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Retry after persistence fault', fetchImpl)).rejects.toThrow('execution_recovery_required')
+    expect(writes).toBe(0)
+  })
+
+  it('retries a missing journal entry from a validated checkpoint without redispatch', async () => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => {
+      if (init?.method === 'POST') { writes++; return { result: { enabled: true } } }
+      return { result: url.pathname.endsWith('/subdomain') ? { enabled: writes > 0 } : { status: 'active' } }
+    })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    const store = createGovernedExecutionStore()
+    vi.spyOn(store, 'appendSync').mockRejectedValueOnce(new Error('synthetic_journal_failure'))
+    await expect(executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'First attempt with journal fault', fetchImpl)).rejects.toThrow('synthetic_journal_failure')
+    expect((await store.getReceipt(prepared.plan!.planHash))?.stage).toBe('reconciled')
+    expect((await executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Recover journal only', fetchImpl)).state).toBe('reconciled')
+    expect((await store.listSync(scope.tenantId, scope.workspaceId)).filter(event => event.state === 'provider_readback_matched')).toHaveLength(1)
+    expect(writes).toBe(1)
+  })
+
+  it('uses the authoritative persisted receipt when its successful commit acknowledgement is lost', async () => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    let writes = 0
+    const fetchImpl = apiFetch((url, init) => {
+      if (init?.method === 'POST') { writes++; return { result: { enabled: true } } }
+      return { result: url.pathname.endsWith('/subdomain') ? { enabled: writes > 0 } : { status: 'active' } }
+    })
+    const prepared = await planCloudflareAction(scope, principal, { operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true }, fetchImpl)
+    const store = createGovernedExecutionStore()
+    const putReceipt = store.putReceipt.bind(store)
+    vi.spyOn(store, 'putReceipt').mockImplementation(async receipt => {
+      const persisted = await putReceipt(receipt)
+      if (receipt.stage === 'reconciled') throw new Error('synthetic_commit_acknowledgement_lost')
+      return persisted
+    })
+    const result = await executeCloudflareAction(scope, principal, prepared.plan!.planHash, 'Review synthetic setting', fetchImpl)
+    expect(result.state).toBe('reconciled')
+    expect(result.receipt).toEqual(await store.getReceipt(prepared.plan!.planHash))
+    expect(writes).toBe(1)
   })
 })
