@@ -8,7 +8,10 @@ Every coding session in this repository starts with the Architecture Decision Ce
 2. `docs/canonical/adr/README.md` and the ADRs it indexes.
 3. `docs/planning/MASTER_PLAN.md` — the combined plan: decisions, current state, recovery inventory, workstreams and evidence still owed.
 4. `docs/planning/BUILD_SEQUENCE.md` — the binding bottom-to-top build order and acceptance path.
-5. `docs/PROJECT_KNOWLEDGE.md` — repository knowledge and dated amendments.
+5. `docs/canonical/FINAL_ARCHITECTURE.md` — consolidated architecture: repository estate, applications, binding surfaces, Fabric, identity, current-state gap.
+6. `docs/canonical/FINAL_DECISIONS.md` — readable decision index: register state, founder directions pending registration, open decisions, evidence owed.
+7. `docs/canonical/FINAL_INFRASTRUCTURE.md` — runtime, environments, service portability, data stores, delivery, secrets, recovery gaps.
+8. `docs/PROJECT_KNOWLEDGE.md` — repository knowledge and dated amendments.
 
 The Platform UI exposes the same register at **Develop & Consume → Architecture Decisions**.
 
