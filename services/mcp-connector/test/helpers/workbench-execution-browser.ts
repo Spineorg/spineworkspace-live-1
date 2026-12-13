@@ -9,7 +9,7 @@ import { openHeadlessFixture } from './headless-browser'
 
 /** Test-only Clerk hook adapter. Tokens still go through the real HTTP/JWT and
  * current-membership server checks. This is not an external identity proof. */
-export async function buildWorkbenchFixtureBundle(options: { apiOrigin?: string; surface?: 'workbench' | 'environment' } = {}) {
+export async function buildWorkbenchFixtureBundle(options: { apiOrigin?: string; surface?: 'workbench' | 'environment' | 'administration' } = {}) {
   const root = fileURLToPath(new URL('../../../../', import.meta.url))
   const bundle = await build({
     absWorkingDir: root, nodePaths: [join(root, 'apps/platform/node_modules')], bundle: true, write: false,
@@ -46,6 +46,9 @@ export async function buildWorkbenchFixtureBundle(options: { apiOrigin?: string;
       import { TRPCProvider } from './apps/platform/src/providers/trpc';
       import { WorkbenchApp } from './apps/platform/src/workbench/WorkbenchApp';
       import { EnvironmentConfigurationPage } from './apps/platform/src/flow/EnvironmentConfigurationPage';
+      import { MarketplacePage } from './apps/platform/src/flow/MarketplacePage';
+      import { BillingPage } from './apps/platform/src/flow/BillingPage';
+      import { FlowContext } from './apps/platform/src/flow/context';
       function FixtureCacheProbe() {
         const client = useQueryClient();
         useEffect(() => {
@@ -55,7 +58,7 @@ export async function buildWorkbenchFixtureBundle(options: { apiOrigin?: string;
         }, [client]);
         return null;
       }
-      createRoot(document.getElementById('root')).render(<AuthProvider><TRPCProvider><FixtureCacheProbe />${options.surface === 'environment' ? '<EnvironmentConfigurationPage />' : '<WorkbenchApp />'}</TRPCProvider></AuthProvider>);
+      createRoot(document.getElementById('root')).render(<AuthProvider><TRPCProvider><FixtureCacheProbe />${options.surface === 'environment' ? '<EnvironmentConfigurationPage />' : options.surface === 'administration' ? '<FlowContext.Provider value={{ notify() {}, navigate() {}, setSelectedProposalId() {}, setProposals() {} }}><MarketplacePage /><BillingPage /></FlowContext.Provider>' : '<WorkbenchApp />'}</TRPCProvider></AuthProvider>);
     ` },
   })
   return bundle.outputFiles[0].text
