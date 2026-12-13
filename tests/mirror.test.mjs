@@ -8,14 +8,16 @@ import { join } from 'node:path';
 import { SOURCE, validateMapping, verifyDestinationMetadata } from '../tools/mirror/config.mjs';
 import { verifyPushEvent } from '../tools/mirror/webhook.mjs';
 import { MirrorQueue } from '../tools/mirror/queue.mjs';
-import { mirrorEvent, verifyRemoteMapping } from '../tools/mirror/worker.mjs';
+import { mirrorEvent, verifyRemoteMapping, reviewedPipelineSha256 } from '../tools/mirror/worker.mjs';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { drainQueue, createMirrorServer } from '../tools/mirror/server.mjs';
 import { fixtureMapping, fixtureRunner } from '../tools/mirror/testing.mjs';
+import { seedRepository } from '../tools/mirror/seed.mjs';
 import { assertBitbucketRunner, dockerEndpoint } from '../tools/mirror/assert-bitbucket-runner.mjs';
 const secret = 'synthetic-webhook-secret-32-characters-minimum';
 const zero = '0'.repeat(40);
+const reviewedPipeline = readFileSync(new URL('../bitbucket-pipelines.yml', import.meta.url));
 function signed(before, after, patch = {}, deliveryId = 'fixture-delivery-0001') {
   const raw = Buffer.from(JSON.stringify({ repository: { id: SOURCE.id, full_name: SOURCE.fullName, private: true }, ref: 'refs/heads/main', before, after, forced: false, deleted: false, ...patch }));
   const headers = { 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`, 'x-github-event': 'push', 'x-github-delivery': deliveryId };
@@ -26,7 +28,7 @@ function localRepositories(t, cleanup = true) {
   const source = join(dir, 'source'); const destination = join(dir, 'destination.git'); mkdirSync(source); mkdirSync(destination);
   const git = (cwd, args) => { const result = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: 10000, env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'Synthetic fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Synthetic fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' } }); assert.equal(result.status, 0, result.stderr); return result.stdout.trim(); };
   git(source, ['init', '--initial-branch=main', '--template=']); git(destination, ['init', '--bare', '--initial-branch=main', '--template=']);
-  const commit = text => { writeFileSync(join(source, 'fixture.md'), text); git(source, ['add', 'fixture.md']); git(source, ['commit', '-m', 'Synthetic local revision']); return git(source, ['rev-parse', 'HEAD']); };
+  const commit = text => { writeFileSync(join(source, 'fixture.md'), text); writeFileSync(join(source, 'bitbucket-pipelines.yml'), reviewedPipeline); git(source, ['add', 'fixture.md', 'bitbucket-pipelines.yml']); git(source, ['commit', '-m', 'Synthetic local revision']); return git(source, ['rev-parse', 'HEAD']); };
   return { dir, source, destination, git, commit, options: { fixture: { localOnly: true, source, destination } } };
 }
 
@@ -70,6 +72,7 @@ test('durable processing mirrors local commits, replays after restart and skips 
   queue.enqueue(signed(zero, first, {}, 'fixture-delivery-0003').event()); await drainQueue(queue, mapping, r.options);
   const state = JSON.parse(readFileSync(queue.file, 'utf8'));
   assert.equal(state.deliveries[2].result.state, 'superseded');
+  assert(state.deliveries.every(e => e.result.pipelineSha256 === reviewedPipelineSha256));
   assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/main']), second);
   assert.equal(r.git(r.destination, ['for-each-ref', '--format=%(refname)']), 'refs/heads/main');
   assert(state.deliveries.every(e => !('raw' in e) && e.status === 'complete'));
@@ -101,18 +104,19 @@ test('non-ancestor source event is rejected and mapping changes cannot reuse a q
   assert.equal((await drainQueue(queue, mapping, r.options)).state, 'locked');
 });
 
-test('authenticated operation failures never persist credential-like error text', async t => {
+test('Git subprocess failures never persist credential-like error text', async t => {
   const r = localRepositories(t); const mapping = fixtureMapping(); const first = r.commit('first');
   const queue = new MirrorQueue(join(r.dir, 'state'), mapping); queue.enqueue(signed(zero, first).event());
-  const secretMarker = 'SYNTHETIC_SECRET_CANARY';
-  assert.equal((await drainQueue(queue, mapping, { credentials: { githubToken: 'fixture', bitbucketToken: 'fixture', bitbucketUsername: 'fixture' }, fetchImpl: async () => { throw new Error(secretMarker); } })).state, 'held');
+  const secretMarker = 'SYNTHETIC_SECRET_CANARY'; const wrapper = join(r.dir, 'failing-git.cjs');
+  writeFileSync(wrapper, `#!${process.execPath}\nprocess.stderr.write('${secretMarker}');process.exit(1);\n`, { mode: 0o700 });
+  assert.equal((await drainQueue(queue, mapping, { fixture: { ...r.options.fixture, gitExecutable: wrapper } })).state, 'held');
   const raw = readFileSync(queue.file, 'utf8'); assert(!raw.includes(secretMarker)); assert(raw.includes('mirror_processing_failed'));
 });
 
 test('Bitbucket runner binds exact source SHA and mapping without GitHub impersonation', () => {
   const sha = 'a'.repeat(40); const env = fixtureRunner(sha);
-  const proof = assertBitbucketRunner(env, 'linux', sha); assert.equal(proof.sourceRepositoryId, SOURCE.id); assert.match(proof.runUrl, /bitbucket.org/);
-  for (const patch of [{ RUN_MIRROR_CI: '0' }, { BITBUCKET_PROJECT_UUID: env.BITBUCKET_REPO_UUID }, { BITBUCKET_REPO_UUID: env.BITBUCKET_PROJECT_UUID }, { BITBUCKET_BRANCH: 'other' }, { BITBUCKET_TAG: 'v1' }, { GITHUB_ACTIONS: 'true' }, { SMOKE_EXPECTED_SHA: 'b'.repeat(40) }]) assert.throws(() => assertBitbucketRunner({ ...env, ...patch }, 'linux', sha));
+  const proof = assertBitbucketRunner(env, 'linux', sha); assert.equal(proof.initialSourceRepositoryId, SOURCE.id); assert.match(proof.runUrl, /bitbucket.org/);
+  for (const patch of [{ RUN_MIRROR_CI: '0' }, { BITBUCKET_PROJECT_UUID: env.BITBUCKET_REPO_UUID }, { BITBUCKET_REPO_UUID: env.BITBUCKET_PROJECT_UUID }, { BITBUCKET_BRANCH: 'other' }, { BITBUCKET_TAG: 'v1' }, { GITHUB_ACTIONS: 'true' }, { REVIEWED_COMMIT_SHA: 'b'.repeat(40) }]) assert.throws(() => assertBitbucketRunner({ ...env, ...patch }, 'linux', sha));
   assert.throws(() => dockerEndpoint({ SMOKE_DOCKER_HOST: 'tcp://remote.example:2375' }));
   assert.throws(() => dockerEndpoint({ ...env, DOCKER_HOST: 'tcp://remote.example:2375' }));
 });
@@ -173,4 +177,54 @@ test('ingress acknowledges while a real local Git child is running', async t => 
   assert.equal(state.deliveries.length, 2); assert(state.deliveries.every(e => e.status === 'queued'));
   writeFileSync(release, 'release'); await server.shutdown();
   assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/main']), second);
+});
+
+for (const variant of ['missing', 'legacy', 'modified']) {
+  test(`initial seed rejects ${variant} pipeline without changing destination`, async t => {
+    const r = localRepositories(t); const mapping = { ...fixtureMapping(), phase: 'initial-seed' }; const approved = r.commit('reviewed source');
+    const seed = sha => seedRepository(mapping, { sha, ref: 'refs/heads/main', reviewReference: 'owner-reviewed-fixture' }, r.options);
+    await seed(approved);
+    if (variant === 'missing') r.git(r.source, ['rm', 'bitbucket-pipelines.yml']);
+    else {
+      const content = variant === 'legacy' ? 'pipelines:\n  custom:\n    mirror-github:\n      - step:\n          script: [git merge --allow-unrelated-histories -s ours, git push github main]\n    buildx-cloud:\n      - step:\n          script: [docker buildx build --push .]\n' : Buffer.concat([reviewedPipeline, Buffer.from('\n# unreviewed pipeline change\n')]);
+      writeFileSync(join(r.source, 'bitbucket-pipelines.yml'), content); r.git(r.source, ['add', 'bitbucket-pipelines.yml']);
+    }
+    r.git(r.source, ['commit', '-m', 'Synthetic unreviewed pipeline']); const after = r.git(r.source, ['rev-parse', 'HEAD']);
+    await assert.rejects(seed(after), /reviewed_pipeline_/);
+    assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/main']), approved);
+    assert.equal(r.git(r.source, ['rev-parse', 'HEAD']), after);
+  });
+}
+
+test('owner seed permits only empty destination or exact single-ref replay', async t => {
+  const r = localRepositories(t); const mapping = { ...fixtureMapping(), phase: 'initial-seed' }; const first = r.commit('first');
+  const seed = sha => seedRepository(mapping, { sha, ref: 'refs/heads/main', reviewReference: 'owner-reviewed-fixture' }, r.options);
+  const result = await seed(first); assert.equal(result.operation, 'owner_initial_seed'); assert.equal(result.pipelineSha256, reviewedPipelineSha256);
+  assert.equal((await seed(first)).state, 'replayed');
+  const next = r.commit('later commit'); await assert.rejects(seed(next), /seed_destination_not_empty_or_exact_replay/);
+  assert.equal(r.git(r.destination, ['rev-parse', 'refs/heads/main']), first);
+  r.git(r.destination, ['tag', 'unexpected-fixture-tag', first]);
+  await assert.rejects(seed(first), /seed_destination_not_empty_or_exact_replay/);
+  assert.equal(r.git(r.destination, ['rev-parse', 'refs/tags/unexpected-fixture-tag']), first);
+});
+
+test('continuous receiver is closed; seed CI precedes primary acceptance and later Bitbucket commits need no GitHub lookup', async () => {
+  assert.throws(() => createMirrorServer({ mapping: fixtureMapping(), secret }), /continuous_mirroring_disabled/);
+  await assert.rejects(mirrorEvent(fixtureMapping(), { before: zero, after: 'a'.repeat(40), ref: 'refs/heads/main' }), /continuous_mirroring_disabled/);
+  const env = fixtureRunner('a'.repeat(40)); const verification = fixtureMapping();
+  verification.phase = 'seed-verification'; verification.seed = { sha: env.BITBUCKET_COMMIT, ref: 'refs/heads/main', reviewReference: 'owner-reviewed-seed' }; delete verification.cutover;
+  const verified = { ...env, SPINE_MIRROR_MAPPING_JSON: JSON.stringify(verification) };
+  const preCutover = assertBitbucketRunner(verified, 'linux', env.BITBUCKET_COMMIT);
+  assert.equal(preCutover.phase, 'seed-verification'); assert.equal(preCutover.primaryRepository, null);
+  assert.throws(() => assertBitbucketRunner({ ...verified, BITBUCKET_COMMIT: 'b'.repeat(40), REVIEWED_COMMIT_SHA: 'b'.repeat(40) }, 'linux', 'b'.repeat(40)), /exact reviewed seed SHA/);
+  assert.throws(() => validateMapping({ ...fixtureMapping(), cutover: undefined }), /owner_cutover_acceptance_required/);
+  const primary = assertBitbucketRunner({ ...env, BITBUCKET_COMMIT: 'b'.repeat(40), REVIEWED_COMMIT_SHA: 'b'.repeat(40) }, 'linux', 'b'.repeat(40));
+  assert.equal(primary.phase, 'bitbucket-primary'); assert.equal(primary.sha, 'b'.repeat(40));
+});
+
+test('production continuous CLIs refuse startup even when the old activation flag is set', () => {
+  for (const module of ['server.mjs', 'retry.mjs']) {
+    const result = spawnSync(process.execPath, [new URL(`../tools/mirror/${module}`, import.meta.url).pathname], { env: { PATH: process.env.PATH, RUN_ONE_WAY_MIRROR: '1' }, encoding: 'utf8', timeout: 2000 });
+    assert.equal(result.status, 1); assert.match(result.stderr, /continuous_mirroring_disabled/);
+  }
 });

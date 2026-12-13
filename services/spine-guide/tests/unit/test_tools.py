@@ -23,8 +23,8 @@ def test_pipeline_contract_is_declaration_only():
     assert result["automaticPipelines"] == []
     assert len(result["pipelines"]) == 1
     pipeline = result["pipelines"][0]
-    assert (pipeline["name"], pipeline["kind"], pipeline["trigger"]) == ("verified-private-mirror", "custom", "manual")
-    assert pipeline["variables"] == ["SMOKE_EXPECTED_SHA"]
+    assert (pipeline["name"], pipeline["kind"], pipeline["trigger"]) == ("private-platform", "custom", "manual")
+    assert pipeline["variables"] == ["REVIEWED_COMMIT_SHA"]
     source, smoke = pipeline["steps"]
     assert source["image"] == "node:22-bookworm"
     assert smoke["image"] == "docker:27.5.1-cli"

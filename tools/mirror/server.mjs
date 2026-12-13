@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { closeSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validateMapping } from './config.mjs';
@@ -9,6 +9,7 @@ import { MirrorQueue } from './queue.mjs';
 import { mirrorEvent } from './worker.mjs';
 
 export async function drainQueue(queue, mapping, options) {
+  assert.equal(options?.fixture?.localOnly, true, 'continuous_mirroring_disabled');
   const path = join(queue.directory, 'worker.lock'); let lock;
   try { lock = openSync(path, 'wx', 0o600); } catch (error) { if (error.code === 'EEXIST') return { state: 'locked' }; throw error; }
   writeFileSync(lock, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
@@ -22,7 +23,8 @@ export async function drainQueue(queue, mapping, options) {
   } finally { closeSync(lock); unlinkSync(path); }
 }
 export function createMirrorServer({ mapping, stateDirectory, secret, credentials, port = 8789, fixture }) {
-  assert.equal(process.env.RUN_ONE_WAY_MIRROR, '1', 'mirror_activation_required');
+  assert.equal(fixture?.localOnly, true, 'continuous_mirroring_disabled');
+  assert.equal(process.env.RUN_ONE_WAY_MIRROR, '1', 'fixture_activation_required');
   const m = validateMapping(mapping);
   assert(typeof secret === 'string' && secret.length >= 32, 'webhook_secret_required');
   assert(fixture?.localOnly === true || (credentials?.githubToken && credentials?.bitbucketToken && credentials?.bitbucketUsername), 'mirror_credentials_required');
@@ -50,11 +52,5 @@ export function createMirrorServer({ mapping, stateDirectory, secret, credential
   return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const mappingPath = process.env.SPINE_MIRROR_MAPPING_FILE;
-  assert(mappingPath && process.env.SPINE_MIRROR_STATE_DIRECTORY, 'mapping_and_durable_state_paths_required');
-  const server = createMirrorServer({ mapping: JSON.parse(readFileSync(mappingPath, 'utf8')), stateDirectory: process.env.SPINE_MIRROR_STATE_DIRECTORY,
-    secret: process.env.GITHUB_MIRROR_WEBHOOK_SECRET, port: Number(process.env.SPINE_MIRROR_PORT ?? 8789),
-    credentials: { githubToken: process.env.GITHUB_SOURCE_READ_TOKEN, bitbucketToken: process.env.BITBUCKET_MIRROR_WRITE_TOKEN, bitbucketUsername: process.env.BITBUCKET_MIRROR_USERNAME } });
-  let stopping = false;
-  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { if (!stopping) { stopping = true; void server.shutdown().then(() => process.exit(0), () => process.exit(1)); } });
+  throw new Error('continuous_mirroring_disabled; use the reviewed one-shot seed before primary cutover');
 }

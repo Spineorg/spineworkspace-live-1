@@ -11,7 +11,6 @@ import { assertBitbucketRunner, dockerEndpoint } from '../tools/mirror/assert-bi
 import { verifyCleanup, withCleanup } from '../tools/ci/docker-smoke-validation.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const repository = 'SpineInnovTech/spineworkspace-live-1';
 export function redact(text, secrets) {
   return secrets.reduce((result, secret) => result.split(secret).join('[REDACTED]'), String(text ?? ''));
 }
@@ -44,7 +43,7 @@ export async function runSmoke() {
   const fixtureFile = join(temp, 'fixture.env');
   writeFileSync(fixtureFile, `SMOKE_IMAGE=${image}\nSMOKE_SHA=${sha}\nSMOKE_ROOT_PASSWORD=${secrets[0]}\nSMOKE_DB_PASSWORD=${secrets[1]}\n`, { mode: 0o600 });
   const evidence = {
-    result: 'failed', repository, sha, runner, expectedSha: runner.expectedSha, startedAt: new Date().toISOString(),
+    result: 'failed', repository: runner.repository, initialSourceRepository: runner.initialSourceRepository, sha, runner, expectedSha: runner.expectedSha, startedAt: new Date().toISOString(),
     runId: runner.runId, pipelineUuid: runner.pipelineUuid, stepUuid: runner.stepUuid,
     runUrl: runner.runUrl, runnerOS: process.platform,
     project, commands: [], migration: null, proof: null, cleanup: { verified: false },

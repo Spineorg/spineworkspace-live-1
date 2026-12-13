@@ -7,6 +7,7 @@ const slug = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/;
 export function digest(value) { return createHash('sha256').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex'); }
 export function validateMapping(input, { requireEnabled = true } = {}) {
   assert(input && input.version === 1, 'mirror_mapping_version_required');
+  assert(['initial-seed', 'seed-verification', 'bitbucket-primary'].includes(input.phase), 'cutover_phase_required');
   assert.equal(input.source?.fullName, SOURCE.fullName, 'mirror_source_rejected');
   assert.equal(input.source?.id, SOURCE.id, 'mirror_source_id_rejected');
   assert.equal(input.source?.url, SOURCE.url, 'mirror_source_url_rejected');
@@ -28,11 +29,22 @@ export function validateMapping(input, { requireEnabled = true } = {}) {
     assert(typeof ref === 'string' && /^refs\/heads\/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,180}$/.test(ref), 'branch_ref_rejected');
     assert(!ref.includes('..') && !ref.includes('//') && !ref.endsWith('/') && !ref.endsWith('.lock'), 'branch_ref_rejected');
   }
+  if (input.phase === 'seed-verification') {
+    assert.match(input.seed?.sha ?? '', SHA, 'reviewed_seed_sha_required');
+    assert(input.refs.includes(input.seed?.ref), 'reviewed_seed_ref_required');
+    assert(typeof input.seed.reviewReference === 'string' && input.seed.reviewReference.trim().length >= 8, 'reviewed_seed_record_required');
+  }
+  if (input.phase === 'bitbucket-primary') {
+    assert(typeof input.cutover?.reviewReference === 'string' && input.cutover.reviewReference.trim().length >= 8, 'owner_cutover_acceptance_required');
+    assert(typeof input.cutover.acceptedAt === 'string' && Number.isFinite(Date.parse(input.cutover.acceptedAt)), 'cutover_acceptance_time_required');
+    assert.match(input.cutover.verifiedSeedSha ?? '', SHA, 'verified_seed_record_required');
+    assert(typeof input.cutover.verificationRunUrl === 'string' && input.cutover.verificationRunUrl.startsWith(`https://bitbucket.org/${d.fullName}/pipelines/results/`) && /^[1-9]\d*$/.test(input.cutover.verificationRunUrl.split('/').at(-1)), 'verified_seed_run_record_required');
+  }
   return structuredClone(input);
 }
 export function mappingFingerprint(mapping) {
   const m = validateMapping(mapping);
-  return digest({ version: m.version, source: m.source, destination: m.destination, refs: [...m.refs].sort() });
+  return digest({ version: m.version, phase: m.phase, seed: m.seed ?? null, cutover: m.cutover ?? null, source: m.source, destination: m.destination, refs: [...m.refs].sort() });
 }
 export function verifyDestinationMetadata(mapping, body) {
   const d = validateMapping(mapping).destination;

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
-import { SOURCE, SHA, validateMapping, verifyDestinationMetadata } from './config.mjs';
+import { SOURCE, SHA, digest, validateMapping, verifyDestinationMetadata } from './config.mjs';
+
+// Pin once when this reviewed service module starts. No event, mapping, environment
+// or fixture argument can choose a different pipeline policy.
+export const reviewedPipelineSha256 = digest(readFileSync(new URL('../../bitbucket-pipelines.yml', import.meta.url)));
 
 function validateCredentials(credentials) {
   for (const key of ['githubToken', 'bitbucketToken']) assert(typeof credentials[key] === 'string' && /^[A-Za-z0-9_~.+/=-]{1,4096}$/.test(credentials[key]), 'mirror_credential_format_rejected');
@@ -38,8 +42,10 @@ export async function verifyRemoteMapping(mapping, credentials, fetchImpl = fetc
   const authorization = `Basic ${Buffer.from(`${credentials.bitbucketUsername}:${credentials.bitbucketToken}`).toString('base64')}`;
   verifyDestinationMetadata(m, await metadata(`https://api.bitbucket.org/2.0/repositories/${m.destination.fullName}`, authorization, fetchImpl));
 }
-export async function mirrorEvent(mapping, event, { credentials = {}, fetchImpl = fetch, fixture } = {}) {
+export async function mirrorEvent(mapping, event, { credentials = {}, fetchImpl = fetch, fixture, ownerSeed = false } = {}) {
   const m = validateMapping(mapping);
+  assert(fixture?.localOnly === true || ownerSeed === true, 'continuous_mirroring_disabled');
+  if (ownerSeed) assert.equal(m.phase, 'initial-seed', 'initial_seed_phase_required');
   assert(m.refs.includes(event.ref), 'event_ref_not_allowlisted');
   assert.match(event.before ?? '', SHA); assert.match(event.after ?? '', SHA); assert.notEqual(event.after, '0'.repeat(40));
   let source = SOURCE.url; let destination = m.destination.url;
@@ -55,17 +61,21 @@ export async function mirrorEvent(mapping, event, { credentials = {}, fetchImpl 
   const git = async (args, allowFailure = false) => {
     const result = await new Promise((resolveResult, reject) => {
       const child = spawn(fixture?.gitExecutable ?? 'git', args, { cwd: temp, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      let output = ''; let bytes = 0; let killed = false;
+      const chunks = []; let bytes = 0; let killed = false;
       const stop = () => { killed = true; try { process.kill(-child.pid, 'SIGKILL'); } catch {} };
       const timer = setTimeout(stop, 90000);
-      child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > 8 * 1024 * 1024) stop(); else output += chunk.toString('utf8'); });
+      child.stdout.on('data', chunk => { bytes += chunk.length; if (bytes > 8 * 1024 * 1024) stop(); else chunks.push(chunk); });
       child.stderr.on('data', chunk => { bytes += chunk.length; if (bytes > 8 * 1024 * 1024) stop(); });
       child.once('error', () => { clearTimeout(timer); reject(new Error('git_spawn_failed')); });
-      child.once('close', (status, signal) => { clearTimeout(timer); resolveResult({ status: killed ? null : status, signal, output: output.trim() }); });
+      child.once('close', (status, signal) => { clearTimeout(timer); const rawOutput = Buffer.concat(chunks); resolveResult({ status: killed ? null : status, signal, rawOutput, output: rawOutput.toString('utf8').trim() }); });
     });
     commands.push({ command: ['git', ...args], status: result.status, signal: result.signal });
     if (!allowFailure) assert.equal(result.status, 0, `git_${args[0]}_failed`);
     return result;
+  };
+  const assertSeedRefs = async allowEmpty => {
+    const refs = (await git(['ls-remote', '--refs', destination])).output;
+    assert((allowEmpty && refs === '') || refs === `${event.after}\t${event.ref}`, 'seed_destination_not_empty_or_exact_replay');
   };
   const ancestor = async (before, after) => { const r = await git(['merge-base', '--is-ancestor', before, after], true); assert([0, 1].includes(r.status), 'ancestry_unavailable'); return r.status === 0; };
 
@@ -76,6 +86,11 @@ export async function mirrorEvent(mapping, event, { credentials = {}, fetchImpl 
     const head = (await git(['rev-parse', 'refs/mirror/source'])).output;
     assert(await ancestor(event.after, head), 'event_no_longer_in_source_history');
     if (event.before !== '0'.repeat(40)) assert(await ancestor(event.before, event.after), 'source_non_fast_forward_rejected');
+    const pipelineEntry = (await git(['ls-tree', event.after, '--', 'bitbucket-pipelines.yml'])).output;
+    assert(/^100(?:644|755) blob [a-f0-9]{40}\tbitbucket-pipelines\.yml$/.test(pipelineEntry), 'reviewed_pipeline_missing_or_not_regular');
+    const pipeline = await git(['show', `${event.after}:bitbucket-pipelines.yml`]);
+    assert.equal(digest(pipeline.rawOutput), reviewedPipelineSha256, 'reviewed_pipeline_mismatch');
+    if (ownerSeed) await assertSeedRefs(true);
     const advertised = (await git(['ls-remote', '--heads', destination, event.ref])).output;
     let previous = null;
     if (advertised) {
@@ -84,7 +99,10 @@ export async function mirrorEvent(mapping, event, { credentials = {}, fetchImpl 
       await git(['fetch', '--no-tags', '--no-recurse-submodules', destination, `${event.ref}:refs/mirror/destination`]);
       assert.equal((await git(['rev-parse', 'refs/mirror/destination'])).output, previous, 'destination_changed_during_read');
       assert(await ancestor(previous, head), 'destination_outside_source_history');
-      if (previous === event.after || await ancestor(event.after, previous)) return { state: previous === event.after ? 'replayed' : 'superseded', sha: event.after, destinationSha: previous, commands };
+      if (previous === event.after || await ancestor(event.after, previous)) {
+        if (ownerSeed) await assertSeedRefs(false);
+        return { state: previous === event.after ? 'replayed' : 'superseded', sha: event.after, destinationSha: previous, pipelineSha256: reviewedPipelineSha256, commands };
+      }
       assert(await ancestor(previous, event.after), 'destination_non_fast_forward_rejected');
     }
     if (!fixture) await verifyRemoteMapping(m, credentials, fetchImpl);
@@ -92,6 +110,7 @@ export async function mirrorEvent(mapping, event, { credentials = {}, fetchImpl 
     await git(['push', '--porcelain', destination, `${event.after}:${event.ref}`]);
     const readback = (await git(['ls-remote', '--heads', destination, event.ref])).output;
     assert.equal(readback.split(/\s+/)[0], event.after, 'destination_readback_mismatch');
-    return { state: 'mirrored', sha: event.after, previousSha: previous, destinationSha: event.after, commands };
+    if (ownerSeed) await assertSeedRefs(false);
+    return { state: 'mirrored', sha: event.after, previousSha: previous, destinationSha: event.after, pipelineSha256: reviewedPipelineSha256, commands };
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }

@@ -1,4 +1,4 @@
-> Historical record — superseded by the authorized Bitbucket-only CI lane. Do not apply the GitHub workflow patches or run the historical owner commands below. Use [the private mirror and Bitbucket activation runbook](BITBUCKET_PRIVATE_MIRROR.md). GitHub remains source only; an owner must retire historical Actions triggers before activating the sole Bitbucket lane. Historical observations are retained for audit.
+> Historical record — superseded by the authorized Bitbucket-only CI lane. Do not apply the GitHub workflow patches or run the historical owner commands below. Use [the private mirror and Bitbucket activation runbook](BITBUCKET_PRIVATE_MIRROR.md). GitHub remains the source record until verified Bitbucket primary cutover; an owner must retire historical Actions triggers before accepting the sole Bitbucket lane. Historical observations are retained for audit.
 
 # First Docker smoke: isolated GitHub Actions environment
 

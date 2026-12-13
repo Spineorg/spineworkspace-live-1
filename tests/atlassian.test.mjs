@@ -11,7 +11,7 @@ const pipeline = readFileSync(join(root, 'bitbucket-pipelines.yml'), 'utf8')
 test('Bitbucket Pipelines verifies source and Docker evidence without publication', () => {
   const parsed = spawnSync('python3', ['-c', 'import yaml; yaml.safe_load(open("bitbucket-pipelines.yml", encoding="utf-8"))'], { cwd: root, encoding: 'utf8' })
   assert.equal(parsed.status, 0, parsed.stderr)
-  assert(pipeline.includes('verified-private-mirror:'))
+  assert(pipeline.includes('private-platform:'))
   assert(pipeline.includes('install --frozen-lockfile --ignore-scripts'))
   assert(pipeline.includes('audit --audit-level moderate'))
   assert(pipeline.includes('tests/docker-runtime-smoke.mjs'))

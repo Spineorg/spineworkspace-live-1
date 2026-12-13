@@ -47,7 +47,7 @@ test('execution is gated to the verified private Bitbucket Linux mapping and own
   const sha = 'a'.repeat(40); const env = fixtureRunner(sha);
   assert.equal(assertRunner(env, 'linux', sha).provider, 'bitbucket');
   for (const patch of [{ RUN_DOCKER_SMOKE: '0' }, { GITHUB_ACTIONS: 'true' }, { BITBUCKET_REPO_FULL_NAME: 'fixture-workspace/spineworkspace-live' },
-    { BITBUCKET_REPO_UUID: '{99999999-9999-9999-9999-999999999999}' }, { SMOKE_EXPECTED_SHA: 'b'.repeat(40) }, { SMOKE_DOCKER_HOST: 'tcp://remote:2375' }]) {
+    { BITBUCKET_REPO_UUID: '{99999999-9999-9999-9999-999999999999}' }, { REVIEWED_COMMIT_SHA: 'b'.repeat(40) }, { SMOKE_DOCKER_HOST: 'tcp://remote:2375' }]) {
     assert.throws(() => assertRunner({ ...env, ...patch }, 'linux', sha));
   }
   assert.throws(() => assertRunner(env, 'darwin', sha));
