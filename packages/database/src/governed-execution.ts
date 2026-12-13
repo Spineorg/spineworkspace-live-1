@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, notInArray, sql } from 'drizzle-orm'
+import { and, asc, eq, notExists, notInArray, sql } from 'drizzle-orm'
 import { drizzle as drizzleMysql, type MySql2Database } from 'drizzle-orm/mysql2'
 import { drizzle as drizzlePostgres, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { createPool, type Pool } from 'mysql2/promise'
 import postgres from 'postgres'
-import { executionReceipts, governedActionPlans, syncJournalEvents, tenantConnectorBindings } from './schema'
-import { replitExecutionReceipts, replitGovernedActionPlans, replitSyncJournalEvents, replitTenantConnectorBindings } from './replit-schema'
+import { executionReceipts, governedExecutionReceipts, governedActionPlans, syncJournalEvents, tenantConnectorBindings } from './schema'
+import { replitExecutionReceipts, replitGovernedExecutionReceipts, replitGovernedActionPlans, replitSyncJournalEvents, replitTenantConnectorBindings } from './replit-schema'
 import type { GovernedActionPlan, GovernedExecutionReceipt, SyncJournalEvent, TenantConnectorBinding } from '../../../contracts/governed-execution'
 
 export type ExecutionScope = { tenantId: string; workspaceId: string }
@@ -23,8 +23,8 @@ export type GovernedExecutionStore = {
   markRejected: (planHash: string, approvedBy: string, auditReason: string) => Promise<void>
   /** One local dispatch claim. A false result never authorizes a provider retry. */
   claimExecution: (scope: ExecutionScope, planHash: string) => Promise<boolean>
-  putReceipt: (receipt: GovernedExecutionReceipt) => Promise<GovernedExecutionReceipt>
-  getReceipt: (planHash: string) => Promise<GovernedExecutionReceipt | null>
+  putReceipt: (scope: ExecutionScope, receipt: GovernedExecutionReceipt) => Promise<GovernedExecutionReceipt>
+  getReceipt: (scope: ExecutionScope, planHash: string) => Promise<GovernedExecutionReceipt | null>
   appendSync: (event: Omit<SyncJournalEvent, 'id' | 'createdAt'>) => Promise<SyncJournalEvent>
   listSync: (tenantId: string, workspaceId: string) => Promise<SyncJournalEvent[]>
 }
@@ -49,25 +49,22 @@ function assertSamePlan(existing: GovernedActionPlan, incoming: GovernedActionPl
   if (immutablePlan(existing, secondPrecision) !== immutablePlan(incoming, secondPrecision)) throw new Error('plan_hash_conflict')
 }
 
-// MySQL's reviewed schema has no evidence column. The server-owned envelope keeps
-// attestation separate from provider-controlled payload fields without changing them.
-const receiptMetadataKey = '__spine_governed_receipt_v1'
-function encodeProviderReceipt(receipt: GovernedExecutionReceipt) {
-  if (!['development_sample', 'observed'].includes(receipt.evidence)) throw new Error('receipt_evidence_invalid')
-  return { [receiptMetadataKey]: { version: 1, evidence: receipt.evidence, payload: receipt.providerReceipt ?? null } }
-}
-function decodeProviderReceipt(stored: unknown): Pick<GovernedExecutionReceipt, 'evidence' | 'providerReceipt'> {
-  if (!stored || typeof stored !== 'object' || Array.isArray(stored) || !Object.hasOwn(stored, receiptMetadataKey)) {
-    // Historical provider-controlled `evidence` fields are not server attestation.
-    return { evidence: 'development_sample', providerReceipt: stored }
-  }
-  const envelope = (stored as Record<string, unknown>)[receiptMetadataKey]
-  if (Object.keys(stored).length !== 1 || !envelope || typeof envelope !== 'object' || Array.isArray(envelope)) throw new Error('receipt_metadata_invalid')
-  const metadata = envelope as Record<string, unknown>
-  if (Object.keys(metadata).length !== 3 || metadata.version !== 1 || !Object.hasOwn(metadata, 'payload') || !['development_sample', 'observed'].includes(String(metadata.evidence))) throw new Error('receipt_metadata_invalid')
-  return { evidence: metadata.evidence as GovernedExecutionReceipt['evidence'], providerReceipt: metadata.payload }
+function assertOwnedPlan(plan: GovernedActionPlan | null | undefined, scope: ExecutionScope): asserts plan is GovernedActionPlan {
+  if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId) throw new Error('plan_not_found')
 }
 
+function assertReceiptEvidence(evidence: unknown): asserts evidence is GovernedExecutionReceipt['evidence'] {
+  if (evidence !== 'development_sample' && evidence !== 'observed') throw new Error('receipt_evidence_invalid')
+}
+
+// Scope is enforced by storage but deliberately omitted from the existing public DTO.
+// Provider payload fields never supply the native server-owned evidence column.
+function receiptFromRow(row: typeof governedExecutionReceipts.$inferSelect): GovernedExecutionReceipt {
+  const { tenantId: _tenantId, workspaceId: _workspaceId, ...receipt } = row
+  assertReceiptEvidence(receipt.evidence)
+  return { ...receipt, stage: receipt.stage as GovernedExecutionReceipt['stage'],
+    evidence: receipt.evidence, createdAt: iso(receipt.createdAt), updatedAt: iso(receipt.updatedAt) }
+}
 
 function isDuplicateKey(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
@@ -76,10 +73,10 @@ function isDuplicateKey(error: unknown): boolean {
 }
 
 const protectedReceiptStages = ['verifying_readback', 'reconciled']
-function receiptDecision(existing: GovernedExecutionReceipt, incoming: GovernedExecutionReceipt, secondPrecision = false): 'write' | 'preserve' | 'finalize' {
+function receiptDecision(existing: GovernedExecutionReceipt, incoming: GovernedExecutionReceipt): 'write' | 'preserve' | 'finalize' {
   const identity = (receipt: GovernedExecutionReceipt) => JSON.stringify({ id: receipt.id, planHash: receipt.planHash,
     provider: receipt.provider, idempotencyKey: receipt.idempotencyKey, evidence: receipt.evidence,
-    createdAt: secondPrecision ? Math.floor(Date.parse(receipt.createdAt) / 1000) : receipt.createdAt })
+    createdAt: receipt.createdAt })
   if (identity(existing) !== identity(incoming)) throw new Error('receipt_identity_conflict')
   if (!protectedReceiptStages.includes(existing.stage)) return 'write'
   if (incoming.stage !== 'reconciled') return 'preserve'
@@ -150,12 +147,14 @@ class MemoryExecutionStore implements GovernedExecutionStore {
   }
   async claimExecution(scope: ExecutionScope, planHash: string) {
     const plan = this.plans.get(planHash)
-    if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId || plan.state !== 'approved') return false
+    if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId || plan.state !== 'approved' || this.receipts.has(planHash)) return false
     plan.state = 'executing'
     plan.updatedAt = new Date().toISOString()
     return true
   }
-  async putReceipt(receipt: GovernedExecutionReceipt) {
+  async putReceipt(scope: ExecutionScope, receipt: GovernedExecutionReceipt) {
+    assertOwnedPlan(this.plans.get(receipt.planHash), scope)
+    assertReceiptEvidence(receipt.evidence)
     // The local receipt uniqueness key is the frozen plan; this makes no claim
     // about provider-side idempotency and prevents multiple receipt identities per plan.
     if (receipt.idempotencyKey !== receipt.planHash) throw new Error('receipt_identity_conflict')
@@ -170,7 +169,10 @@ class MemoryExecutionStore implements GovernedExecutionStore {
     this.receipts.set(receipt.planHash, structuredClone(receipt))
     return structuredClone(receipt)
   }
-  async getReceipt(planHash: string) { return this.receipts.get(planHash) ? structuredClone(this.receipts.get(planHash)!) : null }
+  async getReceipt(scope: ExecutionScope, planHash: string) {
+    assertOwnedPlan(this.plans.get(planHash), scope)
+    return this.receipts.get(planHash) ? structuredClone(this.receipts.get(planHash)!) : null
+  }
   async appendSync(event: Omit<SyncJournalEvent, 'id' | 'createdAt'>) {
     const existing = this.journal.find(item => item.originEventId === event.originEventId && item.tenantId === event.tenantId && item.workspaceId === event.workspaceId && item.providerId === event.providerId && item.connectionId === event.connectionId)
     if (existing) return existing
@@ -219,9 +221,19 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
     return rows.map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
   }
   async listReceipts(tenantId: string, workspaceId: string) {
-    const plans = new Map((await this.listPlans(tenantId, workspaceId)).map(plan => [plan.planHash, plan.bindingId]))
-    const rows = await this.db.select().from(executionReceipts).orderBy(asc(executionReceipts.createdAt))
-    return rows.filter(row => plans.has(row.planHash)).map(row => ({ ...row, ...decodeProviderReceipt(row.providerReceipt), createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedExecutionReceipt).reverse()
+    const rows = await this.db.select().from(governedExecutionReceipts)
+      .where(and(eq(governedExecutionReceipts.tenantId, tenantId), eq(governedExecutionReceipts.workspaceId, workspaceId)))
+      .orderBy(asc(governedExecutionReceipts.createdAt))
+    // Even a legacy row without a corresponding new receipt must hold this scope.
+    const legacy = await this.db.select({ id: executionReceipts.id }).from(executionReceipts)
+      .innerJoin(governedActionPlans, eq(executionReceipts.planHash, governedActionPlans.planHash))
+      .where(and(eq(governedActionPlans.tenantId, tenantId), eq(governedActionPlans.workspaceId, workspaceId))).limit(1)
+    if (legacy.length) throw new Error('legacy_governed_receipt_requires_review')
+    return rows.map(receiptFromRow).reverse()
+  }
+  private async assertNoLegacyReceipt(planHash: string) {
+    const legacy = await this.db.select({ id: executionReceipts.id }).from(executionReceipts).where(eq(executionReceipts.planHash, planHash)).limit(1)
+    if (legacy.length) throw new Error('legacy_governed_receipt_requires_review')
   }
   async markApproved(planHash: string, approvedBy: string, auditReason: string) {
     await this.db.update(governedActionPlans).set({ state: 'approved', approvedBy, auditReason, updatedAt: new Date() }).where(and(eq(governedActionPlans.planHash, planHash), eq(governedActionPlans.state, 'proposal')))
@@ -230,36 +242,49 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
     await this.db.update(governedActionPlans).set({ state: 'rejected', approvedBy, auditReason, updatedAt: new Date() }).where(and(eq(governedActionPlans.planHash, planHash), eq(governedActionPlans.state, 'proposal')))
   }
   async claimExecution(scope: ExecutionScope, planHash: string) {
+    const plan = await this.getPlan(planHash)
+    if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId) return false
+    // Validate new-table availability and reject ambiguous history before dispatch.
+    if (await this.getReceipt(scope, planHash)) return false
     const result = await this.db.update(governedActionPlans).set({ state: 'executing', updatedAt: new Date() })
-      .where(and(eq(governedActionPlans.planHash, planHash), eq(governedActionPlans.tenantId, scope.tenantId), eq(governedActionPlans.workspaceId, scope.workspaceId), eq(governedActionPlans.state, 'approved')))
-    return result[0].affectedRows === 1
+      .where(and(eq(governedActionPlans.planHash, planHash), eq(governedActionPlans.tenantId, scope.tenantId),
+        eq(governedActionPlans.workspaceId, scope.workspaceId), eq(governedActionPlans.state, 'approved'),
+        notExists(this.db.select({ id: executionReceipts.id }).from(executionReceipts).where(eq(executionReceipts.planHash, planHash))),
+        notExists(this.db.select({ id: governedExecutionReceipts.id }).from(governedExecutionReceipts).where(and(eq(governedExecutionReceipts.planHash, planHash),
+          eq(governedExecutionReceipts.tenantId, scope.tenantId), eq(governedExecutionReceipts.workspaceId, scope.workspaceId))))))
+    const claimed = result[0].affectedRows === 1
+    if (!claimed) await this.assertNoLegacyReceipt(planHash)
+    return claimed
   }
-  async putReceipt(receipt: GovernedExecutionReceipt) {
-    // The local receipt uniqueness key is the frozen plan; this makes no claim
-    // about provider-side idempotency and prevents multiple receipt identities per plan.
+  async putReceipt(scope: ExecutionScope, receipt: GovernedExecutionReceipt) {
+    // Owned-plan, new-schema and legacy-hold checks precede every receipt write.
+    await this.getReceipt(scope, receipt.planHash)
+    assertReceiptEvidence(receipt.evidence)
     if (receipt.idempotencyKey !== receipt.planHash) throw new Error('receipt_identity_conflict')
-    const { evidence: _evidence, ...databaseReceipt } = receipt
     // Establish immutable identity first. A duplicate cannot overwrite another
     // receipt before its identity is checked, even when two writers start together.
-    await this.db.insert(executionReceipts).values({ ...databaseReceipt, providerReceipt: encodeProviderReceipt(receipt), createdAt: new Date(receipt.createdAt), updatedAt: new Date(receipt.updatedAt) }).onDuplicateKeyUpdate({ set: { id: sql`${executionReceipts.id}` } })
-    const existing = await this.getReceipt(receipt.planHash)
+    await this.db.insert(governedExecutionReceipts).values({ ...receipt, tenantId: scope.tenantId, workspaceId: scope.workspaceId, createdAt: new Date(receipt.createdAt), updatedAt: new Date(receipt.updatedAt) }).onDuplicateKeyUpdate({ set: { id: sql`${governedExecutionReceipts.id}` } })
+    const existing = await this.getReceipt(scope, receipt.planHash)
     if (!existing) throw new Error('receipt_identity_conflict')
-    const decision = receiptDecision(existing, receipt, true)
-    const identity = and(eq(executionReceipts.id, receipt.id), eq(executionReceipts.planHash, receipt.planHash))
+    const decision = receiptDecision(existing, receipt)
+    const identity = and(eq(governedExecutionReceipts.id, receipt.id), eq(governedExecutionReceipts.planHash, receipt.planHash),
+      eq(governedExecutionReceipts.tenantId, scope.tenantId), eq(governedExecutionReceipts.workspaceId, scope.workspaceId))
     if (decision === 'finalize') {
-      // The verified observation is immutable. Finalization changes only its stage.
-      await this.db.update(executionReceipts).set({ stage: 'reconciled', updatedAt: new Date(existing.updatedAt) }).where(and(identity, eq(executionReceipts.stage, 'verifying_readback')))
+      // Finalization preserves the exact immutable observation and its timestamp.
+      await this.db.update(governedExecutionReceipts).set({ stage: 'reconciled', updatedAt: new Date(existing.updatedAt) }).where(and(identity, eq(governedExecutionReceipts.stage, 'verifying_readback')))
     } else if (decision === 'write') {
-      await this.db.update(executionReceipts).set({ stage: receipt.stage, providerReceipt: encodeProviderReceipt(receipt), independentReadback: receipt.independentReadback, canonicalVersion: receipt.canonicalVersion, updatedAt: new Date(receipt.updatedAt) })
-        .where(and(identity, notInArray(executionReceipts.stage, protectedReceiptStages)))
+      await this.db.update(governedExecutionReceipts).set({ stage: receipt.stage, providerReceipt: receipt.providerReceipt, independentReadback: receipt.independentReadback, canonicalVersion: receipt.canonicalVersion, updatedAt: new Date(receipt.updatedAt) })
+        .where(and(identity, notInArray(governedExecutionReceipts.stage, protectedReceiptStages)))
     }
-    return (await this.getReceipt(receipt.planHash))!
+    return (await this.getReceipt(scope, receipt.planHash))!
   }
-  async getReceipt(planHash: string) {
-    const rows = await this.db.select().from(executionReceipts).where(eq(executionReceipts.planHash, planHash)).limit(1)
-    const row = rows[0]
-    if (!row) return null
-    return { ...row, ...decodeProviderReceipt(row.providerReceipt), createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) } as GovernedExecutionReceipt
+  async getReceipt(scope: ExecutionScope, planHash: string) {
+    assertOwnedPlan(await this.getPlan(planHash), scope)
+    const rows = await this.db.select().from(governedExecutionReceipts).where(and(eq(governedExecutionReceipts.planHash, planHash),
+      eq(governedExecutionReceipts.tenantId, scope.tenantId), eq(governedExecutionReceipts.workspaceId, scope.workspaceId))).limit(1)
+    // Never silently read, copy or reinterpret an old onboarding receipt.
+    await this.assertNoLegacyReceipt(planHash)
+    return rows[0] ? receiptFromRow(rows[0]) : null
   }
   async appendSync(event: Omit<SyncJournalEvent, 'id' | 'createdAt'>) {
     const inserted: SyncJournalEvent = { ...event, id: `sync_${randomUUID()}`, createdAt: new Date().toISOString() }
@@ -314,9 +339,19 @@ class ReplitExecutionStore implements GovernedExecutionStore {
     return rows.map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
   }
   async listReceipts(tenantId: string, workspaceId: string) {
-    const plans = new Map((await this.listPlans(tenantId, workspaceId)).map(plan => [plan.planHash, plan.bindingId]))
-    const rows = await this.db.select().from(replitExecutionReceipts).orderBy(asc(replitExecutionReceipts.createdAt))
-    return rows.filter(row => plans.has(row.planHash)).map(row => ({ ...row, evidence: row.evidence as GovernedExecutionReceipt['evidence'], createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedExecutionReceipt).reverse()
+    const rows = await this.db.select().from(replitGovernedExecutionReceipts)
+      .where(and(eq(replitGovernedExecutionReceipts.tenantId, tenantId), eq(replitGovernedExecutionReceipts.workspaceId, workspaceId)))
+      .orderBy(asc(replitGovernedExecutionReceipts.createdAt))
+    // Even a legacy row without a corresponding new receipt must hold this scope.
+    const legacy = await this.db.select({ id: replitExecutionReceipts.id }).from(replitExecutionReceipts)
+      .innerJoin(replitGovernedActionPlans, eq(replitExecutionReceipts.planHash, replitGovernedActionPlans.planHash))
+      .where(and(eq(replitGovernedActionPlans.tenantId, tenantId), eq(replitGovernedActionPlans.workspaceId, workspaceId))).limit(1)
+    if (legacy.length) throw new Error('legacy_governed_receipt_requires_review')
+    return rows.map(receiptFromRow).reverse()
+  }
+  private async assertNoLegacyReceipt(planHash: string) {
+    const legacy = await this.db.select({ id: replitExecutionReceipts.id }).from(replitExecutionReceipts).where(eq(replitExecutionReceipts.planHash, planHash)).limit(1)
+    if (legacy.length) throw new Error('legacy_governed_receipt_requires_review')
   }
   async markApproved(planHash: string, approvedBy: string, auditReason: string) {
     await this.db.update(replitGovernedActionPlans).set({ state: 'approved', approvedBy, auditReason, updatedAt: new Date() }).where(and(eq(replitGovernedActionPlans.planHash, planHash), eq(replitGovernedActionPlans.state, 'proposal')))
@@ -325,31 +360,49 @@ class ReplitExecutionStore implements GovernedExecutionStore {
     await this.db.update(replitGovernedActionPlans).set({ state: 'rejected', approvedBy, auditReason, updatedAt: new Date() }).where(and(eq(replitGovernedActionPlans.planHash, planHash), eq(replitGovernedActionPlans.state, 'proposal')))
   }
   async claimExecution(scope: ExecutionScope, planHash: string) {
+    const plan = await this.getPlan(planHash)
+    if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId) return false
+    // Validate new-table availability and reject ambiguous history before dispatch.
+    if (await this.getReceipt(scope, planHash)) return false
     const result = await this.db.update(replitGovernedActionPlans).set({ state: 'executing', updatedAt: new Date() })
-      .where(and(eq(replitGovernedActionPlans.planHash, planHash), eq(replitGovernedActionPlans.tenantId, scope.tenantId), eq(replitGovernedActionPlans.workspaceId, scope.workspaceId), eq(replitGovernedActionPlans.state, 'approved'))).returning({ planHash: replitGovernedActionPlans.planHash })
-    return result.length === 1
+      .where(and(eq(replitGovernedActionPlans.planHash, planHash), eq(replitGovernedActionPlans.tenantId, scope.tenantId),
+        eq(replitGovernedActionPlans.workspaceId, scope.workspaceId), eq(replitGovernedActionPlans.state, 'approved'),
+        notExists(this.db.select({ id: replitExecutionReceipts.id }).from(replitExecutionReceipts).where(eq(replitExecutionReceipts.planHash, planHash))),
+        notExists(this.db.select({ id: replitGovernedExecutionReceipts.id }).from(replitGovernedExecutionReceipts).where(and(eq(replitGovernedExecutionReceipts.planHash, planHash),
+          eq(replitGovernedExecutionReceipts.tenantId, scope.tenantId), eq(replitGovernedExecutionReceipts.workspaceId, scope.workspaceId)))))).returning({ planHash: replitGovernedActionPlans.planHash })
+    const claimed = result.length === 1
+    if (!claimed) await this.assertNoLegacyReceipt(planHash)
+    return claimed
   }
-  async putReceipt(receipt: GovernedExecutionReceipt) {
-    // The local receipt uniqueness key is the frozen plan; this makes no claim
-    // about provider-side idempotency and prevents multiple receipt identities per plan.
+  async putReceipt(scope: ExecutionScope, receipt: GovernedExecutionReceipt) {
+    // Owned-plan, new-schema and legacy-hold checks precede every receipt write.
+    await this.getReceipt(scope, receipt.planHash)
+    assertReceiptEvidence(receipt.evidence)
     if (receipt.idempotencyKey !== receipt.planHash) throw new Error('receipt_identity_conflict')
-    await this.db.insert(replitExecutionReceipts).values({ ...receipt, createdAt: new Date(receipt.createdAt), updatedAt: new Date(receipt.updatedAt) }).onConflictDoNothing()
-    const existing = await this.getReceipt(receipt.planHash)
+    // Establish immutable identity first. A duplicate cannot overwrite another
+    // receipt before its identity is checked, even when two writers start together.
+    await this.db.insert(replitGovernedExecutionReceipts).values({ ...receipt, tenantId: scope.tenantId, workspaceId: scope.workspaceId, createdAt: new Date(receipt.createdAt), updatedAt: new Date(receipt.updatedAt) }).onConflictDoNothing()
+    const existing = await this.getReceipt(scope, receipt.planHash)
     if (!existing) throw new Error('receipt_identity_conflict')
     const decision = receiptDecision(existing, receipt)
-    const identity = and(eq(replitExecutionReceipts.id, receipt.id), eq(replitExecutionReceipts.planHash, receipt.planHash))
+    const identity = and(eq(replitGovernedExecutionReceipts.id, receipt.id), eq(replitGovernedExecutionReceipts.planHash, receipt.planHash),
+      eq(replitGovernedExecutionReceipts.tenantId, scope.tenantId), eq(replitGovernedExecutionReceipts.workspaceId, scope.workspaceId))
     if (decision === 'finalize') {
-      await this.db.update(replitExecutionReceipts).set({ stage: 'reconciled', updatedAt: new Date(existing.updatedAt) }).where(and(identity, eq(replitExecutionReceipts.stage, 'verifying_readback')))
+      // Finalization preserves the exact immutable observation and its timestamp.
+      await this.db.update(replitGovernedExecutionReceipts).set({ stage: 'reconciled', updatedAt: new Date(existing.updatedAt) }).where(and(identity, eq(replitGovernedExecutionReceipts.stage, 'verifying_readback')))
     } else if (decision === 'write') {
-      await this.db.update(replitExecutionReceipts).set({ stage: receipt.stage, providerReceipt: receipt.providerReceipt, independentReadback: receipt.independentReadback, canonicalVersion: receipt.canonicalVersion, updatedAt: new Date(receipt.updatedAt) })
-        .where(and(identity, notInArray(replitExecutionReceipts.stage, protectedReceiptStages)))
+      await this.db.update(replitGovernedExecutionReceipts).set({ stage: receipt.stage, providerReceipt: receipt.providerReceipt, independentReadback: receipt.independentReadback, canonicalVersion: receipt.canonicalVersion, updatedAt: new Date(receipt.updatedAt) })
+        .where(and(identity, notInArray(replitGovernedExecutionReceipts.stage, protectedReceiptStages)))
     }
-    return (await this.getReceipt(receipt.planHash))!
+    return (await this.getReceipt(scope, receipt.planHash))!
   }
-  async getReceipt(planHash: string) {
-    const rows = await this.db.select().from(replitExecutionReceipts).where(eq(replitExecutionReceipts.planHash, planHash)).limit(1)
-    const row = rows[0]
-    return row ? { ...row, evidence: row.evidence as GovernedExecutionReceipt['evidence'], createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) } as GovernedExecutionReceipt : null
+  async getReceipt(scope: ExecutionScope, planHash: string) {
+    assertOwnedPlan(await this.getPlan(planHash), scope)
+    const rows = await this.db.select().from(replitGovernedExecutionReceipts).where(and(eq(replitGovernedExecutionReceipts.planHash, planHash),
+      eq(replitGovernedExecutionReceipts.tenantId, scope.tenantId), eq(replitGovernedExecutionReceipts.workspaceId, scope.workspaceId))).limit(1)
+    // Never silently read, copy or reinterpret an old onboarding receipt.
+    await this.assertNoLegacyReceipt(planHash)
+    return rows[0] ? receiptFromRow(rows[0]) : null
   }
   async appendSync(event: Omit<SyncJournalEvent, 'id' | 'createdAt'>) {
     const inserted: SyncJournalEvent = { ...event, id: `sync_${randomUUID()}`, createdAt: new Date().toISOString() }

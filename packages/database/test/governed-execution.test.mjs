@@ -19,6 +19,16 @@ function temporaryFixture(t) {
   return join(directory, 'fixture.sqlite')
 }
 
+function seedLegacyReceipt(fixture, overrides = {}) {
+  const row = receipt({ id: 'legacy-receipt', ...overrides })
+  fixture.db.prepare('INSERT OR IGNORE INTO onboarding_plans (plan_hash) VALUES (?)').run(row.planHash)
+  fixture.db.prepare(`INSERT INTO execution_receipts
+    (id, plan_hash, provider, idempotency_key, stage, provider_receipt, independent_readback, canonical_version, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.planHash, row.provider, row.idempotencyKey,
+    row.stage, JSON.stringify(row.providerReceipt), JSON.stringify(row.independentReadback), row.canonicalVersion, row.createdAt, row.updatedAt)
+  return fixture.db.prepare('SELECT * FROM execution_receipts WHERE id=?').get(row.id)
+}
+
 test('durable SQL claim has one winner across two stores, refuses other scopes and cannot be reset by stale approval', async t => {
   const filename = temporaryFixture(t)
   const first = openFixture(filename)
@@ -37,25 +47,80 @@ test('durable SQL claim has one winner across two stores, refuses other scopes a
   assert.equal(await second.store.claimExecution(scope, 'fixture-plan-1'), false)
 })
 
-test('claim survives database restart and receipt persistence failure without authorizing redispatch', async t => {
+test('governed receipts persist without an onboarding plan and the execution claim survives restart', async t => {
   const filename = temporaryFixture(t)
-  let fixture = openFixture(filename, { receiptForeignKey: true })
+  let fixture = openFixture(filename)
   await fixture.store.putPlan(plan())
   await fixture.store.markApproved('fixture-plan-1', 'reviewer', 'reviewed')
   assert.equal(await fixture.store.claimExecution(scope, 'fixture-plan-1'), true)
   let simulatedDispatchCount = 1
-  // Mirrors the currently reviewed MySQL onboarding-only receipt FK. Do not invent
-  // an onboarding record to hide this distinct governed-plan persistence blocker.
-  await assert.rejects(fixture.store.putReceipt(receipt()), error => /FOREIGN KEY/.test(String(error.cause || error)))
+  await fixture.store.putReceipt(scope, receipt())
+  assert.equal(fixture.db.prepare('SELECT COUNT(*) AS count FROM onboarding_plans').get().count, 0)
+  assert.equal(fixture.db.prepare('SELECT COUNT(*) AS count FROM execution_receipts').get().count, 0)
   fixture.close()
-  fixture = openFixture(filename, { receiptForeignKey: true })
+  fixture = openFixture(filename)
   t.after(() => fixture.close())
-  assert.equal(await fixture.store.getReceipt('fixture-plan-1'), null)
+  assert.deepEqual(await fixture.store.getReceipt(scope, 'fixture-plan-1'), receipt())
   assert.equal((await fixture.store.getPlan('fixture-plan-1')).state, 'executing')
   await fixture.store.markApproved('fixture-plan-1', 'reviewer', 'retry')
   if (await fixture.store.claimExecution(scope, 'fixture-plan-1')) simulatedDispatchCount++
   assert.equal(simulatedDispatchCount, 1)
 })
+
+test('an unmigrated database fails before claim without writing onboarding receipts', async t => {
+  const fixture = openFixture(temporaryFixture(t), { governedReceipts: false })
+  t.after(() => fixture.close())
+  await fixture.store.putPlan(plan())
+  await fixture.store.markApproved('fixture-plan-1', 'reviewer', 'reviewed')
+  const missingTable = error => /no such table: governed_execution_receipts/.test(String(error.cause || error))
+  await assert.rejects(fixture.store.getReceipt(scope, 'fixture-plan-1'), missingTable)
+  await assert.rejects(fixture.store.putReceipt(scope, receipt()), missingTable)
+  await assert.rejects(fixture.store.listReceipts(scope.tenantId, scope.workspaceId), missingTable)
+  await assert.rejects(fixture.store.claimExecution(scope, 'fixture-plan-1'), missingTable)
+  assert.equal((await fixture.store.getPlan('fixture-plan-1')).state, 'approved')
+  assert.equal(fixture.db.prepare('SELECT COUNT(*) AS count FROM execution_receipts').get().count, 0)
+})
+
+test('a legacy collision arriving after preflight cannot win the execution claim', async t => {
+  const filename = temporaryFixture(t)
+  const concurrent = openFixture(filename)
+  let injected = false
+  const claimant = openFixture(filename, { beforeQuery: async (query, params) => {
+    if (!injected && /^update /i.test(query.sql) && params[0] === 'executing') {
+      injected = true
+      seedLegacyReceipt(concurrent)
+    }
+  } })
+  t.after(() => { claimant.close(); concurrent.close() })
+  await claimant.store.putPlan(plan())
+  await claimant.store.markApproved('fixture-plan-1', 'reviewer', 'reviewed')
+  await assert.rejects(claimant.store.claimExecution(scope, 'fixture-plan-1'), /legacy_governed_receipt_requires_review/)
+  assert.equal(injected, true)
+  assert.equal((await claimant.store.getPlan('fixture-plan-1')).state, 'approved')
+  assert.equal(claimant.db.prepare('SELECT COUNT(*) AS count FROM governed_execution_receipts').get().count, 0)
+})
+
+for (const concurrentReceipt of [false, true]) {
+  test(`an existing governed receipt prevents a fresh claim${concurrentReceipt ? ' when inserted after preflight' : ''}`, async t => {
+    const filename = temporaryFixture(t)
+    const concurrent = openFixture(filename)
+    let injected = false
+    const claimant = openFixture(filename, { beforeQuery: async (query, params) => {
+      if (concurrentReceipt && !injected && /^update /i.test(query.sql) && params[0] === 'executing') {
+        injected = true
+        await concurrent.store.putReceipt(scope, receipt())
+      }
+    } })
+    t.after(() => { claimant.close(); concurrent.close() })
+    await claimant.store.putPlan(plan())
+    await claimant.store.markApproved('fixture-plan-1', 'reviewer', 'reviewed')
+    if (!concurrentReceipt) await concurrent.store.putReceipt(scope, receipt())
+    assert.equal(await claimant.store.claimExecution(scope, 'fixture-plan-1'), false)
+    assert.equal(injected, concurrentReceipt)
+    assert.equal((await claimant.store.getPlan('fixture-plan-1')).state, 'approved')
+    assert.deepEqual(await claimant.store.getReceipt(scope, 'fixture-plan-1'), receipt())
+  })
+}
 
 test('SQL plan hashes bind every immutable field while preserving the existing execution state', async t => {
   const fixture = openFixture(temporaryFixture(t))
@@ -71,31 +136,112 @@ test('SQL plan hashes bind every immutable field while preserving the existing e
   assert.equal((await fixture.store.putPlan(plan())).state, 'executing')
 })
 
-test('MySQL receipt metadata preserves server evidence and original provider payload across restart and update', async t => {
+test('MySQL native receipt evidence preserves original provider payload and milliseconds across restart and update', async t => {
   const filename = temporaryFixture(t)
   let fixture = openFixture(filename)
   await fixture.store.putPlan(plan())
-  const original = receipt()
-  await fixture.store.putReceipt(original)
+  const original = receipt({ createdAt: '2026-12-13T00:00:00.123Z', updatedAt: '2026-12-13T00:00:00.456Z' })
+  await fixture.store.putReceipt({ ...scope, id: 'scope-smuggled', provider: 'scope-provider', planHash: 'scope-plan', idempotencyKey: 'scope-key', evidence: 'invalid' }, original)
+  const stored = fixture.db.prepare('SELECT * FROM governed_execution_receipts').get()
+  assert.equal(stored.evidence, 'observed')
+  assert.deepEqual(JSON.parse(stored.provider_receipt), original.providerReceipt)
+  assert.equal(stored.tenant_id, scope.tenantId)
+  assert.equal(stored.workspace_id, scope.workspaceId)
+  await assert.rejects(fixture.store.putReceipt(scope, { ...original, createdAt: '2026-12-13T00:00:00.124Z' }), /receipt_identity_conflict/)
   fixture.close()
   fixture = openFixture(filename)
   t.after(() => fixture.close())
-  assert.deepEqual(await fixture.store.getReceipt(original.planHash), original)
+  assert.deepEqual(await fixture.store.getReceipt(scope, original.planHash), original)
   assert.deepEqual(await fixture.store.listReceipts(scope.tenantId, scope.workspaceId), [original])
-  const next = receipt({ stage: 'verifying_readback', independentReadback: { state: 'suspended' } })
-  await fixture.store.putReceipt(next)
-  assert.deepEqual(await fixture.store.getReceipt(original.planHash), next)
-  assert.equal((await fixture.store.getReceipt(original.planHash)).providerReceipt.evidence, 'provider-is-not-attestation')
+  const next = { ...original, stage: 'verifying_readback', independentReadback: { state: 'suspended' } }
+  await fixture.store.putReceipt(scope, next)
+  assert.deepEqual(await fixture.store.getReceipt(scope, original.planHash), next)
+  assert.equal((await fixture.store.getReceipt(scope, original.planHash)).providerReceipt.evidence, 'provider-is-not-attestation')
 })
 
-test('legacy provider evidence cannot upgrade server attestation and malformed reserved metadata fails closed', async t => {
+test('native evidence is authoritative and invalid attestation fails closed without interpreting provider metadata', async t => {
   const fixture = openFixture(temporaryFixture(t))
   t.after(() => fixture.close())
-  await fixture.store.putReceipt(receipt())
-  fixture.db.prepare('UPDATE execution_receipts SET provider_receipt=?').run(JSON.stringify({ evidence: 'observed', id: 'legacy' }))
-  assert.equal((await fixture.store.getReceipt('fixture-plan-1')).evidence, 'development_sample')
-  fixture.db.prepare('UPDATE execution_receipts SET provider_receipt=?').run(JSON.stringify({ __spine_governed_receipt_v1: { version: 2, evidence: 'observed', payload: {} } }))
-  await assert.rejects(fixture.store.getReceipt('fixture-plan-1'), /receipt_metadata_invalid/)
+  await fixture.store.putPlan(plan())
+  const original = receipt({ evidence: 'development_sample', providerReceipt: {
+    evidence: 'observed', __spine_governed_receipt_v1: { version: 2, evidence: 'observed', payload: { untrusted: true } },
+  } })
+  await fixture.store.putReceipt(scope, original)
+  assert.deepEqual(await fixture.store.getReceipt(scope, 'fixture-plan-1'), original)
+  await assert.rejects(fixture.store.putReceipt(scope, receipt({ evidence: 'provider-attested' })), /receipt_evidence_invalid/)
+  fixture.db.prepare('UPDATE governed_execution_receipts SET evidence=?').run('provider-attested')
+  await assert.rejects(fixture.store.getReceipt(scope, 'fixture-plan-1'), /receipt_evidence_invalid/)
+  await assert.rejects(fixture.store.listReceipts(scope.tenantId, scope.workspaceId), /receipt_evidence_invalid/)
+})
+
+test('scoped receipt APIs deny foreign parents and SQL enforces the complete governed parent key', async t => {
+  const fixture = openFixture(temporaryFixture(t))
+  t.after(() => fixture.close())
+  await fixture.store.putPlan(plan())
+  await fixture.store.putReceipt(scope, receipt())
+  for (const foreign of [{ ...scope, tenantId: 'other' }, { ...scope, workspaceId: 'other' }]) {
+    await assert.rejects(fixture.store.getReceipt(foreign, 'fixture-plan-1'), /plan_not_found/)
+    await assert.rejects(fixture.store.putReceipt(foreign, receipt()), /plan_not_found/)
+    assert.deepEqual(await fixture.store.listReceipts(foreign.tenantId, foreign.workspaceId), [])
+  }
+  await assert.rejects(fixture.store.getReceipt(scope, 'missing-plan'), /plan_not_found/)
+  await assert.rejects(fixture.store.putReceipt(scope, receipt({ planHash: 'missing-plan', idempotencyKey: 'missing-plan' })), /plan_not_found/)
+  for (const [name, value] of [['tenant_id', 'other'], ['workspace_id', 'other'], ['plan_hash', 'orphan']]) {
+    assert.throws(() => fixture.db.prepare(`UPDATE governed_execution_receipts SET ${name}=?`).run(value), /FOREIGN KEY/, name)
+  }
+  assert.deepEqual(await fixture.store.getReceipt(scope, 'fixture-plan-1'), receipt())
+  const otherScope = { tenantId: 'other-tenant', workspaceId: 'other-workspace' }
+  await fixture.store.putPlan(plan({ ...otherScope, planHash: 'other-scope-plan' }))
+  const otherReceipt = receipt({ id: 'other-scope-receipt', planHash: 'other-scope-plan', idempotencyKey: 'other-scope-plan' })
+  await fixture.store.putReceipt(otherScope, otherReceipt)
+  assert.deepEqual(await fixture.store.listReceipts(scope.tenantId, scope.workspaceId), [receipt()])
+  assert.deepEqual(await fixture.store.listReceipts(otherScope.tenantId, otherScope.workspaceId), [otherReceipt])
+  await assert.rejects(fixture.store.getReceipt(scope, 'other-scope-plan'), /plan_not_found/)
+  const scopedReads = fixture.commands.filter(command => /^select /i.test(command.sql) && command.sql.includes('governed_execution_receipts'))
+  assert(scopedReads.length > 0)
+  assert(scopedReads.every(command => {
+    const predicate = command.sql.split(/ where /i)[1] || ''
+    return predicate.includes('tenant_id') && predicate.includes('workspace_id')
+  }))
+})
+
+for (const alreadyCopied of [false, true]) {
+  test(`legacy receipt collision requires explicit review${alreadyCopied ? ' even when a new receipt exists' : ''}`, async t => {
+    const filename = temporaryFixture(t)
+    let fixture = openFixture(filename)
+    await fixture.store.putPlan(plan())
+    if (alreadyCopied) await fixture.store.putReceipt(scope, receipt())
+    const legacy = seedLegacyReceipt(fixture, { providerReceipt: { __spine_governed_receipt_v1: { version: 1, evidence: 'observed', payload: { legacy: true } } } })
+    await fixture.store.markApproved('fixture-plan-1', 'reviewer', 'reviewed')
+    fixture.close()
+    fixture = openFixture(filename)
+    t.after(() => fixture.close())
+    await assert.rejects(fixture.store.getReceipt(scope, 'fixture-plan-1'), /legacy_governed_receipt_requires_review/)
+    await assert.rejects(fixture.store.putReceipt(scope, receipt()), /legacy_governed_receipt_requires_review/)
+    await assert.rejects(fixture.store.listReceipts(scope.tenantId, scope.workspaceId), /legacy_governed_receipt_requires_review/)
+    await assert.rejects(fixture.store.claimExecution(scope, 'fixture-plan-1'), /legacy_governed_receipt_requires_review/)
+    assert.equal((await fixture.store.getPlan('fixture-plan-1')).state, 'approved')
+    for (const foreign of [{ ...scope, tenantId: 'other' }, { ...scope, workspaceId: 'other' }]) {
+      await assert.rejects(fixture.store.getReceipt(foreign, 'fixture-plan-1'), /plan_not_found/)
+      await assert.rejects(fixture.store.putReceipt(foreign, receipt()), /plan_not_found/)
+      assert.deepEqual(await fixture.store.listReceipts(foreign.tenantId, foreign.workspaceId), [])
+      assert.equal(await fixture.store.claimExecution(foreign, 'fixture-plan-1'), false)
+    }
+    assert.deepEqual(fixture.db.prepare('SELECT * FROM execution_receipts WHERE id=?').get(legacy.id), legacy)
+    assert.equal(fixture.db.prepare('SELECT COUNT(*) AS count FROM governed_execution_receipts').get().count, Number(alreadyCopied))
+  })
+}
+
+test('unrelated onboarding receipt remains readable and does not block new governed receipts', async t => {
+  const fixture = openFixture(temporaryFixture(t))
+  t.after(() => fixture.close())
+  const legacy = seedLegacyReceipt(fixture, { planHash: 'onboarding-only', idempotencyKey: 'onboarding-only', providerReceipt: { evidence: 'observed', original: true } })
+  await fixture.store.putPlan(plan())
+  await fixture.store.putReceipt(scope, receipt())
+  assert.deepEqual(await fixture.store.listReceipts(scope.tenantId, scope.workspaceId), [receipt()])
+  assert.deepEqual(await fixture.store.getReceipt(scope, 'fixture-plan-1'), receipt())
+  assert.deepEqual(fixture.db.prepare('SELECT * FROM execution_receipts WHERE id=?').get(legacy.id), legacy)
+  assert.throws(() => fixture.db.prepare('UPDATE execution_receipts SET plan_hash=?').run('nonexistent-onboarding-plan'), /FOREIGN KEY/)
 })
 
 test('memory claim and immutable-plan contract agree with the durable adapter', async () => {
@@ -116,10 +262,19 @@ test('memory claim and immutable-plan contract agree with the durable adapter', 
     await store.markApproved('fixture-plan-1', 'other', 'stale')
     assert.equal((await store.getPlan('fixture-plan-1')).state, 'executing')
     const checkpoint = receipt({ stage: 'verifying_readback', independentReadback: { state: 'suspended' }, canonicalVersion: 'fixture-v1' })
-    await store.putReceipt(checkpoint)
-    assert.deepEqual(await store.putReceipt(receipt()), checkpoint)
-    await assert.rejects(store.putReceipt({ ...checkpoint, stage: 'reconciled', canonicalVersion: 'forged' }), /receipt_proof_conflict/)
-    assert.deepEqual(await store.putReceipt({ ...checkpoint, stage: 'reconciled' }), { ...checkpoint, stage: 'reconciled' })
+    await store.putReceipt(scope, checkpoint)
+    await assert.rejects(store.getReceipt({ ...scope, tenantId: 'other' }, checkpoint.planHash), /plan_not_found/)
+    await assert.rejects(store.putReceipt({ ...scope, workspaceId: 'other' }, checkpoint), /plan_not_found/)
+    assert.deepEqual(await store.listReceipts('other', scope.workspaceId), [])
+    await assert.rejects(store.putReceipt(scope, { ...checkpoint, evidence: 'invalid' }), /receipt_evidence_invalid/)
+    assert.deepEqual(await store.putReceipt(scope, receipt()), checkpoint)
+    await assert.rejects(store.putReceipt(scope, { ...checkpoint, stage: 'reconciled', canonicalVersion: 'forged' }), /receipt_proof_conflict/)
+    assert.deepEqual(await store.putReceipt(scope, { ...checkpoint, stage: 'reconciled' }), { ...checkpoint, stage: 'reconciled' })
+    await store.putPlan(plan({ planHash: 'retained-plan' }))
+    await store.markApproved('retained-plan', 'reviewer', 'reviewed')
+    await store.putReceipt(scope, receipt({ id: 'retained-receipt', planHash: 'retained-plan', idempotencyKey: 'retained-plan' }))
+    assert.equal(await store.claimExecution(scope, 'retained-plan'), false)
+    assert.equal((await store.getPlan('retained-plan')).state, 'approved')
   } finally {
     resetGovernedExecutionPreview()
     for (const [key, value] of Object.entries(prior)) if (value === undefined) delete process.env[key]; else process.env[key] = value
@@ -140,29 +295,33 @@ test('atomic SQL checkpoint defeats an already-started stale writer and finalize
   } })
   const winner = openFixture(filename)
   t.after(() => { stale.close(); winner.close() })
-  await winner.store.putReceipt(receipt())
-  const staleWrite = stale.store.putReceipt(receipt({ stage: 'readback_failed', independentReadback: { state: 'mismatch' } }))
+  await winner.store.putPlan(plan())
+  await winner.store.putReceipt(scope, receipt())
+  const staleWrite = stale.store.putReceipt(scope, receipt({ stage: 'readback_failed', independentReadback: { state: 'mismatch' } }))
   await started
   const checkpoint = receipt({ stage: 'verifying_readback', independentReadback: { state: 'suspended', revision: 4 }, canonicalVersion: 'fixture-v4', updatedAt: '2026-12-13T00:01:00.000Z' })
-  await winner.store.putReceipt(checkpoint)
+  await winner.store.putReceipt(scope, checkpoint)
   releaseStale()
   assert.deepEqual(await staleWrite, checkpoint)
-  await assert.rejects(winner.store.putReceipt({ ...checkpoint, stage: 'reconciled', independentReadback: { state: 'forged' } }), /receipt_proof_conflict/)
-  await assert.rejects(winner.store.putReceipt({ ...checkpoint, stage: 'reconciled', evidence: 'development_sample' }), /receipt_identity_conflict/)
-  const final = await winner.store.putReceipt({ ...checkpoint, stage: 'reconciled', updatedAt: '2026-12-13T00:02:00.000Z' })
+  await assert.rejects(winner.store.putReceipt(scope, { ...checkpoint, stage: 'reconciled', independentReadback: { state: 'forged' } }), /receipt_proof_conflict/)
+  await assert.rejects(winner.store.putReceipt(scope, { ...checkpoint, stage: 'reconciled', evidence: 'development_sample' }), /receipt_identity_conflict/)
+  const final = await winner.store.putReceipt(scope, { ...checkpoint, stage: 'reconciled', updatedAt: '2026-12-13T00:02:00.000Z' })
   assert.deepEqual(final, { ...checkpoint, stage: 'reconciled' })
-  assert.deepEqual(await stale.store.putReceipt(receipt()), final)
-  assert.deepEqual(await winner.store.getReceipt('fixture-plan-1'), final)
+  assert.deepEqual(await stale.store.putReceipt(scope, receipt()), final)
+  assert.deepEqual(await winner.store.getReceipt(scope, 'fixture-plan-1'), final)
 })
 
 test('SQL duplicate receipt identity never modifies another receipt', async t => {
   const fixture = openFixture(temporaryFixture(t))
   t.after(() => fixture.close())
-  await fixture.store.putReceipt(receipt())
-  await assert.rejects(fixture.store.putReceipt(receipt({ planHash: 'other-plan' })), /receipt_identity_conflict/)
-  await assert.rejects(fixture.store.putReceipt(receipt({ provider: 'other-provider' })), /receipt_identity_conflict/)
-  await assert.rejects(fixture.store.putReceipt(receipt({ id: 'other-id', idempotencyKey: 'other-key' })), /receipt_identity_conflict/)
-  assert.deepEqual(await fixture.store.getReceipt('fixture-plan-1'), receipt())
+  await fixture.store.putPlan(plan())
+  await fixture.store.putPlan(plan({ planHash: 'other-plan' }))
+  await fixture.store.putReceipt(scope, receipt())
+  await assert.rejects(fixture.store.putReceipt(scope, receipt({ planHash: 'other-plan' })), /receipt_identity_conflict/)
+  await assert.rejects(fixture.store.putReceipt(scope, receipt({ planHash: 'other-plan', idempotencyKey: 'other-plan' })), /receipt_identity_conflict/)
+  await assert.rejects(fixture.store.putReceipt(scope, receipt({ provider: 'other-provider' })), /receipt_identity_conflict/)
+  await assert.rejects(fixture.store.putReceipt(scope, receipt({ id: 'other-id', idempotencyKey: 'other-key' })), /receipt_identity_conflict/)
+  assert.deepEqual(await fixture.store.getReceipt(scope, 'fixture-plan-1'), receipt())
 })
 
 
