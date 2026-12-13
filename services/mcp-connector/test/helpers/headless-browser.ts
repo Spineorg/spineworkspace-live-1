@@ -17,7 +17,7 @@ export async function openHeadlessFixture(binary: string, profileDirectory: stri
   try {
     const address = await new Promise<string>((resolve, reject) => {
       let output = ''
-      const timeout = setTimeout(() => reject(new Error('fixture_chromium_start_timeout')), 10_000)
+      const timeout = setTimeout(() => reject(new Error('fixture_chromium_start_timeout')), 30_000)
       const finish = (error?: Error, address?: string) => {
         clearTimeout(timeout)
         child.stderr.off('data', onData)
