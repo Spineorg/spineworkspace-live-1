@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { repositoryPath } from "./repository-path";
 import { oneAuthConfiguration } from "./one-auth";
 
 export type EnvironmentProfile = "development" | "customer_zero" | "external";
@@ -13,7 +14,7 @@ type EnvironmentRegistry = {
 
 export function getEnvironmentConfiguration(profile?: EnvironmentProfile) {
   const registry = JSON.parse(
-    readFileSync(new URL("../../../../config/environments/registry.json", import.meta.url), "utf8"),
+    readFileSync(repositoryPath("config/environments/registry.json"), "utf8"),
   ) as EnvironmentRegistry;
   const profiles = profile ? { [profile]: registry.profiles[profile] } : registry.profiles;
   if (profile && !registry.profiles[profile]) throw new Error("environment_profile_not_found");

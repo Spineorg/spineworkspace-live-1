@@ -5,10 +5,11 @@ Every coding session in this repository starts with the Architecture Decision Ce
 ## Read before changing code
 
 1. `config/architecture/decision-register.json` — accepted, superseded and proposed decisions with implementation status and pending evidence.
-2. `docs/canonical/adr/README.md` and the ADRs it indexes.
-3. `docs/planning/MASTER_PLAN.md` — the combined plan: decisions, current state, recovery inventory, workstreams and evidence still owed.
-4. `docs/planning/BUILD_SEQUENCE.md` — the binding bottom-to-top build order and acceptance path.
-5. `docs/PROJECT_KNOWLEDGE.md` — repository knowledge and dated amendments.
+2. `config/architecture/requirement-register.json` — founder requirements, linked decisions, implementation ownership, bindings, acceptance tests and pending runtime evidence.
+3. `docs/canonical/adr/README.md` and the ADRs it indexes.
+4. `docs/planning/MASTER_PLAN.md` — the combined plan: decisions, current state, recovery inventory, workstreams and evidence still owed.
+5. `docs/planning/BUILD_SEQUENCE.md` — the binding bottom-to-top build order and acceptance path.
+6. `docs/PROJECT_KNOWLEDGE.md` — repository knowledge and dated amendments.
 
 The Platform UI exposes the same register at **Develop & Consume → Architecture Decisions**.
 
@@ -16,7 +17,7 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 
 - An accepted decision is binding. Do not implement against a superseded decision.
 - A superseded decision remains in the register with a `supersededBy` pointer. It is history.
-- When work changes a decision's state, update `implementationStatus` and `pendingEvidence` in the register. An `in_progress` decision must list what evidence is still missing.
+- When work changes a decision's state, update `implementationStatus` and `pendingEvidence`. An `in_progress` decision must list what evidence is still missing.
 - Changing an accepted decision requires a new ADR, a register entry, and a `supersededBy` link from the old decision.
 - Never present a declared, configured or built state as observed provider evidence. Declared, observed, executed, read back and reconciled are separate states.
 - Preserve historical evidence. Do not rewrite dated records to match a new decision; supersede them.
