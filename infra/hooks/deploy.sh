@@ -20,6 +20,7 @@ case "$DEPLOY_TARGET" in
     "$@" up -d --build
     ;;
   cloudflare) RUN_CLOUDFLARE_DEPLOY=1 node tools/cloudflare-validate.mjs && npx --yes wrangler deploy ;;
+  cloudflare-dev) RUN_CLOUDFLARE_DEPLOY=1 node tools/cloudflare-validate.mjs && npx --yes wrangler deploy -c infra/cloudflare/wrangler.sandbox.toml ;;
   aws) terraform -chdir=infra/aws apply -auto-approve ;;
   digitalocean) doctl apps update --spec infra/digitalocean/app.yaml ;;
   gcp) RUN_GCP_DEPLOY=1 sh infra/hooks/gcp.sh ;;

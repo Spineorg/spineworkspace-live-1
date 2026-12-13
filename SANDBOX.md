@@ -63,6 +63,18 @@ Cloud manifests:
 
 The cloud sandbox is not production. Do not use production secrets, production data, production tenant IDs, or production OAuth grants. Dry-run never implies public deployment or health. Actual cloud publication requires an explicit approved execution and independent readback.
 
+## Bitbucket Pipelines sandbox deploy
+
+The `deploy-sandbox` custom pipeline runs the governed deployment flow for the Cloudflare development workers (`--profile development --target cloudflare-dev`). It is a dry-run that writes the release plan unless the `sandbox` deployment environment sets `RUN_DEPLOY=1`.
+
+Required deployment environment variables (Repo settings → Deployments → sandbox):
+
+- `CLOUDFLARE_API_TOKEN` (secured) and `CLOUDFLARE_ACCOUNT_ID`
+- `RUN_DEPLOY=1` only when actual publication is explicitly approved
+- Optional secret binding: `RUN_SECRET_BIND=1` with `INFISICAL_TOKEN`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT=dev`
+
+Actual publication also requires real Cloudflare resource IDs for the D1 database, KV namespace, queue, Durable Object and workflow bindings declared in `infra/cloudflare/wrangler.sandbox.toml`. `tools/cloudflare-validate.mjs` blocks `RUN_DEPLOY=1` until the placeholders are replaced.
+
 ## Evidence states
 
 - Database: declared until an independent readiness check is observed
