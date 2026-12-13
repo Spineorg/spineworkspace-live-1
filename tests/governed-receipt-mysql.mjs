@@ -141,7 +141,7 @@ async function run() {
     if (!/[:/]SpineInnovTech\/spineworkspace-live-1(?:\.git)?$/.test(remote.stdout.trim())) throw new Error('unexpected_source_repository')
     summary.sourceSha = (await command('git', ['rev-parse', 'HEAD'], { name: 'source-sha' })).stdout.trim()
     summary.dirtyPaths = (await command('git', ['status', '--porcelain'], { name: 'source-worktree' })).stdout.trim().split('\n').filter(Boolean)
-    summary.sourceHashes = Object.fromEntries(await Promise.all([...migrations.map(file => `packages/database/migrations/${file}`), 'packages/database/src/migrate.ts', 'packages/database/src/governed-execution.ts', 'apps/platform/api/governed-receipt-mysql.test.ts', 'tests/governed-receipt-mysql.mjs'].map(async file => [file, hash(await readFile(join(root, file)))])))
+    summary.sourceHashes = Object.fromEntries(await Promise.all([...migrations.map(file => `packages/database/migrations/${file}`), 'packages/database/src/migrate.ts', 'packages/database/src/governed-execution.ts', 'packages/database/src/organization-memory.ts', 'apps/platform/api/governed-receipt-mysql.test.ts', 'tests/governed-receipt-mysql.mjs'].map(async file => [file, hash(await readFile(join(root, file)))])))
     summary.imageMetadata = (await docker(['image', 'inspect', image, '--format', '{{.Id}} {{.Os}}/{{.Architecture}}'], { name: 'pinned-image' })).stdout.trim()
     await writeFile(join(directory, 'mysql.env'), `MYSQL_ROOT_PASSWORD=${rootPassword}\nMYSQL_DATABASE=${database}\nMYSQL_USER=${user}\nMYSQL_PASSWORD=${password}\n`, { mode: 0o600 })
     await docker(['network', 'create', '--driver', 'bridge', ...(!bridgeNetwork ? ['--internal'] : []), '--label', `${label}=${runId}`, names.network], { name: 'create-task-network' })
@@ -152,7 +152,7 @@ async function run() {
     scope = { version: 1, runId, database, host: '127.0.0.1', port, user, serverPublicKeySha256: summary.serverPublicKeySha256, tenantId: `tenant-${runId}`, workspaceId: `workspace-${runId}`, otherTenantId: `tenant-other-${runId}`, otherWorkspaceId: `workspace-other-${runId}`, bindingId: `binding-${runId}`, legacyPlanHash: `sha256:${hash(`${runId}:legacy`)}`, legacyReceiptId: `legacy-${runId}`, guardToken }
     await writeFile(join(directory, 'scope.json'), JSON.stringify(scope), { mode: 0o600 })
     connection = await connect(port)
-    const server = (await rows('SELECT VERSION() AS version,@@version_comment AS versionComment,@@server_uuid AS serverUuid,@@default_storage_engine AS storageEngine'))[0]
+    const server = (await rows('SELECT VERSION() AS version,@@version_comment AS versionComment,@@server_uuid AS serverUuid,@@default_storage_engine AS storageEngine,@@sql_mode AS sqlMode'))[0]
     assert.match(server.version, /^8\.4\./); assert.match(server.versionComment, /MySQL/); assert.doesNotMatch(server.version, /MariaDB/i); assert.equal(server.storageEngine, 'InnoDB')
     summary.server = server
     step('real-mysql-ready', { version: server.version, versionComment: server.versionComment, storageEngine: server.storageEngine, host: '127.0.0.1', port })
@@ -180,7 +180,8 @@ async function run() {
     await migrate('full-migrator-apply-0001-through-0008', port)
     await migrate('full-migrator-reapply-0001-through-0008', port)
     assert.deepEqual(await legacySnapshot(), legacyBefore)
-    step('legacy-onboarding-preserved', { receiptCount: legacyBefore.receipts.length, oldForeignKey: 'execution_plan_fk -> onboarding_plans.plan_hash', rowsAndForeignKeyUnchanged: true })
+    const hashCollations = await rows("SELECT TABLE_NAME,COLLATION_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('execution_receipts','governed_action_plans','governed_execution_receipts') AND COLUMN_NAME='plan_hash' ORDER BY TABLE_NAME")
+    step('legacy-onboarding-preserved', { receiptCount: legacyBefore.receipts.length, oldForeignKey: 'execution_plan_fk -> onboarding_plans.plan_hash', rowsAndForeignKeyUnchanged: true, hashCollations })
     const foreignKey = await rows("SELECT COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='governed_execution_receipts' AND CONSTRAINT_NAME='governed_receipt_plan_fk' ORDER BY ORDINAL_POSITION")
     assert.deepEqual(foreignKey.map(row => [row.COLUMN_NAME, row.REFERENCED_TABLE_NAME, row.REFERENCED_COLUMN_NAME]), ['tenant_id', 'workspace_id', 'plan_hash'].map(column => [column, 'governed_action_plans', column]))
     const columns = await rows("SELECT COLUMN_NAME,COLUMN_DEFAULT,DATETIME_PRECISION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='governed_execution_receipts' AND COLUMN_NAME IN ('evidence','created_at','updated_at') ORDER BY COLUMN_NAME")
@@ -235,7 +236,7 @@ async function run() {
     const baseline = await import(pathToFileURL(oldBundle).href)
     const baselinePool = mysql.createPool({ host: '127.0.0.1', port, user, password, database, serverPublicKey, connectionLimit: 2 })
     try {
-      const candidates = await rows("SELECT p.plan_hash FROM governed_action_plans p JOIN governed_execution_receipts r ON r.plan_hash=p.plan_hash AND r.tenant_id=p.tenant_id AND r.workspace_id=p.workspace_id WHERE p.tenant_id=? AND p.workspace_id=? AND p.state='executing' AND r.stage='reconciled' AND NOT EXISTS (SELECT 1 FROM execution_receipts legacy WHERE legacy.plan_hash=p.plan_hash) LIMIT 1", [scope.tenantId, scope.workspaceId])
+      const candidates = await rows("SELECT p.plan_hash FROM governed_action_plans p JOIN governed_execution_receipts r ON r.plan_hash=p.plan_hash AND r.tenant_id=p.tenant_id AND r.workspace_id=p.workspace_id WHERE p.tenant_id=? AND p.workspace_id=? AND p.state='executing' AND r.stage='reconciled' AND NOT EXISTS (SELECT 1 FROM execution_receipts legacy WHERE BINARY legacy.plan_hash=BINARY p.plan_hash) LIMIT 1", [scope.tenantId, scope.workspaceId])
       assert.equal(candidates.length, 1, 'API proof must leave a new reconciled receipt with its dispatch claim')
       const oldStore = new baseline.MysqlExecutionStore(baselinePool)
       assert.equal(await oldStore.getReceipt(candidates[0].plan_hash), null)

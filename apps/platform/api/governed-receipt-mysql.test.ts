@@ -273,6 +273,29 @@ describe.skipIf(process.env.RUN_MYSQL_RECEIPT_TEST !== '1').sequential('governed
     await expectStatus(projection, 200)
     expect(await projection.json()).toMatchObject({ profile: scope, revision: 1 })
     expect(calls.map(call => call.tool)).toEqual(['prepare_action', 'approve_action', 'get_entity_detail'])
+
+    // Force the fractional-second boundary that MySQL TIMESTAMP(0) otherwise
+    // rounds. Reloading also verifies the store-owned provenance digest.
+    const originalEvents = await memoryStore.listEvents(scope.tenantId, scope.workspaceId)
+    const fixtureEvent = originalEvents.find(event => event.approvedPlanHash === planHash)!
+    const fractionalOrigin = `${planHash}:fractional-roundtrip`
+    const fractionalInput = {
+      eventType: fixtureEvent.eventType, providerId: fixtureEvent.providerId, connectionId: fixtureEvent.connectionId,
+      evidence: fixtureEvent.evidence, correlationId: fixtureEvent.correlationId, planHash: fixtureEvent.planHash,
+      payload: { ...fixtureEvent.payload }, occurredAt: '2026-12-13T12:34:56.999Z',
+    }
+    const written = await memoryStore.appendEventOnce(scope.tenantId, scope.workspaceId, fractionalOrigin, fractionalInput)
+    expect(written.occurredAt).toBe('2026-12-13T12:34:56.000Z')
+    expect(written.eventHash).toMatch(/^sha256:[a-f0-9]{64}$/)
+    const persisted = await rows('SELECT occurred_at FROM organization_memory_events WHERE tenant_id = ? AND workspace_id = ? AND id = ?', [scope.tenantId, scope.workspaceId, written.id])
+    expect(persisted).toHaveLength(1)
+    expect(new Date(persisted[0].occurred_at).toISOString()).toBe('2026-12-13T12:34:56.000Z')
+    const restoredEvents = await memoryStore.listEvents(scope.tenantId, scope.workspaceId)
+    const restored = restoredEvents.find(event => event.id === written.id)
+    expect(restored).toEqual(written)
+    expect(restoredEvents).toHaveLength(originalEvents.length + 1)
+    expect(await memoryStore.appendEventOnce(scope.tenantId, scope.workspaceId, fractionalOrigin, fractionalInput)).toEqual(restored)
+    expect((await memoryStore.listEvents(scope.tenantId, scope.workspaceId)).filter(event => event.id === written.id)).toHaveLength(1)
   })
 
   it('claims concurrent approvals once and preserves one receipt on replay', async () => {
