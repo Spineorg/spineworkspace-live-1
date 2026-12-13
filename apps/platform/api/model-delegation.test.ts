@@ -65,8 +65,8 @@ function configureAuth(base: string) {
 
 describe('models.dev catalog and delegation', () => {
   it('requires both credential and endpoint before declaring a route runnable', () => {
+    for (const key of ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'GOOGLE_API_KEY', 'GOOGLE_BASE_URL', 'XAI_API_KEY', 'XAI_BASE_URL']) delete process.env[key]
     process.env.ANTHROPIC_API_KEY = 'test-key'
-    delete process.env.ANTHROPIC_BASE_URL
     let catalog = getModelDelegationCatalog('development')
     expect(catalog.route.state).toBe('not_configured')
     expect(catalog.providers.find(provider => provider.provider === 'anthropic')?.state).toBe('endpoint_not_configured')
