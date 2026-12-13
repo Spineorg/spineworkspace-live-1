@@ -1,0 +1,191 @@
+{
+  "version": "spine-infrastructure-estate.v1",
+  "state": "declared",
+  "description": "Machine-readable estate for the 13 December 2026 architecture: runtimes, portable surfaces and per-service portability. Declared only; no deployment, observation or provider readiness is implied.",
+  "decisionRecord": "docs/canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md",
+  "releaseAuthority": "github:Spineorg/spineworkspace-live-1",
+  "primaryRuntime": "cloudflare",
+  "fortressDatabase": "neon-postgres",
+  "operationalStores": ["d1", "durable-objects", "kv", "r2", "queues"],
+  "identity": "clerk",
+  "repositories": [
+    {
+      "id": "platform",
+      "url": "github:Spineorg/spineworkspace-live-1",
+      "visibility": "private",
+      "authority": "source-and-release"
+    },
+    {
+      "id": "public-mirror",
+      "url": "github:Spineorg/spineworkspace-live",
+      "visibility": "public",
+      "authority": "public-reference"
+    },
+    {
+      "id": "marketplace",
+      "url": "github:Spineorg/spine-marketplace",
+      "visibility": "public",
+      "authority": "catalogue-and-distribution"
+    }
+  ],
+  "applications": [
+    {
+      "path": "apps/marketing",
+      "surface": "marketing",
+      "build": "static",
+      "targets": ["cloudflare-pages", "netlify", "replit", "lovable"],
+      "status": "configured"
+    },
+    {
+      "path": "apps/platform",
+      "surface": "platform",
+      "build": "worker-and-static",
+      "targets": ["cloudflare", "docker", "replit"],
+      "status": "configured"
+    },
+    {
+      "path": "apps/docs",
+      "surface": "docs",
+      "build": "static",
+      "targets": ["cloudflare-pages", "netlify"],
+      "status": "configured"
+    }
+  ],
+  "portableSurfaces": [
+    {
+      "path": "packages/workbench-ui",
+      "surface": "workbench",
+      "build": "static",
+      "targets": ["cloudflare-pages", "netlify", "replit", "lovable", "local"],
+      "buildEnv": ["VITE_PLATFORM_API_URL", "VITE_CLERK_PUBLISHABLE_KEY"],
+      "platformEnv": ["WORKBENCH_ORIGINS"],
+      "status": "configured"
+    }
+  ],
+  "services": [
+    {
+      "path": "services/gateway",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "infra/cloudflare/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/connector",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/connector/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/continuity",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/continuity/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/govern",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/govern/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/hermes",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/hermes/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/intelligence",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/intelligence/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/knowledge",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/knowledge/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/loader",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/loader/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/normalizer",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/normalizer/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/pipeline",
+      "runtime": "cloudflare-worker",
+      "workerConfig": "services/pipeline/wrangler.toml",
+      "portability": "worker_configured"
+    },
+    {
+      "path": "services/mcp-connector",
+      "runtime": "node",
+      "portability": "adapter_required"
+    },
+    {
+      "path": "services/execution",
+      "runtime": "node",
+      "portability": "adapter_required"
+    },
+    {
+      "path": "services/marketplace",
+      "runtime": "node",
+      "portability": "adapter_required"
+    },
+    {
+      "path": "services/payment-gateway",
+      "runtime": "node",
+      "portability": "adapter_required"
+    },
+    {
+      "path": "services/mcp-pool",
+      "runtime": "node",
+      "portability": "adapter_required"
+    },
+    {
+      "path": "services/one-auth",
+      "runtime": "node",
+      "portability": "adapter_required"
+    },
+    {
+      "path": "services/spine-fabric",
+      "runtime": "node",
+      "portability": "adapter_required"
+    },
+    {
+      "path": "services/conformance",
+      "runtime": "library",
+      "portability": "library"
+    },
+    {
+      "path": "services/shared",
+      "runtime": "library",
+      "portability": "library"
+    },
+    {
+      "path": "services/tenants",
+      "runtime": "migrations",
+      "portability": "migration_only"
+    },
+    {
+      "path": "services/spine-guide",
+      "runtime": "python",
+      "portability": "python_service"
+    }
+  ],
+  "gaps": [
+    "services/mcp-connector imports node:sqlite and node:fs; a Workers adapter or a Node runtime is required before a Worker config can be declared.",
+    "services/execution imports node:http and node:events; a Workers adapter is required.",
+    "services/marketplace imports node:fs and node:path; a Workers adapter is required.",
+    "services/payment-gateway imports node:http and node:events; a Workers adapter is required.",
+    "services/mcp-pool, services/one-auth and services/spine-fabric start through services/shared startService (Node HTTP); a Workers entry point is required.",
+    "Neon PostgreSQL has no verified migration run at an exact commit; the MySQL set remains frozen until the evidence exists.",
+    "Replit and Netlify origins must be added to WORKBENCH_ORIGINS before a deployed Workbench can read a Platform projection."
+  ]
+}
