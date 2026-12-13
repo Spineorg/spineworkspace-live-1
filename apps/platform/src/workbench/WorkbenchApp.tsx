@@ -4,6 +4,7 @@ import { SignInButton } from '@clerk/react'
 import { domainViews, objectives, roleDomains, roles, type BusinessModel } from './data'
 import { clerkEnabled } from './auth'
 import { TwinActions } from './TwinActions'
+import { KnowledgePanel } from './KnowledgePanel'
 import { fetchOrganizationMemory, platformModuleUrl, proposeOrganizationConnector } from './memory'
 import type { AddOrganizationConnectorInput, OrganizationMemoryProjection } from '../../../../contracts/organization-memory'
 
@@ -130,6 +131,7 @@ export function WorkbenchApp() {
     <div className="wb-context"><div><span>Organization</span><strong>{projection?.profile.organization || 'Projection loading'}</strong><small>{projection ? `${projection.profile.tenantId} · ${projection.profile.workspaceId} · ${role}` : 'Loading the organization memory projection'}</small></div><div className="wb-kpis">{kpis.map(item => <span key={item.id}><strong>{item.target}</strong><small>{item.label}</small></span>)}</div></div>
 
     <MemoryPanel projection={projection} status={status} error={error} onRefresh={() => { void refresh() }} onAdd={() => setAddOpen(true)} />
+    <KnowledgePanel />
     <TwinActions onProjection={setProjection} />
 
     <nav className="wb-domain-tabs" aria-label="Authorized workbench domains">{domains.map(id => <button key={id} className={domainId === id ? 'active' : ''} onClick={() => selectDomain(id)}>{domainViews[id]?.[0]?.domainLabel ?? id}</button>)}</nav>
