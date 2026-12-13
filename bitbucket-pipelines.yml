@@ -11,7 +11,7 @@ definitions:
         script:
           - corepack enable
           - npx --yes pnpm@9.15.9 install --ignore-scripts
-          - if [ "${RUN_SECRET_BIND:-0}" = "1" ]; then node tools/bind-secrets.mjs; fi
+          - if [ "${RUN_SECRET_BIND:-0}" = "1" ]; then node tools/bind-secrets.mjs && set -a && . ./.env.ci && set +a; fi
           - npx --yes pnpm@9.15.9 build
           - npx --yes pnpm@9.15.9 test
         artifacts:
@@ -71,7 +71,7 @@ pipelines:
           script:
             - corepack enable
             - npx --yes pnpm@9.15.9 install --ignore-scripts
-            - if [ "${RUN_SECRET_BIND:-0}" = "1" ]; then node tools/bind-secrets.mjs; fi
+            - if [ "${RUN_SECRET_BIND:-0}" = "1" ]; then node tools/bind-secrets.mjs && set -a && . ./.env.ci && set +a; fi
             - RUN_DEPLOY="${RUN_DEPLOY:-0}" node tools/deploy.mjs --profile development --target cloudflare-dev
 
     mirror-github:

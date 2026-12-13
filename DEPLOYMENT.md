@@ -40,7 +40,7 @@ Platform exposes real JSON health contracts at `/health` and `/health/ready`; st
 
 ## Infisical secret binding
 
-The `packages/secrets` resolver retrieves required runtime bindings from Infisical without storing them in the repository. `tools/bind-secrets.mjs` writes only local, gitignored environment files for Platform and production Docker.
+`tools/bind-secrets.mjs` binds **every** secret in the selected Infisical project and environment — credentials for all workspace packages, MCP connectors, and integrated tools (One Auth, database, GitHub, DigitalOcean, Composio, Cloudflare, model providers, R2, Stripe/Razorpay, Coda, Webflow, and any key a package or service reads). Known keys are additionally normalized to the canonical names the runtime expects, and client-visible keys (`CLERK_PUBLISHABLE_KEY`, `PLATFORM_API_URL`, `SPINE_GATEWAY_URL`, `GATEWAY_URL`) are mirrored as `VITE_*` for the frontend apps.
 
 ```bash
 export INFISICAL_TOKEN='<service-token>'
@@ -49,7 +49,7 @@ export INFISICAL_ENVIRONMENT='prod'
 RUN_SECRET_BIND=1 node tools/bind-secrets.mjs
 ```
 
-The resolver supports One Auth, database, GitHub, DigitalOcean, Composio, Cloudflare, model providers, and R2. Do not print secret values, copy them into deployment manifests, or commit the generated environment files.
+Bound files (all gitignored, mode 0600): `apps/platform/.env`, `apps/workbench/.env`, `apps/marketing/.env`, `infra/docker/.env.production`, and `.env.ci` (shell sourceable). In Bitbucket Pipelines, `RUN_SECRET_BIND=1` also exports every key into the step environment via `.env.ci`, so deploy hooks (e.g. `wrangler deploy`) and services see the full binding. Do not print secret values, copy them into deployment manifests, or commit the generated environment files.
 
 ## Netlify (frontends)
 
