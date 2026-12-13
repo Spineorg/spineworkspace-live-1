@@ -13,12 +13,12 @@ A phase starts only when the previous phase's proof passes. An interface existin
 | **0. Architecture and contracts** | Repository boundaries, Base Spine Schema, universal envelope, evidence states, tenant scope, API/event/MCP contracts, capability registry | Two apps cannot describe the same service, record, model or execution differently |
 | **1. Identity and control plane** | One Auth, tenant/workspace/principal resolution, deny-wins policy, service and runner registries | Tenant A cannot reach Tenant B by ID, token, host or projection |
 | **2. Service Management surface** | Services, Workers, runners, topology, health, Cloudflare inventory, plan/receipt history | Independent preview with real inventory, probes and API readback |
-| **3. Connectivity and capabilities** | Host connectors, managed providers, native fallbacks, capability resolver, connection projections | A host capability is reused without a duplicate provider integration or credential copy |
+| **3. Connectivity and capabilities** | Host discovery of already-connected tools, host connectors, managed providers, native fallbacks, capability resolver, connection projections | The host's existing tool is discovered and reused without a new integration or credential copy |
 | **4. Continuity Bridge and Schema AI** | Discovery, Schema AI, automatic mapping, sync/webhooks, change capture, normalization, hydration, provenance | Host data becomes a validated canonical revision without manual field mapping |
 | **5. Memory and runtime fabric** | D1/Postgres, R2, Durable Objects, KV, Queues, Workflows, Vectorize, retention and revisions | A record, artifact and memory item persist and are retrievable with exact revision and evidence |
 | **6. Business context and projections** | Entity360, relationships, KPI dependencies, deterministic evaluation, role projections | New valid coverage activates applicable KPIs automatically; no user KPI mapping |
-| **7. models.dev and agent runtime** | Model catalog, routes, gateway, agent and skill registries, real agent runs | Authorized delegation returns an actual response and a scoped, retrievable run |
-| **8. Agentic Home surface** | Twin, agents, models, skills, workflows, memory, tools, evaluations, artifacts, shared sessions | It consumes shared registries and runtime without duplicating them |
+| **7. models.dev and agent runtime** | Model catalog, routes, gateway, Twin coordinator, domain and specialized agents, skill registry, real agent runs | A Twin run delegates to a domain and a specialized agent; the run is scoped, retrievable, and an agent cannot approve its own act |
+| **8. Agentic Home surface** | Twin, domain and specialized agents, models, skills, workflows, memory, tools, evaluations, artifacts, shared sessions | It consumes the one agent registry and runtime without duplicating them |
 | **9. Integrations and MCP federation** | Spine Network MCP, IW Continuity MCP, host-to-host routing, approved execution and reconciliation | Host A uses Host B's capability without credential transfer, followed by readback |
 | **10. Workbench and solutions** | Adaptive Workbench, Account Success, Business Ops, Personal Ops, role/domain projections | The same canonical entity and KPI appear correctly for two different roles |
 | **11. Commercial and production readiness** | Onboarding, billing, entitlements, migrations, observability, RLS, security, recovery, release gates | Customer Zero completes the full operating loop before external production activation |
@@ -30,9 +30,10 @@ Service Management and Agentic Home are distinct product surfaces. The three dep
 The platform is coherent only when this path works with evidence at each step:
 
 ```text
-Create organization
+Discover the host and its already-connected tools
+→ Create or resolve the organization
 → Base Spine Schema
-→ Connect an existing host
+→ Consent and bind the existing capability by reference
 → Reuse an existing provider capability
 → AI extracts and aligns automatically
 → Canonical record and revision persist
