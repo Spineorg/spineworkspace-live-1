@@ -26,10 +26,11 @@ This report consolidates the design round, the runtime decisions and the source 
 | Skills gate | `node tools/sync-skills.mjs --check` passes |
 | Docs app build | `next build` passes with local UI primitives, inlined tokens and React 19 |
 | Workbench build | `vite build` passes |
+| Root build | `pnpm build` passes, including `build-root.mjs` |
 
 ### 1.2 Not yet proven
 
-- Root `pnpm build` and `pnpm test` for the recovered set (see §7).
+- Root `pnpm test` for the recovered set (see §7).
 - Any Cloudflare deployment, binding or health probe.
 - Any Neon migration against a live database identity at an exact commit.
 - Any Clerk sign-in, external tenant onboarding, or cross-tenant denial test.
@@ -121,6 +122,7 @@ From the decision register (accepted unless noted):
 | Decision | State | Meaning |
 |---|---|---|
 | `unified-operations-app` | accepted | Platform is the single operations application; Workbench and Customer Zero are embedded implementations |
+| `portable-workbench-source` | accepted | The portable Workbench carries the standalone application source; Platform keeps its console-embedded route (ADR-2026-12-13-03) |
 | `base-spine-schema-first` | accepted | One organization Base Spine Schema before connector-specific shape |
 | `ai-extraction-and-mapping` | accepted | AI extraction maps provider shape into the Base Spine Schema with evidence |
 | `host-first-capability-reuse` | accepted | Host integration → managed provider → native adapter; capability reuse is not credential reuse |
