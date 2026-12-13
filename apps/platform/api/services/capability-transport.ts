@@ -39,6 +39,9 @@ function preparedPlan(payload: unknown): { planHash: string; correlationId?: str
   if (!identifiers.length) throw new Error('provider_plan_hash_missing')
   if (identifiers.some(key => typeof payload[key] !== 'string' || !(payload[key] as string).trim())) throw new Error('provider_prepare_invalid')
   const planHash = payload[identifiers[0]] as string
+  // This governed adapter persists an approved plan digest, not an opaque MCP
+  // reference. Reject incompatible providers before approval or dispatch.
+  if (!/^sha256:[a-f0-9]{64}$/.test(planHash)) throw new Error('provider_plan_hash_invalid')
   if (identifiers.some(key => payload[key] !== planHash)) throw new Error('provider_prepare_invalid')
   if (Object.hasOwn(payload, 'correlationId') && (typeof payload.correlationId !== 'string' || !payload.correlationId.trim())) throw new Error('provider_prepare_invalid')
   return { planHash, ...(Object.hasOwn(payload, 'correlationId') ? { correlationId: payload.correlationId as string } : {}) }

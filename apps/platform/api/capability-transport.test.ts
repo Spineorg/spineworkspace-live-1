@@ -41,6 +41,14 @@ describe('capability prepare transport', () => {
     expect(await createCapabilityTransport().prepare(input)).toEqual({ planHash })
   })
 
+  it.each([{ planHash: 'opaque-provider-plan' }, { execution_plan_ref: 'opaque-provider-plan' }, { planHash: `sha256:${'A'.repeat(64)}` }])('rejects incompatible opaque or noncanonical plan references before approval %#', async payload => {
+    const fetchMock = response(payload)
+    await expect(createCapabilityTransport().prepare(input)).rejects.toThrow('provider_plan_hash_invalid')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(calledUrl).toContain('/prepare_action')
+  })
+
   it.each([
     null, [], 'not-a-plan', {},
     { planHash: '' }, { planHash: '   ' }, { planHash: 7 },
