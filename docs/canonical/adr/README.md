@@ -28,3 +28,7 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 - Clerk is the One Auth issuer.
 - Founder Ops is the first journey.
 - The Continuity Bridge is the internal Connect & Sync runtime; the MCP endpoints are edges.
+
+## Open proposals
+
+- [ADR-2026-12-13-04](ADR-2026-12-13-04-customer-zero-canonical-identity.md) — one Customer Zero identity (`iw-customer-zero` / `ws-iw-customer-zero`). Awaiting the founder's decision. Its register entry is in the ADR until the register test accepts `proposed`.
