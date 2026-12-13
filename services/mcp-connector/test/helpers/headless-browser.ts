@@ -1,24 +1,18 @@
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { spawnOwnedFixtureProcess } from './owned-process'
 
 /** Isolated local Chromium only. No user profile, browser connector or network proxy credentials. */
 export async function openHeadlessFixture(binary: string, profileDirectory: string, url: string) {
-  const child = spawn(binary, [
+  const owned = spawnOwnedFixtureProcess(binary, [
     '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--disable-component-update', '--disable-extensions', '--disable-sync', '--no-pings',
     '--metrics-recording-only', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
     '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=127.0.0.1;localhost', `--user-data-dir=${profileDirectory}`, 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] })
+  ])
+  const { child } = owned
   let socket: WebSocket | undefined
   const stop = async () => {
     socket?.close()
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit')
-      child.kill('SIGTERM')
-      const timeout = setTimeout(() => child.kill('SIGKILL'), 2000)
-      await exited
-      clearTimeout(timeout)
-    }
+    await owned.stop()
   }
   try {
     const address = await new Promise<string>((resolve, reject) => {
