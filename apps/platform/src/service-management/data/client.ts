@@ -1,9 +1,9 @@
 import type { ControlPlaneInventory, Runners, ServiceProbeResult, Topology } from "@spineworkspace/service-management/inventory";
 import type { SecretsView } from "@spineworkspace/service-management/views";
-import type { CloudflareActionExecutionResult, CloudflareActionInput, CloudflareActionPlanResult, CloudflareInventory } from "@contracts/cloudflare";
-import type { GovernedActionPlan, GovernedExecutionReceipt } from "@contracts/governed-execution";
-import type { ModelDelegationCatalog, ModelDelegationInput, ModelDelegationRecord, ModelDelegationResult } from "@contracts/model-delegation";
-import type { RuntimeProfile } from "@contracts/platform";
+import type { CloudflareActionExecutionResult, CloudflareActionInput, CloudflareActionPlanResult, CloudflareInventory } from "../../../../../contracts/cloudflare";
+import type { GovernedActionPlan, GovernedExecutionReceipt } from "../../../../../contracts/governed-execution";
+import type { ModelDelegationCatalog, ModelDelegationInput, ModelDelegationRecord, ModelDelegationResult } from "../../../../../contracts/model-delegation";
+import type { RuntimeProfile } from "../../../../../contracts/platform";
 
 /**
  * Why a view has no data: this build has no API, the API did not answer, or the API needs a signed-in

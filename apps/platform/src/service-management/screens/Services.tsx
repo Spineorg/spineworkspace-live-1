@@ -7,9 +7,10 @@ import { Button, DataTable, Panel, PageHeader, SearchField } from "../ui";
 import { downloadText } from "../utils";
 import { ServiceDetails } from "./details";
 import { EmptyState, GateNotice, Screen, StatusBadge } from "./shared";
+import { hashPath, routeHref, useRouteBase } from "../route";
 
-function selectedKind() {
-  const kind = window.location.hash.split("/")[2];
+function selectedKind(base: string) {
+  const kind = hashPath(base).split("/")[1];
   return ["application", "microservice", "infrastructure"].includes(kind) ? kind : "all";
 }
 
@@ -17,16 +18,17 @@ const attention = ["degraded", "unavailable", "mismatch", "configuration_invalid
 const answered = ["healthy", "reachable", "degraded"];
 
 export function ServicesScreen() {
+  const base = useRouteBase();
   const { outcome } = useOutcome((client) => client.services());
   const { observations, lastProbeAt, canProbe, probe, probing } = useObservations();
   const notify = useNotify();
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState(selectedKind);
+  const [kind, setKind] = useState(() => selectedKind(base));
   useEffect(() => {
-    const update = () => setKind(selectedKind());
+    const update = () => setKind(selectedKind(base));
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
-  }, []);
+  }, [base]);
   const [stateFilter, setStateFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -74,7 +76,7 @@ export function ServicesScreen() {
         <Panel title="Component inventory" meta={`${filtered.length} of ${services.length} components`} state="declared">
           <div className="service-toolbar">
             <SearchField value={query} onChange={setQuery} placeholder="Search by name, Worker, owner or contract" />
-            <select aria-label="Filter by kind" value={kind} onChange={(event) => { window.location.hash = event.target.value === "all" ? "#/services" : "#/services/" + event.target.value; }}>
+            <select aria-label="Filter by kind" value={kind} onChange={(event) => { window.location.hash = routeHref(base, event.target.value === "all" ? "services" : "services/" + event.target.value); }}>
               <option value="all">All kinds</option><option value="microservice">Microservices</option><option value="application">Applications</option><option value="infrastructure">Infrastructure</option>
             </select>
             <select aria-label="Filter by evidence" value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>

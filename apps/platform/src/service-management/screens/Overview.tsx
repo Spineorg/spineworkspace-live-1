@@ -6,6 +6,7 @@ import { useObservations, withObservations } from "../data/observations";
 import { DataTable, Notice, PageHeader, Panel } from "../ui";
 import { ServiceDetails } from "./details";
 import { GateNotice, Screen, probeTone } from "./shared";
+import { useRouteHref } from "../route";
 
 const evidenceClasses: { id: string; label: string; states: ProbeState[]; meaning: string }[] = [
   { id: "healthy", label: "Healthy", states: ["healthy"], meaning: "Answered on every endpoint and reported itself healthy." },
@@ -18,6 +19,7 @@ const evidenceClasses: { id: string; label: string; states: ProbeState[]; meanin
 const layerOrder: ServiceLayer[] = ["Experience", "Edge", "Identity", "Capability", "Context", "Execution", "Commercial", "Infrastructure"];
 
 export function OverviewScreen() {
+  const href = useRouteHref();
   const client = useClient();
   const { outcome } = useOutcome(loadMap);
   const { observations, canProbe, probe, probing } = useObservations();
@@ -40,9 +42,9 @@ export function OverviewScreen() {
 
   return (
     <Screen route="overview" outcome={outcome}>
-      <PageHeader title="Overview" description={description} actions={<a className="f-button f-primary" href="#/readiness">Review release checks</a>} />
+      <PageHeader title="Overview" description={description} actions={<a className="f-button f-primary" href={href("readiness")}>Review release checks</a>} />
       {data && <div className="component-counts">{totals.map(({kind, title, count}) =>
-        <a key={kind} href={"#/services/" + kind}><strong>{count}</strong><span>{title}</span></a>)}</div>}
+        <a key={kind} href={href("services/" + kind)}><strong>{count}</strong><span>{title}</span></a>)}</div>}
       {client.mode === "preview" && <Notice title="Preview build">This build reads only what the repository declares. Probes, the Cloudflare inventory, model routes and executions need the control-plane API.</Notice>}
       {outcome && !outcome.ok && <GateNotice gate={outcome.gate} subject="service declarations" />}
       {data && <>
@@ -80,7 +82,7 @@ export function OverviewScreen() {
           </div>
         </Panel>
         <Panel title="Runners" meta="Where services are declared to run" state="declared">
-          <p className="overview-runners">{`${data.inventory.runners.length} deployment runners and ${data.inventory.workloads.length} workload runners are declared. A declaration isn't a running process.`} <a href="#/runners">See runners</a></p>
+          <p className="overview-runners">{`${data.inventory.runners.length} deployment runners and ${data.inventory.workloads.length} workload runners are declared. A declaration isn't a running process.`} <a href={href("runners")}>See runners</a></p>
         </Panel>
       </>}
       {details && data && <ServiceDetails service={details} services={services} runners={data.inventory.runners} onClose={() => setDetailsId(null)} onSelect={setDetailsId} canProbe={canProbe} onProbe={(id) => void probe(id)} probing={probing} />}

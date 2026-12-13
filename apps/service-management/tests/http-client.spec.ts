@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiLabel, createHttpClient } from "../src/data/http";
+import { apiLabel, createHttpClient } from "../../platform/src/service-management/data/http";
 
 function api(handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) {
   const calls: { url: URL; init?: RequestInit }[] = [];

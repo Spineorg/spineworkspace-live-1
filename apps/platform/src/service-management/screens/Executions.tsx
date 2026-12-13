@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FileCheck2, RefreshCw } from "lucide-react";
-import type { GovernedActionPlan, GovernedExecutionReceipt } from "@contracts/governed-execution";
-import type { ModelDelegationRecord } from "@contracts/model-delegation";
+import type { GovernedActionPlan, GovernedExecutionReceipt } from "../../../../../contracts/governed-execution";
+import type { ModelDelegationRecord } from "../../../../../contracts/model-delegation";
 import { useOutcome } from "../data/context";
 import { Button, DataTable, DefinitionList, Modal, PageHeader, Panel } from "../ui";
 import { RunDetails } from "./Models";

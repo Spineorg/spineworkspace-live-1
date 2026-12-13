@@ -1,8 +1,8 @@
 // Ported from the Console's ModelDelegationPanel (apps/platform/src/flow/ModelDelegationPanel.tsx), reading through the client.
 import { useMemo, useState, type FormEvent } from "react";
 import { Bot, BrainCircuit, Play, RefreshCw } from "lucide-react";
-import type { ModelDelegationRecord, ModelDelegationResult } from "@contracts/model-delegation";
-import { runtimeProfiles, type RuntimeProfile } from "@contracts/platform";
+import type { ModelDelegationRecord, ModelDelegationResult } from "../../../../../contracts/model-delegation";
+import { runtimeProfiles, type RuntimeProfile } from "../../../../../contracts/platform";
 import { useClient, useOutcome } from "../data/context";
 import { useNotify } from "../notify";
 import { Button, DataTable, DefinitionList, Field, Modal, Notice, PageHeader, Panel, Tabs } from "../ui";

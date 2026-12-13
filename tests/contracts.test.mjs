@@ -23,7 +23,7 @@ test('role mappings preserve authorized domain projections', () => {
 })
 
 test('Customer Zero and multimodal Fabric contracts are present and provider scoped', () => {
-  for (const path of ['contracts/customer-zero.ts', 'contracts/customer-zero-blueprint.ts', 'contracts/customer-zero-fixtures.ts', 'contracts/spine-fabric.ts', 'packages/spine-fabric/src/index.ts', 'packages/integrations/src/customer-zero.ts', 'apps/platform/api/routes/customer-zero.ts', 'apps/platform/api/services/customer-zero.ts', 'apps/workbench/src/CustomerZeroWorkspace.tsx']) assert(existsSync(join(root, path)), `${path} is missing`)
+  for (const path of ['contracts/customer-zero.ts', 'contracts/customer-zero-blueprint.ts', 'contracts/customer-zero-fixtures.ts', 'contracts/spine-fabric.ts', 'packages/spine-fabric/src/index.ts', 'packages/integrations/src/customer-zero.ts', 'apps/platform/api/routes/customer-zero.ts', 'apps/platform/api/services/customer-zero.ts', 'apps/platform/src/workbench/CustomerZeroWorkspace.tsx']) assert(existsSync(join(root, path)), `${path} is missing`)
   const fabric = readFileSync(join(root, 'packages/spine-fabric/src/index.ts'), 'utf8')
   for (const plane of ['sql', 'jsonb', 'object_storage', 'graph', 'revision_log', 'projection_index']) assert(fabric.includes(`plane: '${plane}'`))
   const service = readFileSync(join(root, 'services/spine-fabric/src/index.ts'), 'utf8')

@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
-import registry from "@contracts/service-management-endpoints.json";
+import registry from "../../../../../contracts/service-management-endpoints.json";
 import { useClient, useOutcome } from "../data/context";
 import { useObservations } from "../data/observations";
 import { Button, Notice, PageHeader, Panel, SearchField } from "../ui";
 import { GateNotice, Screen } from "./shared";
+import { useRouteHref } from "../route";
 
 const accessLabels: Record<string, string> = {
   public: "Public", mixed: "Session dependent", workspace: "Workspace", operator: "Operator",
 };
 
 function EndpointList() {
+  const href = useRouteHref();
   const [query, setQuery] = useState("");
   const [access, setAccess] = useState("");
   const entries = registry.endpoints.filter((item) =>
@@ -33,7 +35,7 @@ function EndpointList() {
       {item.scope && <p><strong>Signed scope</strong> <code>{item.scope}</code>{item.access === "operator" || item.scope !== registry.readerScope ? " plus workspace read access and the authorized operator workspace." : ""}</p>}
       <p><strong>Response fields</strong> {item.fields.join(", ")}</p>
       <div className="release-links">{item.screens.length ? item.screens.map((screen) =>
-        <a key={screen} href={"#/" + screen}>{screen === "readiness" ? "Release checks" : screen[0].toUpperCase() + screen.slice(1)}</a>) : "API only"}</div>
+        <a key={screen} href={href(screen)}>{screen === "readiness" ? "Release checks" : screen[0].toUpperCase() + screen.slice(1)}</a>) : "API only"}</div>
     </details>)}
   </Panel>;
 }
@@ -41,6 +43,7 @@ function EndpointList() {
 type Check = { name: string; pass: boolean; value: string; detail: string };
 
 export function ReadinessScreen() {
+  const href = useRouteHref();
   const client = useClient();
   const { outcome, reload, reloading } = useOutcome((source) => source.readiness());
   const { session, observations } = useObservations();
@@ -88,7 +91,7 @@ export function ReadinessScreen() {
         </div>)}
       </div>
       <p className="release-note">Refresh reads configuration and access. It does not rerun probes. A release still needs the expected build, a second tenant isolation test and a verified provider round trip.</p>
-      <div className="release-links"><a href="#/observations">Inspect observations</a><a href="#/secrets">Review secret references</a><a href="#/executions">Inspect receipts</a></div>
+      <div className="release-links"><a href={href("observations")}>Inspect observations</a><a href={href("secrets")}>Review secret references</a><a href={href("executions")}>Inspect receipts</a></div>
     </Panel>
     <EndpointList />
   </Screen>;

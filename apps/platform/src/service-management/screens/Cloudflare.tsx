@@ -1,7 +1,7 @@
 // Ported from the Console's CloudflarePanel (apps/platform/src/flow/CloudflarePanel.tsx), reading through the client.
 import { useMemo, useState, type FormEvent } from "react";
 import { Cloud, CloudCog, Play, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
-import type { CloudflareActionInput, CloudflareActionPlanResult, CloudflareConnectionState, CloudflareResourceKind } from "@contracts/cloudflare";
+import type { CloudflareActionInput, CloudflareActionPlanResult, CloudflareConnectionState, CloudflareResourceKind } from "../../../../../contracts/cloudflare";
 import { useClient, useOutcome } from "../data/context";
 import { useNotify } from "../notify";
 import { Button, DataTable, DefinitionList, Field, Modal, Notice, PageHeader, Panel } from "../ui";

@@ -19,7 +19,6 @@ import { DocumentationPage } from './flow/DocumentationPage'
 import { MarketplacePage } from './flow/MarketplacePage'
 import { BillingPage } from './flow/BillingPage'
 import { MappingStudioPage } from './flow/MappingStudioPage'
-import { ServiceManagementPage } from './flow/ServiceManagementPage'
 import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
 import { EnvironmentConfigurationPage } from './flow/EnvironmentConfigurationPage'
 import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
@@ -27,6 +26,7 @@ import { ProfileToolkitPage } from './flow/ProfileToolkitPage'
 import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 const WorkbenchAppLazy = lazy(() => import('./workbench/WorkbenchApp'))
+const ServiceManagementLazy = lazy(() => import('./service-management/PlatformServiceManagement'))
 const CustomerZeroWorkspaceLazy = lazy(() => import('./workbench/CustomerZeroWorkspace'))
 
 function routeFromHash() {
@@ -167,7 +167,7 @@ export default function App() {
       case 'executions': return <ExecutionsPage />
       case 'audit': return <AuditPage />
       case 'observability': return <ObservabilityPage />
-      case 'services': return <ServiceManagementPage />
+      case 'services': return <Suspense fallback={<div className="flow-page">Loading Service Management…</div>}><ServiceManagementLazy /></Suspense>
       case 'architecture-decisions': return <ArchitectureDecisionsPage />
       case 'environment': return <EnvironmentConfigurationPage />
       case 'access': return <AccessPage />

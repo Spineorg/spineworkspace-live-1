@@ -1,7 +1,7 @@
 import type { ControlPlaneInventory, Runners, ServiceProbeResult, Topology } from "@spineworkspace/service-management/inventory";
 import type { SecretsView } from "@spineworkspace/service-management/views";
-import type { CloudflareActionPlanResult, CloudflareInventory } from "@contracts/cloudflare";
-import type { ModelDelegationCatalog, ModelDelegationRecord, ModelDelegationResult } from "@contracts/model-delegation";
+import type { CloudflareActionPlanResult, CloudflareInventory } from "../../../../../contracts/cloudflare";
+import type { ModelDelegationCatalog, ModelDelegationRecord, ModelDelegationResult } from "../../../../../contracts/model-delegation";
 import type { CloudflareExecuteResult, Executions, Gate, Outcome, Readiness, Session, ServiceManagementClient } from "./client";
 
 type Answer = { status: number; body: Record<string, unknown> | null };

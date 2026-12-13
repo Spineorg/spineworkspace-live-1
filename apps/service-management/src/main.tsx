@@ -2,8 +2,8 @@ import { ClerkProvider, SignInButton, UserButton, useAuth } from "@clerk/react";
 import { StrictMode, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { createHttpClient } from "./data/http";
-import "./styles.css";
+import { createHttpClient } from "../../platform/src/service-management/data/http";
+import "../../platform/src/service-management/styles.css";
 
 const api = import.meta.env.VITE_SERVICE_MANAGEMENT_API_URL;
 const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim();
@@ -23,7 +23,7 @@ function SignedConsole() {
 
 // Preview never contacts Clerk. The public inventory remains usable while authentication is being configured.
 const screen = !api
-  ? <App client={(await import("./data/preview")).createPreviewClient()} />
+  ? <App client={(await import("../../platform/src/service-management/data/preview")).createPreviewClient()} />
   : key
     ? <ClerkProvider publishableKey={key}><SignedConsole /></ClerkProvider>
     : <App client={createHttpClient(api)} />;
