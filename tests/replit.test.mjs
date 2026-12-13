@@ -85,8 +85,8 @@ test('living-memory schema and Workbench client use one projection contract', ()
   assert(auth.includes("template: 'spine-runtime'"))
   const service = read('apps/platform/api/services/organization-memory.ts')
   assert(service.includes("eventType: 'connector.proposed'"))
-  const execution = read('apps/platform/api/services/governed-execution.ts')
-  assert(execution.includes("stage: matched ? 'reconciled' : 'readback_failed'"))
+  // Execution ordering and replay are exercised through the actual routes in
+  // apps/platform/api/governed-execution.integration.test.ts.
   const routes = read('apps/platform/api/routes/organization-memory.ts')
   assert(routes.includes("process.env.REPLIT_DEPLOYMENT !== '1'"))
 })
@@ -100,8 +100,8 @@ test('host ingestion and Twin Loop Flow reuse governed memory without duplicate 
   assert(ingestion.includes("state: 'host_record_ingested'"))
   const twin = read('apps/platform/src/workbench/TwinActions.tsx')
   for (const control of ['Store in Spine', 'Ask your Twin', 'Assign your Twin', "Approve Twin's Action"]) assert(twin.includes(control))
-  const execution = read('apps/platform/api/services/governed-execution.ts')
-  assert(execution.includes("stage: matched ? 'reconciled' : 'readback_failed'"))
+  // Execution ordering and replay are exercised through the actual routes in
+  // apps/platform/api/governed-execution.integration.test.ts.
 })
 
 
