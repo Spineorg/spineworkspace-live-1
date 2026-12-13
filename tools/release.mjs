@@ -43,7 +43,6 @@ const manifestFor = profile => {
       mappingStudioRuntime: fileDigest('packages/mapping-studio/src/runtime.ts'),
       mappingStudioDiscovery: fileDigest('packages/mapping-studio/src/discovery.ts'),
       atlassianBindings: fileDigest('packages/mapping-studio/src/atlassian-bindings.ts'),
-      bitbucketPipelines: fileDigest('bitbucket-pipelines.yml'),
       cursorCloudEnvironment: fileDigest('.cursor/environment.json'),
       cursorCloudDockerfile: fileDigest('.cursor/Dockerfile'),
       kimiCodeEnvironment: fileDigest('.kimi-code/config.toml'),

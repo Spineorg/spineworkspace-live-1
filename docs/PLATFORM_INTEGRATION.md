@@ -6,6 +6,8 @@ Last verified: 2026-12-12T13:37:52Z (2026-12-12T21:37:52+08:00)
 
 This ledger records the consolidation of the Spine Platform and Workbench into one coherent source tree. It distinguishes source recovery, local verification, remote observation, and publication. None of these states implies another.
 
+> **Superseded 2026-12-13:** release authority and runtime allocation are governed by [ADR-2026-12-13-01](canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md). GitHub is the only release authority; the Bitbucket cutover and the standalone Service Management application are retired.
+
 - Target repository: `SpineInnovTech/spineworkspace-live-1`.
 - Original recovery source: `SpineInnovTech/spineworkspace-live`.
 - Product repositories and the platform repository remain separate.
