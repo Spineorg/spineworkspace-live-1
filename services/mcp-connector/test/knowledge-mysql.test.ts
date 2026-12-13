@@ -131,6 +131,7 @@ test(`native MySQL knowledge and authority ${phase}`, { skip: !enabled, timeout:
       .setAudience(`native-${manifest.runId}`).setIssuedAt().setExpirationTime('10m').sign(pair.privateKey)
   }
   const bearer = await token()
+  let browserSessionBearer = bearer, browserSessionTenant = scope.tenantId
   const executionAuthority: ExecutionAuthorityOptions = {
     membership: async ({ identity }) => {
       membershipReads++
@@ -169,7 +170,7 @@ test(`native MySQL knowledge and authority ${phase}`, { skip: !enabled, timeout:
     const bundle = await buildWorkbenchFixtureBundle()
     app.get('/fixture/workbench', c => c.html(workbenchFixtureHtml))
     app.get('/fixture/workbench.js', c => c.body(bundle, 200, { 'content-type': 'text/javascript' }))
-    app.get('/fixture/session', c => c.json({ token: bearer, sessionId: `native-${manifest.runId}`, userId: manifest.actorId, orgId: scope.tenantId }))
+    app.get('/fixture/session', c => c.json({ token: browserSessionBearer, sessionId: `native-${browserSessionTenant}`, userId: manifest.actorId, orgId: browserSessionTenant }))
   }
   const platformServer = createAdaptorServer({ fetch: app.fetch, overrideGlobalObjects: false }) as Server
   servers.push(platformServer); platformUrl = await listen(platformServer)
@@ -433,6 +434,10 @@ test(`native MySQL knowledge and authority ${phase}`, { skip: !enabled, timeout:
     organization: 'Native MySQL fixture organization', tenantId: scope.tenantId, workspaceId: scope.workspaceId,
     dispatchCount: async () => providerDispatches,
     revoke: async () => { memberActive = false }, restore: async () => { memberActive = true },
+    denySession: async () => {
+      browserSessionBearer = await token({ tenant_id: manifest.otherTenantId, workspace_id: manifest.otherWorkspaceId, role: 'owner' })
+      browserSessionTenant = manifest.otherTenantId
+    },
     knowledge: { initialText: 'Native MySQL knowledge crash recovery.', updatedText: 'Native MySQL knowledge revision three.', update: async () => {
       await commitDocument('Native MySQL knowledge revision three.', 3)
       await jsonStatus(await signedWake('invalid-signature', false), 401)
