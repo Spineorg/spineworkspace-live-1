@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — plain ESM module without type declarations
 import { createRunner, patchPaths } from "./runner.mjs";
 
-const REPO = "SpineInnovTech/spineworkspace-live";
+const REPO = "Spineorg/spineworkspace-live";
 const SECRET = "runner-test-secret";
 let root: string;
 let runner: {

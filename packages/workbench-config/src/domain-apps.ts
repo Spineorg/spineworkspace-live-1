@@ -348,7 +348,7 @@ export const DOMAIN_APPS: readonly DomainApp[] = [
     delivery: "unified-runtime",
     remixBlueprint: {
       template: "business-intelligence",
-      workbenchRepository: "SpineInnovTech/spineworkspace-live",
+      workbenchRepository: "Spineorg/spineworkspace-live",
       repositoryStatus: "active",
       // Admin's own host. `platform.spineworkspace.com` is the Lovable Platform console
       // (ADR-2026-11-26-02 §4) and must not be claimed by a Workbench domain app.

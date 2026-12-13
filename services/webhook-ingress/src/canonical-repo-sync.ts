@@ -1,14 +1,14 @@
 /**
  * Canonical One-Way Git Synchronization Coordinator (Cloudflare Worker + Queue + D1).
  *
- * Source of truth: SpineInnovTech/spineworkspace-live (main branch only).
+ * Source of truth: Spineorg/spineworkspace-live (main branch only).
  * Downstream consumers:
  *   - NirmalPrinceJ/archive-to-app-bridge-85 (Lovable Platform UI)
  *   - NirmalPrinceJ/account-success (Account Success & TAM)
  *
  * Security & correctness invariants:
  * - Constant-time HMAC-SHA256 verification of X-Hub-Signature-256 (fails closed when unconfigured).
- * - Only accepts push events targeting refs/heads/main on SpineInnovTech/spineworkspace-live.
+ * - Only accepts push events targeting refs/heads/main on Spineorg/spineworkspace-live.
  * - Ignores sync-bot commits (`[skip-canonical-sync]`) and docs-only/backend-runtime-only pushes.
  * - Deduplicates deliveries & commit pushes in D1 before enqueueing REPO_SYNC_QUEUE.
  * - Never exports secrets, backend runtime code, credentials, or SQL migrations.

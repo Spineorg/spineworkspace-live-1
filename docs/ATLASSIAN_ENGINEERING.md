@@ -41,7 +41,7 @@ Rovo and Jira Coding Agent have no provider binding. `agent_session`, `proposal`
 
 ## GitHub Actions and Docker runtime validation
 
-For the separate `SpineInnovTech/spineworkspace-live-1` environment, GitHub Actions is the only authorized runner lane. The Bitbucket and Buildx material elsewhere in this document is historical and is not an activation instruction for this environment.
+For the separate `Spineorg/spineworkspace-live-1` environment, GitHub Actions is the only authorized runner lane. The Bitbucket and Buildx material elsewhere in this document is historical and is not an activation instruction for this environment.
 
 At `b653eb64b51dff1c0d51c1d2ffafe9102bc87573`, the published `ci.yml` contains no Docker job, its audit threshold is `low`, and the described smoke support files were absent. The prior paragraph described an unpublished patch, not verified repository behavior. The main Actions run failed at startup with zero jobs.
 

@@ -1,6 +1,6 @@
 # Reviewed Bitbucket primary cutover — staged
 
-The intended destination is a distinct verified **private Bitbucket primary repository**, with Bitbucket Pipelines as sole CI runner. GitHub `SpineInnovTech/spineworkspace-live-1` (ID 1490594429) remains the source record until an owner accepts a verified cutover. Preserve its history and PRs #6/#7. No archive, deletion, merge, force, unrelated-history merge or permission broadening is authorized here.
+The intended destination is a distinct verified **private Bitbucket primary repository**, with Bitbucket Pipelines as sole CI runner. GitHub `Spineorg/spineworkspace-live-1` (ID 1490594429) remains the source record until an owner accepts a verified cutover. Preserve its history and PRs #6/#7. No archive, deletion, merge, force, unrelated-history merge or permission broadening is authorized here.
 
 The mapping remains disabled with an unset destination. Continuous GitHub-to-Bitbucket synchronization is superseded: production receiver/retry CLIs refuse startup, and queue/webhook functions are fixture-only. Do not register a webhook or persistent synchronization service. Bitbucket-to-GitHub mirroring is deferred, not implemented.
 
@@ -42,9 +42,9 @@ Development and review proceed in Bitbucket after acceptance. CI remains custom/
 
 | Record | Before accepted cutover | Required owner decision |
 | --- | --- | --- |
-| GitHub source | `SpineInnovTech/spineworkspace-live-1`, ID 1490594429 | Preserve repository/history and open drafts; no archive/delete |
-| [PR #6](https://github.com/SpineInnovTech/spineworkspace-live-1/pull/6) | Draft `ci/actions-smoke-review-20261212`, head `9ae08f4083caa22232090d6f92ca224ba93edf27`, base `main` at `b653eb64b51dff1c0d51c1d2ffafe9102bc87573`; comments retained | Counterpart review pending; historical unsafe head is not seeded automatically |
-| [PR #7](https://github.com/SpineInnovTech/spineworkspace-live-1/pull/7) | Draft `feat/knowledge-sync-slice-20261212`, stacked on PR #6; resolve and record its final reviewed head before seed | Record exact safe seed SHA; counterpart Bitbucket review URL/ID pending |
+| GitHub source | `Spineorg/spineworkspace-live-1`, ID 1490594429 | Preserve repository/history and open drafts; no archive/delete |
+| [PR #6](https://github.com/Spineorg/spineworkspace-live-1/pull/6) | Draft `ci/actions-smoke-review-20261212`, head `9ae08f4083caa22232090d6f92ca224ba93edf27`, base `main` at `b653eb64b51dff1c0d51c1d2ffafe9102bc87573`; comments retained | Counterpart review pending; historical unsafe head is not seeded automatically |
+| [PR #7](https://github.com/Spineorg/spineworkspace-live-1/pull/7) | Draft `feat/knowledge-sync-slice-20261212`, stacked on PR #6; resolve and record its final reviewed head before seed | Record exact safe seed SHA; counterpart Bitbucket review URL/ID pending |
 | Initial branch | One reviewed full GitHub ref | Same ref/SHA; do not promote a draft to main or merge for CI |
 | Historical objects | Preserved through safe seed ancestry and existing GitHub records | Any review-ref recreation needs an owner nonexecuting plan with Pipelines off/protected; no automatic unsafe heads |
 | CI evidence | Local tests until actual seed verification run | Owner acceptance requires actual seed run and review continuity decision |

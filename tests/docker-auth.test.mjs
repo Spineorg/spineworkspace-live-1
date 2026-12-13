@@ -124,7 +124,7 @@ test('the sandbox check distinguishes SSH and Git errors and only refreshes on r
   const script = (name, body) => writeFileSync(join(temp,name),'#!/bin/sh\n'+body+'\n',{mode:0o700})
   script('sbx', 'echo "$@" >> "$HOME/trace"')
   script('ssh', 'if [ "$1" = "-G" ]; then echo "hostname $HOST"; exit; fi\nif [ "$MODE" = offline ]; then exit 255; fi\nsh -s')
-  script('git', 'case "$*" in *"remote get-url"*) echo git@github.com:SpineInnovTech/spineworkspace-live-1.git;; *ls-remote*) [ "$MODE" != denied ];; esac')
+  script('git', 'case "$*" in *"remote get-url"*) echo git@github.com:Spineorg/spineworkspace-live-1.git;; *ls-remote*) [ "$MODE" != denied ];; esac')
   const check = (mode,args=[],host='sandbox.example') => spawnSync('/bin/sh',['tools/check-cloud-sandbox.sh',...args],{
     cwd:root, encoding:'utf8',env:{PATH:temp+':/usr/bin:/bin',HOME:temp,MODE:mode,HOST:host}
   })

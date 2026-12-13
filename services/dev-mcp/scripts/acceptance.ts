@@ -39,7 +39,7 @@ if (!values.source || !values.workspace || !values.branch || !values.out) {
   process.exit(2);
 }
 
-const REPO = "SpineInnovTech/spineworkspace-live";
+const REPO = "Spineorg/spineworkspace-live";
 const COMPONENT = "apps/web/components/workbench/workbench-scoped-context-ribbon.tsx";
 const TEST = "apps/web/components/workbench/workbench-scoped-context-ribbon.test.tsx";
 const TASK = `In ${COMPONENT}, the three setup steps are an array literal written inline inside the JSX, so it is rebuilt on every render. Move that array to a module-level constant named SETUP_STEPS declared above the component, typed as a readonly array of { title: string; body: string; href: string; action: string }, and map over SETUP_STEPS in the JSX. Keep every title, body, href, action, class name and the rendered output exactly the same. Change nothing else.`;

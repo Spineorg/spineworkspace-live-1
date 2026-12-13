@@ -128,7 +128,7 @@ export function buildCrosswalk({ modules: m, definitions }) {
   })
   const projectionKeys = sorted(Object.keys(registry))
   return {
-    schemaVersion: 1, purpose: 'review_only_crosswalk', repository: 'SpineInnovTech/spineworkspace-live-1', activationPermitted: false, liveReadiness: 'not_evaluated',
+    schemaVersion: 1, purpose: 'review_only_crosswalk', repository: 'Spineorg/spineworkspace-live-1', activationPermitted: false, liveReadiness: 'not_evaluated',
     boundaries: ['No runtime taxonomy or activation changes', 'No alias normalization or guessed semantic mappings',
       'Hosts, repository labels and capability names confer no authority', 'No generated spreadsheet schema or public MCP contract changes'],
     counts: { packages: packages.length, domainApps: apps.length, domainOwnedPackages: apps.flatMap(app => app.domainPackages).length,

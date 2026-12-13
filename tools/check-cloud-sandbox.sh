@@ -42,7 +42,7 @@ for repo in "$HOME/workspace/spineworkspace-live-1" "$HOME/workspace"; do
   if git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     origin=$(git -C "$repo" remote get-url origin 2>/dev/null || true)
     case "$origin" in
-      git@github.com:SpineInnovTech/spineworkspace-live-1|git@github.com:SpineInnovTech/spineworkspace-live-1.git|https://github.com/SpineInnovTech/spineworkspace-live-1|https://github.com/SpineInnovTech/spineworkspace-live-1.git|ssh://git@github.com/SpineInnovTech/spineworkspace-live-1.git)
+      git@github.com:Spineorg/spineworkspace-live-1|git@github.com:Spineorg/spineworkspace-live-1.git|https://github.com/Spineorg/spineworkspace-live-1|https://github.com/Spineorg/spineworkspace-live-1.git|ssh://git@github.com/Spineorg/spineworkspace-live-1.git)
         echo 'Spine repository found.'
         if GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=12 -o StrictHostKeyChecking=yes" git -C "$repo" ls-remote --exit-code origin HEAD >/dev/null 2>&1; then
           echo 'GitHub read verified. No push attempted.'

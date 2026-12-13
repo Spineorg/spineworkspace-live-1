@@ -23,7 +23,7 @@ Spine is living memory: an organization profile plus append-only connector event
 
 ## Prerequisites
 
-- Authorized GitHub repository access for `SpineInnovTech/spineworkspace-live-1`.
+- Authorized GitHub repository access for `Spineorg/spineworkspace-live-1`.
 - A Clerk application and a JWT template named `spine-runtime` containing `runtime_profile`, `tenant_id`, `workspace_id`, and `profile_verified: true`.
 - Production One Auth issuer, audience, and JWKS configuration.
 - A development database for schema and projection verification.
@@ -31,7 +31,7 @@ Spine is living memory: an organization profile plus append-only connector event
 ## 1. Connect and run the repository
 
 1. Open **Repositories** in Replit and connect GitHub.
-2. Select `SpineInnovTech/spineworkspace-live-1`, then **Use in chat**.
+2. Select `Spineorg/spineworkspace-live-1`, then **Use in chat**.
 3. Ask Replit to run the repository and show a preview. Do not paste credentials into the prompt; use the secure secrets flow.
 4. In the Project Editor, enable **Show hidden files** to see `.replit`, `replit.nix`, and `.replitignore`.
 

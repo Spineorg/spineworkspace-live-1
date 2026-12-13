@@ -11,7 +11,7 @@ export const statusLabels: Record<WorkStatus, string> = {
 
 export const repositoryCommit = '83bdd71045cd5136ba5711f166368efe2231240c'
 export const localConsolidationCommit = '8b24aecd525b4118d5c67784c9d62d18eb576b98'
-export const repositoryUrl = 'https://github.com/SpineInnovTech/spineworkspace-live-1'
+export const repositoryUrl = 'https://github.com/Spineorg/spineworkspace-live-1'
 export const repositoryTree = `${repositoryUrl}/tree/${repositoryCommit}`
 export const repositoryBlob = `${repositoryUrl}/blob/${repositoryCommit}`
 

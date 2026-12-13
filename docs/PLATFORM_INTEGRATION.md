@@ -6,8 +6,8 @@ Last verified: 2026-12-12T13:37:52Z (2026-12-12T21:37:52+08:00)
 
 This ledger records the consolidation of the Spine Platform and Workbench into one coherent source tree. It distinguishes source recovery, local verification, remote observation, and publication. None of these states implies another.
 
-- Target repository: `SpineInnovTech/spineworkspace-live-1`.
-- Original recovery source: `SpineInnovTech/spineworkspace-live`.
+- Target repository: `Spineorg/spineworkspace-live-1`.
+- Original recovery source: `Spineorg/spineworkspace-live`.
 - Product repositories and the platform repository remain separate.
 - The standalone Service Management application remains a separate application and publish target; it is not absorbed into the Platform kernel.
 - No force-push, production deployment, live-provider activation, payment collection, subscription activation, or canonical promotion is authorized by this ledger.

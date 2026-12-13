@@ -53,7 +53,7 @@ function pushPayload(overrides: Record<string, unknown> = {}) {
   return JSON.stringify({
     ref: "refs/heads/main",
     after: "abc123def4567890abc123def4567890abc123de",
-    repository: { full_name: "SpineInnovTech/spineworkspace-live" },
+    repository: { full_name: "Spineorg/spineworkspace-live" },
     pusher: { name: "founder" },
     head_commit: {
       id: "abc123def4567890abc123def4567890abc123de",

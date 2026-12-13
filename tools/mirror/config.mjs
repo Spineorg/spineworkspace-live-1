@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-export const SOURCE = Object.freeze({ fullName: 'SpineInnovTech/spineworkspace-live-1', id: 1490594429, url: 'https://github.com/SpineInnovTech/spineworkspace-live-1.git' });
+export const SOURCE = Object.freeze({ fullName: 'Spineorg/spineworkspace-live-1', id: 1490594429, url: 'https://github.com/Spineorg/spineworkspace-live-1.git' });
 export const SHA = /^[a-f0-9]{40}$/;
 export const UUID = /^\{[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\}$/i;
 const slug = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/;

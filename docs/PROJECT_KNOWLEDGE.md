@@ -2,7 +2,7 @@
 
 ## Document control
 
-- **Repository:** `SpineInnovTech/spineworkspace-live-1`
+- **Repository:** `Spineorg/spineworkspace-live-1`
 - **Knowledge commit:** `72e39a414889a3f49f148b25699103dd309d187e`
 - **Contract family:** `2026-11-28.PLATFORM-RUNTIME.V1`
 - **Product promise:** **Context you own. AI you rent. Approval in between.**

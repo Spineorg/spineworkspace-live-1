@@ -5,7 +5,7 @@ import worker, { type Env } from "./index";
 // while the repository and build output never contain a contiguous token literal.
 const GITHUB_TOKEN_FIXTURE = ["ghp_", "testfixture", "0".repeat(20)].join("");
 
-const REPO = "SpineInnovTech/spineworkspace-live";
+const REPO = "Spineorg/spineworkspace-live";
 const runnerCalls: { op: string; body: any; auth: string | null }[] = [];
 let runnerReplies: Record<string, (body: any) => unknown>;
 const auditRows: unknown[][] = [];

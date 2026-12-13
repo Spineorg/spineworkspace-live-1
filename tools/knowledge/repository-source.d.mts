@@ -1,5 +1,5 @@
 import type { KnowledgeRecord, KnowledgeSource, KnowledgeSyncPage, VerifiedKnowledgeEvent } from "../../services/knowledge/src/sync/contracts";
-export declare const AUTHORIZED_REPOSITORY: "SpineInnovTech/spineworkspace-live-1";
+export declare const AUTHORIZED_REPOSITORY: "Spineorg/spineworkspace-live-1";
 export interface RepositoryApprovalBinding {
   repository: string; path: string; commitSha: string; blobSha: string | null; contentSha256: string;
   source: KnowledgeSource; access: KnowledgeRecord["access"]; category: KnowledgeRecord["category"];
