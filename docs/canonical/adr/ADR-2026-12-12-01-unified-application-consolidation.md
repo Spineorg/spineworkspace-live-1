@@ -1,6 +1,7 @@
 # ADR-2026-12-12-01: One canonical operations application with compatibility projections
 
 **Status:** Accepted; source architecture only. Production publication and live-provider activation remain separately gated.
+**Amended by:** [ADR-2026-12-13-01](ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md) for application topology: Marketing, Platform, and Docs are the three applications, and Workbench is a portable surface.
 **Date:** 2026-12-12
 
 ## Context
