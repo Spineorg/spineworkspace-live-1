@@ -1,0 +1,96 @@
+name = "spineworkspace-task-management"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Task Registry — D1 persistence for scheduled tasks
+[[d1_databases]]
+binding = "TASK_DB"
+database_name = "spineworkspace-tasks"
+database_id = "30438502-ac2e-45d3-8f71-a0163a83ba12"
+
+# Queue bindings — ops-dlq is shared across the platform
+[[queues.producers]]
+binding = "DLQ"
+queue = "ops-dlq"
+
+[env.dev]
+vars = { ENVIRONMENT = "development" }
+
+[[env.dev.d1_databases]]
+binding = "TASK_DB"
+database_name = "spineworkspace-tasks-dev"
+database_id = ""
+
+[[env.dev.services]]
+binding = "MCP_POOL"
+service = "spineworkspace-mcp-pool"
+
+[[env.dev.queues.producers]]
+binding = "DLQ"
+queue = "ops-dlq-dev"
+
+[[env.dev.queues.consumers]]
+binding = "DLQ"
+queue = "ops-dlq-dev"
+max_batch_size = 10
+max_retries = 3
+retry_delay = 60
+dead_letter_queue = "ops-dlq-dev"
+
+[[env.dev.durable_objects.bindings]]
+name = "SCHEDULER"
+class_name = "SchedulerDO"
+script_name = "spineworkspace-task-management-dev"
+
+# customer-zero profile. Deploys as spineworkspace-task-management-test and is the
+# TASK_MANAGEMENT target for spineworkspace-mcp-pool-test.
+[env.test]
+name = "spineworkspace-task-management-test"
+vars = { ENVIRONMENT = "test", TASK_SERVICE_PRINCIPAL_ID = "svc:task-management" }
+
+[[env.test.d1_databases]]
+binding = "TASK_DB"
+database_name = "spineworkspace-tasks-test"
+database_id = "43cf3cc4-02ca-459a-b546-4677e1088ec6"
+
+[[env.test.services]]
+binding = "MCP_POOL"
+service = "spineworkspace-mcp-pool-test"
+
+[[env.test.queues.producers]]
+binding = "DLQ"
+queue = "ops-dlq-test"
+
+[[env.test.durable_objects.bindings]]
+name = "SCHEDULER"
+class_name = "SchedulerDO"
+
+[[env.test.migrations]]
+tag = "v1"
+new_sqlite_classes = ["SchedulerDO"]
+
+[env.prod]
+name = "spineworkspace-task-management"
+vars = { ENVIRONMENT = "production", TASK_SERVICE_PRINCIPAL_ID = "svc:task-management" }
+
+[[env.prod.d1_databases]]
+binding = "TASK_DB"
+database_name = "spineworkspace-tasks"
+database_id = "30438502-ac2e-45d3-8f71-a0163a83ba12"
+
+[[env.prod.queues.producers]]
+binding = "DLQ"
+queue = "ops-dlq"
+

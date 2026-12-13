@@ -1,0 +1,40 @@
+name = "spineworkspace-telemetry"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# No public surface: tail ingestion is runtime-internal and the log reader is
+# service-secret-gated. Cloudflare-native querying (ADR-2026-10-08-03) is the
+# target state for log inspection.
+workers_dev = false
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Logs DB — D1 spine cache for worker logs
+[[d1_databases]]
+binding = "LOGS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[env.staging]
+name = "spineworkspace-telemetry-staging"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[[env.staging.d1_databases]]
+binding = "LOGS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[dev]
+port = 8809
+inspector_port = 9269
+

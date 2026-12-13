@@ -1,0 +1,191 @@
+# Session Logs Service - Spine Fabric
+# Consolidates and serves all agent session logs across Vibe, ZCode, Codex, Devin
+
+name = "spineworkspace-session-logs"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# =============================================================================
+# D1 Database: Session Logs Store
+# =============================================================================
+# Primary D1 for session log metadata and consolidated indexes
+# Contains: session_registry, session_messages, session_index, session_timeline
+
+[[d1_databases]]
+binding = "SESSION_LOGS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# =============================================================================
+# R2 Bucket: Raw Session Log Storage (disabled until R2 enabled)
+# =============================================================================
+# [[r2_buckets]]
+# binding = "SESSION_LOGS_R2"
+# bucket_name = "spineworkspace-session-logs"
+
+# =============================================================================
+# KV Namespace: Fast Session Index Cache
+# =============================================================================
+[[kv_namespaces]]
+binding = "SESSION_LOGS_KV"
+id = "e9653f2864d04f98894f56435a3a2fb3"
+
+# =============================================================================
+# Durable Objects: Stateful session memory + ingest coordination
+# =============================================================================
+# SESSION_MEMORY: one DO per source — hot recall window, running totals,
+#   hourly consolidation alarm
+# INGEST_COORDINATOR: singleton — dedupe manifest, source watermarks,
+#   batch tracking (replaces s3-ingest-manifest.json semantics)
+
+[[durable_objects.bindings]]
+name = "SESSION_MEMORY"
+class_name = "SessionMemoryDO"
+
+[[durable_objects.bindings]]
+name = "INGEST_COORDINATOR"
+class_name = "IngestCoordinatorDO"
+
+# =============================================================================
+# Queues: Async ingest pipeline (+ DLQ on the account)
+# =============================================================================
+
+[[queues.producers]]
+queue = "session-logs-ingest"
+binding = "SESSION_INGEST_QUEUE"
+
+[[queues.consumers]]
+queue = "session-logs-ingest"
+max_batch_size = 10
+max_batch_timeout = 30
+dead_letter_queue = "ops-dlq"
+
+# =============================================================================
+# Workflows: Durable per-session ingest pipeline
+# =============================================================================
+
+[[workflows]]
+name = "session-ingest-workflow"
+binding = "SESSION_INGEST_WORKFLOW"
+class_name = "SessionIngestWorkflow"
+
+# =============================================================================
+# Workers AI + Vectorize: embeddings and semantic session recall
+# =============================================================================
+
+[ai]
+binding = "AI"
+
+[[vectorize]]
+binding = "SESSION_MEMORY_INDEX"
+index_name = "spineworkspace-knowledge"
+
+# =============================================================================
+# Durable Object Migrations
+# =============================================================================
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SessionMemoryDO", "IngestCoordinatorDO"]
+
+# =============================================================================
+# Service Bindings: Cross-service integration
+# =============================================================================
+# Connects to Spine for business context linkage
+# Connects to Gateway for auth
+
+[vars]
+ENVIRONMENT = "staging"
+SERVICE_NAME = "session-logs"
+
+# =============================================================================
+# Observability
+# =============================================================================
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# =============================================================================
+# Environment Overrides
+# =============================================================================
+
+[env.dev]
+name = "spineworkspace-session-logs-dev"
+vars = { ENVIRONMENT = "development" }
+
+[[env.dev.d1_databases]]
+binding = "SESSION_LOGS_DB"
+database_name = "spineworkspace-session-logs-dev"
+database_id = "PENDING_CLOUDFLARE_CREATION"
+
+[[env.dev.r2_buckets]]
+binding = "SESSION_LOGS_R2"
+bucket_name = "spineworkspace-session-logs-dev"
+
+[[env.dev.kv_namespaces]]
+binding = "SESSION_LOGS_KV"
+id = "PENDING_CLOUDFLARE_CREATION"
+
+[env.test]
+name = "spineworkspace-session-logs-test"
+vars = { ENVIRONMENT = "test" }
+
+[[env.test.d1_databases]]
+binding = "SESSION_LOGS_DB"
+database_name = "spineworkspace-session-logs-test"
+database_id = "PENDING_CLOUDFLARE_CREATION"
+
+[[env.test.kv_namespaces]]
+binding = "SESSION_LOGS_KV"
+id = "PENDING_CLOUDFLARE_CREATION"
+
+[env.production]
+name = "spineworkspace-session-logs"
+vars = { ENVIRONMENT = "production", SERVICE_NAME = "session-logs" }
+
+[[env.production.d1_databases]]
+binding = "SESSION_LOGS_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.production.kv_namespaces]]
+binding = "SESSION_LOGS_KV"
+id = "e9653f2864d04f98894f56435a3a2fb3"
+
+[env.production.durable_objects]
+bindings = [
+  { name = "SESSION_MEMORY", class_name = "SessionMemoryDO" },
+  { name = "INGEST_COORDINATOR", class_name = "IngestCoordinatorDO" }
+]
+
+[[env.production.queues.producers]]
+queue = "session-logs-ingest"
+binding = "SESSION_INGEST_QUEUE"
+
+[[env.production.queues.consumers]]
+queue = "session-logs-ingest"
+max_batch_size = 10
+max_batch_timeout = 30
+dead_letter_queue = "ops-dlq"
+
+[[env.production.workflows]]
+  name = "session-ingest-workflow"
+  binding = "SESSION_INGEST_WORKFLOW"
+  class_name = "SessionIngestWorkflow"
+
+[env.production.ai]
+binding = "AI"
+
+[[env.production.vectorize]]
+binding = "SESSION_MEMORY_INDEX"
+index_name = "spineworkspace-knowledge"

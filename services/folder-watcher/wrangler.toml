@@ -1,0 +1,106 @@
+name = "spineworkspace-folder-watcher"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-04-05"
+compatibility_flags = ["nodejs_compat"]
+
+[durable_objects]
+bindings = [
+  { name = "FOLDER_WATCHER_DO", class_name = "FolderWatcherDO" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FolderWatcherDO"]
+
+[[queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[d1_databases]]
+binding = "SPINE_CACHE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[vectorize]]
+binding = "AI_SEARCH"
+index_name = "spineworkspace-knowledge"
+
+[[routes]]
+pattern = "watcher.dev.spineworkspace.com"
+custom_domain = true
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Bindings are NOT inherited from top-level — duplicate under each env (C00 deploy gap).
+[env.test]
+name = "folder-watcher-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.test.durable_objects]
+bindings = [
+  { name = "FOLDER_WATCHER_DO", class_name = "FolderWatcherDO" }
+]
+
+[[env.test.migrations]]
+tag = "v1"
+new_sqlite_classes = ["FolderWatcherDO"]
+
+[[env.test.queues.producers]]
+queue = "pipeline-process-test"
+binding = "PIPELINE_QUEUE"
+
+[[env.test.d1_databases]]
+binding = "SPINE_CACHE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.test.vectorize]]
+binding = "AI_SEARCH"
+index_name = "integratewise-knowledge"
+
+[[env.test.routes]]
+pattern = "watcher.test.spineworkspace.com"
+custom_domain = true
+
+[env.prod]
+name = "folder-watcher-prod"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.prod.durable_objects]
+bindings = [
+  { name = "FOLDER_WATCHER_DO", class_name = "FolderWatcherDO" }
+]
+
+[[env.prod.migrations]]
+tag = "v1"
+new_sqlite_classes = ["FolderWatcherDO"]
+
+[[env.prod.queues.producers]]
+queue = "pipeline-process"
+binding = "PIPELINE_QUEUE"
+
+[[env.prod.d1_databases]]
+binding = "SPINE_CACHE_DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.vectorize]]
+binding = "AI_SEARCH"
+index_name = "spineworkspace-knowledge"
+
+[[env.prod.routes]]
+pattern = "watcher.spineworkspace.com"
+custom_domain = true
+
+[dev]
+port = 8807
+inspector_port = 9267
