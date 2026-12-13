@@ -1,0 +1,21 @@
+name: Close Cursor agent pull requests
+
+on:
+  pull_request:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    if: ${{ startsWith(github.head_ref, 'cursor/') || contains(github.event.pull_request.body, 'CURSOR_AGENT_PR_BODY_BEGIN') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close without merging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr close "$PR" --repo "$REPO" --comment "Closed automatically. Pull requests opened by Cursor agents stay closed and are not merged."
