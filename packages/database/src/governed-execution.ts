@@ -49,8 +49,14 @@ function assertSamePlan(existing: GovernedActionPlan, incoming: GovernedActionPl
   if (immutablePlan(existing, secondPrecision) !== immutablePlan(incoming, secondPrecision)) throw new Error('plan_hash_conflict')
 }
 
+// SQL collations may equate distinct signed identifiers. Authorization uses the
+// exact persisted tenant/workspace values; never normalize the caller's scope.
+function hasExactScope(row: ExecutionScope, tenantId: string, workspaceId: string) {
+  return row.tenantId === tenantId && row.workspaceId === workspaceId
+}
+
 function assertOwnedPlan(plan: GovernedActionPlan | null | undefined, scope: ExecutionScope): asserts plan is GovernedActionPlan {
-  if (!plan || plan.tenantId !== scope.tenantId || plan.workspaceId !== scope.workspaceId) throw new Error('plan_not_found')
+  if (!plan || !hasExactScope(plan, scope.tenantId, scope.workspaceId)) throw new Error('plan_not_found')
 }
 
 function assertReceiptEvidence(evidence: unknown): asserts evidence is GovernedExecutionReceipt['evidence'] {
@@ -193,14 +199,15 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
 
   async getBinding(tenantId: string, workspaceId: string, bindingId: string) {
     const rows = await this.db.select().from(tenantConnectorBindings).where(and(eq(tenantConnectorBindings.id, bindingId), eq(tenantConnectorBindings.tenantId, tenantId), eq(tenantConnectorBindings.workspaceId, workspaceId))).limit(1)
-    return (rows[0] ?? null) as TenantConnectorBinding | null
+    return (rows[0] && hasExactScope(rows[0], tenantId, workspaceId) ? rows[0] : null) as TenantConnectorBinding | null
   }
   async putBinding(binding: TenantConnectorBinding) {
     await this.db.insert(tenantConnectorBindings).values(binding).onDuplicateKeyUpdate({ set: { lifecycleStage: binding.lifecycleStage, readbackState: binding.readbackState, updatedAt: new Date() } })
     return binding
   }
   async listBindings(tenantId: string, workspaceId: string) {
-    return this.db.select().from(tenantConnectorBindings).where(and(eq(tenantConnectorBindings.tenantId, tenantId), eq(tenantConnectorBindings.workspaceId, workspaceId))).orderBy(asc(tenantConnectorBindings.id)) as Promise<TenantConnectorBinding[]>
+    const rows = await this.db.select().from(tenantConnectorBindings).where(and(eq(tenantConnectorBindings.tenantId, tenantId), eq(tenantConnectorBindings.workspaceId, workspaceId))).orderBy(asc(tenantConnectorBindings.id))
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)) as TenantConnectorBinding[]
   }
   async putPlan(plan: GovernedActionPlan) {
     const existing = await this.getPlan(plan.planHash)
@@ -218,18 +225,18 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
   }
   async listPlans(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(governedActionPlans).where(and(eq(governedActionPlans.tenantId, tenantId), eq(governedActionPlans.workspaceId, workspaceId))).orderBy(asc(governedActionPlans.createdAt))
-    return rows.map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
   }
   async listReceipts(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(governedExecutionReceipts)
       .where(and(eq(governedExecutionReceipts.tenantId, tenantId), eq(governedExecutionReceipts.workspaceId, workspaceId)))
       .orderBy(asc(governedExecutionReceipts.createdAt))
     // Even a legacy row without a corresponding new receipt must hold this scope.
-    const legacy = await this.db.select({ id: executionReceipts.id }).from(executionReceipts)
+    const legacy = await this.db.select({ id: executionReceipts.id, tenantId: governedActionPlans.tenantId, workspaceId: governedActionPlans.workspaceId }).from(executionReceipts)
       .innerJoin(governedActionPlans, eq(executionReceipts.planHash, governedActionPlans.planHash))
-      .where(and(eq(governedActionPlans.tenantId, tenantId), eq(governedActionPlans.workspaceId, workspaceId))).limit(1)
-    if (legacy.length) throw new Error('legacy_governed_receipt_requires_review')
-    return rows.map(receiptFromRow).reverse()
+      .where(and(eq(governedActionPlans.tenantId, tenantId), eq(governedActionPlans.workspaceId, workspaceId)))
+    if (legacy.some(row => hasExactScope(row, tenantId, workspaceId))) throw new Error('legacy_governed_receipt_requires_review')
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(receiptFromRow).reverse()
   }
   private async assertNoLegacyReceipt(planHash: string) {
     const legacy = await this.db.select({ id: executionReceipts.id }).from(executionReceipts).where(eq(executionReceipts.planHash, planHash)).limit(1)
@@ -284,6 +291,7 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
       eq(governedExecutionReceipts.tenantId, scope.tenantId), eq(governedExecutionReceipts.workspaceId, scope.workspaceId))).limit(1)
     // Never silently read, copy or reinterpret an old onboarding receipt.
     await this.assertNoLegacyReceipt(planHash)
+    if (rows[0] && !hasExactScope(rows[0], scope.tenantId, scope.workspaceId)) throw new Error('receipt_scope_conflict')
     return rows[0] ? receiptFromRow(rows[0]) : null
   }
   async appendSync(event: Omit<SyncJournalEvent, 'id' | 'createdAt'>) {
@@ -294,13 +302,13 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
     } catch (error) {
       if (!isDuplicateKey(error)) throw error
       const rows = await this.db.select().from(syncJournalEvents).where(and(eq(syncJournalEvents.originEventId, event.originEventId), eq(syncJournalEvents.tenantId, event.tenantId), eq(syncJournalEvents.workspaceId, event.workspaceId), eq(syncJournalEvents.providerId, event.providerId), eq(syncJournalEvents.connectionId, event.connectionId))).limit(1)
-      if (!rows[0]) throw error
+      if (!rows[0] || !hasExactScope(rows[0], event.tenantId, event.workspaceId)) throw error
       return { ...rows[0], createdAt: iso(rows[0].createdAt) } as SyncJournalEvent
     }
   }
   async listSync(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(syncJournalEvents).where(and(eq(syncJournalEvents.tenantId, tenantId), eq(syncJournalEvents.workspaceId, workspaceId))).orderBy(asc(syncJournalEvents.createdAt))
-    return rows.map(row => ({ ...row, createdAt: iso(row.createdAt) }) as SyncJournalEvent)
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(row => ({ ...row, createdAt: iso(row.createdAt) }) as SyncJournalEvent)
   }
 }
 
@@ -311,14 +319,15 @@ class ReplitExecutionStore implements GovernedExecutionStore {
 
   async getBinding(tenantId: string, workspaceId: string, bindingId: string) {
     const rows = await this.db.select().from(replitTenantConnectorBindings).where(and(eq(replitTenantConnectorBindings.id, bindingId), eq(replitTenantConnectorBindings.tenantId, tenantId), eq(replitTenantConnectorBindings.workspaceId, workspaceId))).limit(1)
-    return (rows[0] ?? null) as TenantConnectorBinding | null
+    return (rows[0] && hasExactScope(rows[0], tenantId, workspaceId) ? rows[0] : null) as TenantConnectorBinding | null
   }
   async putBinding(binding: TenantConnectorBinding) {
     await this.db.insert(replitTenantConnectorBindings).values(binding).onConflictDoUpdate({ target: replitTenantConnectorBindings.id, set: { lifecycleStage: binding.lifecycleStage, readbackState: binding.readbackState, updatedAt: new Date() } })
     return binding
   }
   async listBindings(tenantId: string, workspaceId: string) {
-    return this.db.select().from(replitTenantConnectorBindings).where(and(eq(replitTenantConnectorBindings.tenantId, tenantId), eq(replitTenantConnectorBindings.workspaceId, workspaceId))).orderBy(asc(replitTenantConnectorBindings.id)) as Promise<TenantConnectorBinding[]>
+    const rows = await this.db.select().from(replitTenantConnectorBindings).where(and(eq(replitTenantConnectorBindings.tenantId, tenantId), eq(replitTenantConnectorBindings.workspaceId, workspaceId))).orderBy(asc(replitTenantConnectorBindings.id))
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)) as TenantConnectorBinding[]
   }
   async putPlan(plan: GovernedActionPlan) {
     const existing = await this.getPlan(plan.planHash)
@@ -336,18 +345,18 @@ class ReplitExecutionStore implements GovernedExecutionStore {
   }
   async listPlans(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(replitGovernedActionPlans).where(and(eq(replitGovernedActionPlans.tenantId, tenantId), eq(replitGovernedActionPlans.workspaceId, workspaceId))).orderBy(asc(replitGovernedActionPlans.createdAt))
-    return rows.map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
   }
   async listReceipts(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(replitGovernedExecutionReceipts)
       .where(and(eq(replitGovernedExecutionReceipts.tenantId, tenantId), eq(replitGovernedExecutionReceipts.workspaceId, workspaceId)))
       .orderBy(asc(replitGovernedExecutionReceipts.createdAt))
     // Even a legacy row without a corresponding new receipt must hold this scope.
-    const legacy = await this.db.select({ id: replitExecutionReceipts.id }).from(replitExecutionReceipts)
+    const legacy = await this.db.select({ id: replitExecutionReceipts.id, tenantId: replitGovernedActionPlans.tenantId, workspaceId: replitGovernedActionPlans.workspaceId }).from(replitExecutionReceipts)
       .innerJoin(replitGovernedActionPlans, eq(replitExecutionReceipts.planHash, replitGovernedActionPlans.planHash))
-      .where(and(eq(replitGovernedActionPlans.tenantId, tenantId), eq(replitGovernedActionPlans.workspaceId, workspaceId))).limit(1)
-    if (legacy.length) throw new Error('legacy_governed_receipt_requires_review')
-    return rows.map(receiptFromRow).reverse()
+      .where(and(eq(replitGovernedActionPlans.tenantId, tenantId), eq(replitGovernedActionPlans.workspaceId, workspaceId)))
+    if (legacy.some(row => hasExactScope(row, tenantId, workspaceId))) throw new Error('legacy_governed_receipt_requires_review')
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(receiptFromRow).reverse()
   }
   private async assertNoLegacyReceipt(planHash: string) {
     const legacy = await this.db.select({ id: replitExecutionReceipts.id }).from(replitExecutionReceipts).where(eq(replitExecutionReceipts.planHash, planHash)).limit(1)
@@ -402,6 +411,7 @@ class ReplitExecutionStore implements GovernedExecutionStore {
       eq(replitGovernedExecutionReceipts.tenantId, scope.tenantId), eq(replitGovernedExecutionReceipts.workspaceId, scope.workspaceId))).limit(1)
     // Never silently read, copy or reinterpret an old onboarding receipt.
     await this.assertNoLegacyReceipt(planHash)
+    if (rows[0] && !hasExactScope(rows[0], scope.tenantId, scope.workspaceId)) throw new Error('receipt_scope_conflict')
     return rows[0] ? receiptFromRow(rows[0]) : null
   }
   async appendSync(event: Omit<SyncJournalEvent, 'id' | 'createdAt'>) {
@@ -412,13 +422,13 @@ class ReplitExecutionStore implements GovernedExecutionStore {
     } catch (error) {
       if (!isDuplicateKey(error)) throw error
       const rows = await this.db.select().from(replitSyncJournalEvents).where(and(eq(replitSyncJournalEvents.originEventId, event.originEventId), eq(replitSyncJournalEvents.tenantId, event.tenantId), eq(replitSyncJournalEvents.workspaceId, event.workspaceId), eq(replitSyncJournalEvents.providerId, event.providerId), eq(replitSyncJournalEvents.connectionId, event.connectionId))).limit(1)
-      if (!rows[0]) throw error
+      if (!rows[0] || !hasExactScope(rows[0], event.tenantId, event.workspaceId)) throw error
       return { ...rows[0], createdAt: iso(rows[0].createdAt) } as SyncJournalEvent
     }
   }
   async listSync(tenantId: string, workspaceId: string) {
     const rows = await this.db.select().from(replitSyncJournalEvents).where(and(eq(replitSyncJournalEvents.tenantId, tenantId), eq(replitSyncJournalEvents.workspaceId, workspaceId))).orderBy(asc(replitSyncJournalEvents.createdAt))
-    return rows.map(row => ({ ...row, createdAt: iso(row.createdAt) }) as SyncJournalEvent)
+    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(row => ({ ...row, createdAt: iso(row.createdAt) }) as SyncJournalEvent)
   }
 }
 

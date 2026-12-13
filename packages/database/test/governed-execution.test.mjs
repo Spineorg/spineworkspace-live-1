@@ -29,6 +29,12 @@ function seedLegacyReceipt(fixture, overrides = {}) {
   return fixture.db.prepare('SELECT * FROM execution_receipts WHERE id=?').get(row.id)
 }
 
+// Approximate a case-insensitive SQL scope comparison while retaining the real
+// adapter's query/results path. Actual MySQL collation coverage lives separately.
+function caseInsensitiveScopeQuery(query) {
+  if (/^select /i.test(query.sql)) query.sql = query.sql.replace(/(`(?:tenant_id|workspace_id)` = \?)/g, '$1 COLLATE NOCASE')
+}
+
 test('durable SQL claim has one winner across two stores, refuses other scopes and cannot be reset by stale approval', async t => {
   const filename = temporaryFixture(t)
   const first = openFixture(filename)
@@ -203,6 +209,66 @@ test('scoped receipt APIs deny foreign parents and SQL enforces the complete gov
     const predicate = command.sql.split(/ where /i)[1] || ''
     return predicate.includes('tenant_id') && predicate.includes('workspace_id')
   }))
+})
+
+test('case-insensitive SQL matches never expose another exact signed scope through bindings or lists', async t => {
+  const fixture = openFixture(temporaryFixture(t), { beforeQuery: caseInsensitiveScopeQuery })
+  t.after(() => fixture.close())
+  const binding = { id: 'fixture-binding', ...scope, providerId: 'fixture', subjectType: 'organization',
+    subjectId: scope.tenantId, transport: 'mcp', capabilityId: 'fixture.suspend', lifecycleStage: 'authorized',
+    oauthCustody: 'fixture', credentialRef: 'fixture://synthetic', readbackState: 'matched' }
+  await fixture.store.putBinding(binding)
+  await fixture.store.putPlan(plan())
+  await fixture.store.putReceipt(scope, receipt())
+  await fixture.store.appendSync({ originEventId: 'scope-check', ...scope, providerId: 'fixture', connectionId: binding.id,
+    direction: 'outbound', state: 'projection_refreshed', planHash: 'fixture-plan-1' })
+  assert.equal((await fixture.store.getBinding(scope.tenantId, scope.workspaceId, binding.id)).id, binding.id)
+  for (const method of ['listBindings', 'listPlans', 'listReceipts', 'listSync']) {
+    assert.equal((await fixture.store[method](scope.tenantId, scope.workspaceId)).length, 1, method)
+  }
+  for (const alias of [{ ...scope, tenantId: scope.tenantId.toUpperCase() }, { ...scope, workspaceId: scope.workspaceId.toUpperCase() }]) {
+    assert.equal(fixture.db.prepare('SELECT count(*) AS count FROM governed_action_plans WHERE tenant_id = ? COLLATE NOCASE AND workspace_id = ? COLLATE NOCASE').get(alias.tenantId, alias.workspaceId).count, 1)
+    assert.equal(await fixture.store.getBinding(alias.tenantId, alias.workspaceId, binding.id), null)
+    for (const method of ['listBindings', 'listPlans', 'listReceipts', 'listSync']) {
+      assert.deepEqual(await fixture.store[method](alias.tenantId, alias.workspaceId), [], method)
+    }
+    await assert.rejects(fixture.store.getReceipt(alias, 'fixture-plan-1'), /plan_not_found/)
+    assert.equal(await fixture.store.claimExecution(alias, 'fixture-plan-1'), false)
+  }
+})
+
+test('legacy list holds use exact joined scope and cannot hide a later exact match', async t => {
+  const fixture = openFixture(temporaryFixture(t), { beforeQuery: caseInsensitiveScopeQuery })
+  t.after(() => fixture.close())
+  await fixture.store.putPlan(plan())
+  await fixture.store.putReceipt(scope, receipt())
+  await fixture.store.putPlan(plan({ planHash: 'case-aliased-plan', tenantId: scope.tenantId.toUpperCase() }))
+  seedLegacyReceipt(fixture, { id: 'case-aliased-legacy', planHash: 'case-aliased-plan', idempotencyKey: 'case-aliased-plan' })
+  assert.deepEqual(await fixture.store.listReceipts(scope.tenantId, scope.workspaceId), [receipt()])
+  seedLegacyReceipt(fixture)
+  await assert.rejects(fixture.store.listReceipts(scope.tenantId, scope.workspaceId), /legacy_governed_receipt_requires_review/)
+  const legacyRead = fixture.commands.filter(command => command.sql.includes('inner join')).at(-1)
+  assert(!/\blimit\b/i.test(legacyRead.sql))
+})
+
+test('a case-aliased persisted receipt fails closed instead of appearing missing', async t => {
+  const fixture = openFixture(temporaryFixture(t), { beforeQuery: caseInsensitiveScopeQuery })
+  t.after(() => fixture.close())
+  await fixture.store.putPlan(plan())
+  await fixture.store.putReceipt(scope, receipt())
+  // SQLite's exact FK differs from a case-insensitive MySQL FK. Construct the
+  // alias fixture explicitly, without claiming that SQLite validates MySQL DDL.
+  fixture.db.exec('PRAGMA foreign_keys=OFF')
+  for (const [column, value] of [['tenant_id', scope.tenantId], ['workspace_id', scope.workspaceId]]) {
+    fixture.db.prepare(`UPDATE governed_execution_receipts SET ${column}=?`).run(value.toUpperCase())
+    await assert.rejects(fixture.store.getReceipt(scope, 'fixture-plan-1'), /receipt_scope_conflict/)
+    await assert.rejects(fixture.store.putReceipt(scope, receipt()), /receipt_scope_conflict/)
+    await assert.rejects(fixture.store.claimExecution(scope, 'fixture-plan-1'), /receipt_scope_conflict/)
+    assert.deepEqual(await fixture.store.listReceipts(scope.tenantId, scope.workspaceId), [])
+    fixture.db.prepare(`UPDATE governed_execution_receipts SET ${column}=?`).run(value)
+  }
+  fixture.db.exec('PRAGMA foreign_keys=ON')
+  assert.deepEqual(await fixture.store.getReceipt(scope, 'fixture-plan-1'), receipt())
 })
 
 for (const alreadyCopied of [false, true]) {
