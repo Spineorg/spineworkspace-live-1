@@ -1,12 +1,64 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createServer, type Server } from 'node:http'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
-import { executeCloudflareAction, getCloudflareInventory, listCloudflareResources, planCloudflareAction, verifyCloudflareConnection } from './services/cloudflare'
+import { executeCloudflareAction as executeCloudflareActionUnderTest, getCloudflareInventory, listCloudflareResources, planCloudflareAction as planCloudflareActionUnderTest, verifyCloudflareConnection } from './services/cloudflare'
 import type { RuntimePrincipal } from '../contracts/marketplace-bindings/runtime-binding.mjs'
+import { syntheticExecutionAuthority } from './test-support/current-authority'
 
 const original = { ...process.env }
-const principal: RuntimePrincipal = { authenticated: true, profileVerified: true, profile: 'development', tenantId: 'tenant-test', workspaceId: 'workspace-test', subjectType: 'organization', subjectId: 'tenant-test' }
+const principal: RuntimePrincipal = { authenticated: true, profileVerified: true, profile: 'development', tenantId: 'tenant-test', workspaceId: 'workspace-test', subjectType: 'user', subjectId: 'fixture-reviewer' }
 const scope = { tenantId: 'tenant-test', workspaceId: 'workspace-test' }
 const environmentKeys = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_CONTROL_ENABLED', 'CLOUDFLARE_API_BASE_URL', 'CLOUDFLARE_ZONE_ID', 'GOVERNED_EXECUTION_PERSISTENCE', 'ONE_AUTH_JWKS_URL', 'ONE_AUTH_ISSUER', 'ONE_AUTH_AUDIENCE']
+const authority = syntheticExecutionAuthority([scope])
+let issuer: string
+let identityServer: Server
+let keyPair: Awaited<ReturnType<typeof generateKeyPair>>
+let authorityRequest: Request
+
+type CloudflareAuthorityOptions = NonNullable<Parameters<typeof planCloudflareActionUnderTest>[4]>
+function tenantAuthority(reviewedPlanHash?: string): CloudflareAuthorityOptions {
+  return {
+    request: authorityRequest, authority, reviewedPlanHash,
+    // Explicit synthetic tenant custody; the adapter must not infer this grant
+    // from a process-wide token or from the signed JWT's organization claims.
+    resolveTenantCredential: async ({ scope: requestedScope }) => ({
+      ...requestedScope, subjectType: 'organization', subjectId: requestedScope.tenantId,
+      accountId: 'test-account', credentialRef: 'fixture://cloudflare/tenant-test', token: 'test-only-token',
+    }),
+  }
+}
+function planCloudflareAction(...[actionScope, actionPrincipal, input, fetchImpl]: Parameters<typeof planCloudflareActionUnderTest>) {
+  return planCloudflareActionUnderTest(actionScope, actionPrincipal, input, fetchImpl, tenantAuthority())
+}
+function executeCloudflareAction(...[actionScope, actionPrincipal, planHash, auditReason, fetchImpl]: Parameters<typeof executeCloudflareActionUnderTest>) {
+  return executeCloudflareActionUnderTest(actionScope, actionPrincipal, planHash, auditReason, fetchImpl, tenantAuthority(planHash))
+}
+
+beforeAll(async () => {
+  keyPair = await generateKeyPair('RS256')
+  const publicJwk = await exportJWK(keyPair.publicKey)
+  identityServer = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [publicJwk] }))
+  })
+  await new Promise<void>(resolve => identityServer.listen(0, '127.0.0.1', resolve))
+  const address = identityServer.address()
+  if (!address || typeof address === 'string') throw new Error('synthetic_identity_listener_missing')
+  issuer = `http://127.0.0.1:${address.port}`
+})
+
+beforeEach(async () => {
+  const token = await new SignJWT({ runtime_profile: 'development', profile_verified: true,
+    tenant_id: scope.tenantId, workspace_id: scope.workspaceId, binding_subject_type: 'user' })
+    .setProtectedHeader({ alg: 'RS256' }).setSubject('fixture-reviewer')
+    .setIssuer(issuer).setAudience('synthetic-cloudflare-adapter').setExpirationTime('5m').sign(keyPair.privateKey)
+  authorityRequest = new Request('https://platform.fixture/cloudflare', { headers: { authorization: `Bearer ${token}` } })
+})
+
+afterAll(async () => {
+  identityServer.closeAllConnections()
+  await new Promise<void>(resolve => identityServer.close(() => resolve()))
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -33,9 +85,9 @@ function configure() {
   process.env.CLOUDFLARE_API_TOKEN = 'test-only-token'
   process.env.CLOUDFLARE_ACCOUNT_ID = 'test-account'
   process.env.GOVERNED_EXECUTION_PERSISTENCE = 'memory'
-  delete process.env.ONE_AUTH_JWKS_URL
-  delete process.env.ONE_AUTH_ISSUER
-  delete process.env.ONE_AUTH_AUDIENCE
+  process.env.ONE_AUTH_JWKS_URL = `${issuer}/jwks`
+  process.env.ONE_AUTH_ISSUER = issuer
+  process.env.ONE_AUTH_AUDIENCE = 'synthetic-cloudflare-adapter'
 }
 
 describe('Cloudflare connection and inventory', () => {
@@ -88,11 +140,28 @@ describe('Cloudflare connection and inventory', () => {
 })
 
 describe('Cloudflare governed actions', () => {
-  it('freezes and reconciles a Worker subdomain change with independent readback', async () => {
+  it('does not turn global credentials and control opt-in into tenant authority', async () => {
     configure()
     process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    const fetchImpl = vi.fn(async () => { throw new Error('global_credential_must_not_be_used') })
+    await expect(planCloudflareActionUnderTest(scope, principal, {
+      operation: 'cloudflare.worker.subdomain.set', scriptName: 'worker-one', enabled: true,
+    }, fetchImpl)).rejects.toThrow('cloudflare_tenant_credential_authority_unconfigured')
+    await expect(executeCloudflareActionUnderTest(scope, principal, `sha256:${'a'.repeat(64)}`,
+      'A signed principal alone cannot authorize this', fetchImpl)).rejects.toThrow('cloudflare_tenant_credential_authority_unconfigured')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(await createGovernedExecutionStore().listPlans(scope.tenantId, scope.workspaceId)).toEqual([])
+  })
+
+  it('uses only resolved tenant credentials to freeze and reconcile a Worker change with independent readback', async () => {
+    configure()
+    process.env.CLOUDFLARE_CONTROL_ENABLED = '1'
+    process.env.CLOUDFLARE_API_TOKEN = 'unrelated-global-token'
+    process.env.CLOUDFLARE_ACCOUNT_ID = 'unrelated-global-account'
     let enabled = false
     const fetchImpl = apiFetch((url, init) => {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer test-only-token')
+      expect(url.pathname).not.toContain('unrelated-global-account')
       if (url.pathname.endsWith('/subdomain') && init?.method === 'POST') {
         enabled = true
         return { result: { enabled: true } }
@@ -109,6 +178,7 @@ describe('Cloudflare governed actions', () => {
     expect(result.receipt.stage).toBe('reconciled')
     expect(result.receipt.canonicalVersion).toBeNull()
     expect(JSON.stringify(result)).not.toContain('test-only-token')
+    expect(JSON.stringify(result)).not.toContain('unrelated-global-token')
   })
 
   it('does not create a plan for a no-op Worker setting', async () => {

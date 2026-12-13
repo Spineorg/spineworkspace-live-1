@@ -5,18 +5,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { governedExecutionRoutes } from './routes/governed-execution'
-import { organizationMemoryRoutes } from './routes/organization-memory'
+import { createGovernedExecutionRoutes, governedExecutionRoutes } from './routes/governed-execution'
+import { createOrganizationMemoryRoutes } from './routes/organization-memory'
 import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import * as executionDatabase from '../../../packages/database/src/governed-execution'
 import { createOrganizationMemoryStore, resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 import { openGovernedSqlFixture } from '../../../packages/database/test/fixtures/governed-sql-fixture.mjs'
 import type { GovernedExecutionReceipt } from '../../../contracts/governed-execution'
 import type { OrganizationMemoryProjection } from '../../../contracts/organization-memory'
+import { syntheticExecutionAuthority } from './test-support/current-authority'
 
 // Real Hono handlers, JWT verification and MCP HTTP transport; only the issuer
-// and provider are loopback fixtures. In-memory fault injection below proves
-// service ordering/recovery, not durable SQL or live provider authorization.
+// and provider are loopback fixtures. Current membership and human approval
+// are explicit synthetic authority callbacks. In-memory fault injection proves
+// service ordering/recovery, not live identity, consent or provider authorization.
 const scope = { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
 const bindingId = 'conn_salesforce_revenue'
 const entityId = 'fixture_account_0184'
@@ -33,9 +35,13 @@ const successfulReadback = () => ({ state: 'observed', entity: { id: entityId, s
 const successfulAck = () => ({ state: 'executed_unverified', planHash, dispatched: true })
 const originalEnvironment = { ...process.env }
 const environmentKeys = ['NODE_ENV', 'REPLIT_DEPLOYMENT', 'GOVERNED_EXECUTION_PREVIEW', 'GOVERNED_EXECUTION_PERSISTENCE', 'ORGANIZATION_MEMORY_PREVIEW', 'ORGANIZATION_MEMORY_PERSISTENCE', 'SPINE_GATEWAY_URL', 'ONE_AUTH_JWKS_URL', 'ONE_AUTH_ISSUER', 'ONE_AUTH_AUDIENCE']
+const authority = syntheticExecutionAuthority([scope,
+  { ...scope, tenantId: 'tenant-other' }, { ...scope, workspaceId: 'workspace-other' },
+])
 const app = new Hono()
-  .route('/api/governed-execution', governedExecutionRoutes)
-  .route('/api/organization-memory', organizationMemoryRoutes)
+  .route('/api/governed-execution', createGovernedExecutionRoutes(authority))
+  .route('/api/organization-memory', createOrganizationMemoryRoutes({ membership: authority.membership }))
+const closedApp = new Hono().route('/api/governed-execution', governedExecutionRoutes)
 let keyPair: Awaited<ReturnType<typeof generateKeyPair>>
 let server: Server
 let token: string
@@ -136,7 +142,7 @@ async function prepare() {
   expect(result).toMatchObject({ state: 'approval_required', dispatched: false, plan: { planHash, correlationId } })
   return result
 }
-const approve = () => request(`/api/governed-execution/approvals/${planHash}`, { auditReason: 'Reviewed the isolated fixture plan' })
+const approve = () => request(`/api/governed-execution/approvals/${planHash}`, { auditReason: 'Reviewed the isolated fixture plan', reviewedPlanHash: planHash })
 const readback = () => request(`/api/governed-execution/receipts/${planHash}/readback`, {})
 const count = (tool: string) => calls.filter(call => call.tool === tool).length
 async function projection(): Promise<OrganizationMemoryProjection> {
@@ -173,6 +179,31 @@ function seedLegacyReceipt(fixture: Awaited<ReturnType<typeof durableExecutionSt
 }
 
 describe('governed execution routes through a loopback MCP gateway', () => {
+  it('keeps default routes closed when a signed identity has no current membership authority', async () => {
+    const response = await closedApp.request('/api/governed-execution/proposals', {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(proposal),
+    })
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ reason: 'current_membership_authority_unconfigured' })
+    expect(calls).toEqual([])
+    expect(await createGovernedExecutionStore().listPlans(scope.tenantId, scope.workspaceId)).toEqual([])
+  })
+
+  it.each([
+    { body: { auditReason: 'Missing reviewed plan' }, status: 400 },
+    { body: { auditReason: 'Reviewed another plan', reviewedPlanHash: `sha256:${'b'.repeat(64)}` }, status: 409 },
+  ])('does not authorize or dispatch an approval without its exact reviewed plan %j', async ({ body, status }) => {
+    await prepare()
+    const approveAuthority = vi.spyOn(authority, 'approveFrozenPlan')
+    const response = await request(`/api/governed-execution/approvals/${planHash}`, body)
+    expect(response.status).toBe(status)
+    expect(approveAuthority).not.toHaveBeenCalled()
+    expect(count('approve_action')).toBe(0)
+    expect((await createGovernedExecutionStore().getPlan(planHash))?.state).toBe('proposal')
+    expect(await createGovernedExecutionStore().getReceipt(scope, planHash)).toBeNull()
+  })
+
   it('forwards the authenticated frozen plan and preserves approval provenance through receipt, event and Workbench projection', async () => {
     const before = await projection()
     await prepare()
@@ -402,7 +433,7 @@ describe('governed execution fault and retry ordering using isolated memory stor
       expect(await winner.json()).toMatchObject({ state: 'reconciled' })
       await markRejected(...args)
     })
-    const response = await request(`/api/governed-execution/approvals/${planHash}/reject`, { auditReason: 'Stale fixture rejection after execution won' })
+    const response = await request(`/api/governed-execution/approvals/${planHash}/reject`, { auditReason: 'Stale fixture rejection after execution won', reviewedPlanHash: planHash })
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ reason: 'plan_not_approvable' })
     expect((await store.getPlan(planHash))?.state).toBe('executing')

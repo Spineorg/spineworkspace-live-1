@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { once } from 'node:events'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { approveGovernedAction, authorizeTenantBinding, getExecutionReceipt, listExecutionReceipts, prepareGovernedAction, rejectGovernedAction, verifyGovernedReadback } from './services/governed-execution'
 import { createGovernedExecutionStore, resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
 import { createCapabilityTransport } from './services/capability-transport'
 import { getOrganizationMemoryProjection } from './services/organization-memory'
+import { syntheticExecutionAuthority } from './test-support/current-authority'
 
 const scope = { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
 let server: Server
@@ -30,6 +32,10 @@ afterEach(async () => {
   delete process.env.GOVERNED_EXECUTION_PERSISTENCE
   delete process.env.ORGANIZATION_MEMORY_PREVIEW
   delete process.env.ORGANIZATION_MEMORY_PERSISTENCE
+  delete process.env.ONE_AUTH_JWKS_URL
+  delete process.env.ONE_AUTH_ISSUER
+  delete process.env.ONE_AUTH_AUDIENCE
+  delete process.env.SPINE_GATEWAY_URL
   if (server) {
     server.close()
     await once(server, 'close')
@@ -129,7 +135,13 @@ describe('independent readback mismatch', () => {
   })
 
   it('fails reconciliation and leaves canonical memory unchanged', async () => {
+    const keyPair = await generateKeyPair('RS256')
+    const publicJwk = await exportJWK(keyPair.publicKey)
     server = createServer((request, response) => {
+      if (request.url === '/jwks') {
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [publicJwk] }))
+        return
+      }
       if (request.url === '/api/v1/spine-network/tools/prepare_action') {
         response.writeHead(200, { 'content-type': 'application/json' })
         response.end(JSON.stringify({ planHash: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' }))
@@ -156,9 +168,19 @@ describe('independent readback mismatch', () => {
     await store.putBinding({ ...fixture!, lifecycleStage: 'authorized' })
     process.env.GOVERNED_EXECUTION_PREVIEW = '0'
     process.env.SPINE_GATEWAY_URL = `http://127.0.0.1:${address.port}`
+    process.env.ONE_AUTH_JWKS_URL = `${process.env.SPINE_GATEWAY_URL}/jwks`
+    process.env.ONE_AUTH_ISSUER = process.env.SPINE_GATEWAY_URL
+    process.env.ONE_AUTH_AUDIENCE = 'synthetic-readback-mismatch'
+    const token = await new SignJWT({ runtime_profile: 'development', profile_verified: true,
+      tenant_id: scope.tenantId, workspace_id: scope.workspaceId, binding_subject_type: 'user' })
+      .setProtectedHeader({ alg: 'RS256' }).setSubject('test-approver')
+      .setIssuer(process.env.ONE_AUTH_ISSUER).setAudience(process.env.ONE_AUTH_AUDIENCE)
+      .setExpirationTime('5m').sign(keyPair.privateKey)
+    const request = new Request('http://platform.fixture/proposals', { headers: { authorization: `Bearer ${token}` } })
+    const authority = syntheticExecutionAuthority([scope], { principalId: 'test-approver' })
 
-    const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: 'test-approver', intent: 'Suspend binding' })
-    const result = await approveGovernedAction(scope, prepared.plan.planHash, 'Reviewed and approved', 'test-approver')
+    const prepared = await prepareGovernedAction({ ...scope, bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend', payload: { intent: 'Suspend binding', accountId: 'bor_account_0184' }, expectedState: { state: 'suspended' }, createdBy: 'test-approver', intent: 'Suspend binding' }, request, authority)
+    const result = await approveGovernedAction(scope, prepared.plan.planHash, 'Reviewed and approved', 'test-approver', request, authority, prepared.plan.planHash)
     expect(result.state).toBe('readback_failed')
     expect(result.receipt.stage).toBe('readback_failed')
     expect(result.projection).toBeUndefined()
@@ -184,7 +206,7 @@ describe('governed execution REST boundary', () => {
     const approved = await app.request(`/api/governed-execution/approvals/${proposal.plan.planHash}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ auditReason: 'Reviewed and approved' }),
+      body: JSON.stringify({ auditReason: 'Reviewed and approved', reviewedPlanHash: proposal.plan.planHash }),
     })
     expect(approved.status).toBe(200)
     expect((await approved.json() as { state: string }).state).toBe('reconciled')
