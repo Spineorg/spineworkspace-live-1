@@ -1,7 +1,10 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
+import { CUSTOMER_ZERO_TENANT_ID } from '../../../../packages/types/src/customer-zero'
+import { customerZeroWorkspaceId } from '../../../../contracts/customer-zero-blueprint'
 import { assignCustomerZeroObjective, getCustomerZeroActivationProjection, getCustomerZeroRecords, runCustomerZeroOperation } from '../services/customer-zero'
+import { resolveOneAuthPrincipal } from '../services/one-auth'
 import { workbenchCors } from '../lib/workbench-cors'
 
 const runSchema = z.object({
@@ -16,13 +19,27 @@ function previewAvailable() {
     process.env.NODE_ENV !== 'production'
 }
 
+// A request with an Origin reaches this point only when workbenchCors found it
+// same-origin or allowlisted. An origin-less request is refused unless it is a
+// read that is either a same-origin browser fetch or navigation (browsers omit
+// Origin on those and send Sec-Fetch-Site) or carries a verified One Auth
+// principal in the exact Customer Zero tenant and workspace. Origin and Fetch
+// Metadata are browser-context signals, not authentication: a non-browser client
+// can set either. Production exposure is closed by previewAvailable(), not here.
+async function originlessReadPermitted(c: Context) {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return false
+  if (c.req.header('sec-fetch-site') === 'same-origin') return true
+  if (!c.req.header('authorization')) return false
+  const { principal } = await resolveOneAuthPrincipal(c.req.raw)
+  return principal?.tenantId === CUSTOMER_ZERO_TENANT_ID && principal.workspaceId === customerZeroWorkspaceId
+}
+
 export const customerZeroRoutes = new Hono()
 
 customerZeroRoutes.use('*', workbenchCors)
 customerZeroRoutes.use('*', async (c, next) => {
-  const origin = c.req.header('origin')
   if (!previewAvailable()) return c.json({ state: 'configuration_required', reason: 'customer_zero_preview_not_enabled', evidence: 'not_observed' }, 503)
-  if (c.req.method === 'POST' && !origin) return c.json({ state: 'origin_required', reason: 'origin_required', evidence: 'not_observed' }, 403)
+  if (!c.req.header('origin') && !(await originlessReadPermitted(c))) return c.json({ state: 'origin_required', reason: 'origin_required', evidence: 'not_observed' }, 403)
   await next()
 })
 
