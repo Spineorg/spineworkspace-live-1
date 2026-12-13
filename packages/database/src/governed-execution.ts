@@ -228,7 +228,10 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
     return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
   }
   async listReceipts(tenantId: string, workspaceId: string) {
-    const rows = await this.db.select().from(governedExecutionReceipts)
+    const rows = await this.db.select({ receipt: governedExecutionReceipts,
+      parentTenantId: sql<string>`${governedActionPlans.tenantId}`.as('parent_tenant_id'),
+      parentWorkspaceId: sql<string>`${governedActionPlans.workspaceId}`.as('parent_workspace_id'),
+    }).from(governedExecutionReceipts).innerJoin(governedActionPlans, eq(governedExecutionReceipts.planHash, governedActionPlans.planHash))
       .where(and(eq(governedExecutionReceipts.tenantId, tenantId), eq(governedExecutionReceipts.workspaceId, workspaceId)))
       .orderBy(asc(governedExecutionReceipts.createdAt))
     // Even a legacy row without a corresponding new receipt must hold this scope.
@@ -236,7 +239,11 @@ export class MysqlExecutionStore implements GovernedExecutionStore {
       .innerJoin(governedActionPlans, eq(executionReceipts.planHash, governedActionPlans.planHash))
       .where(and(eq(governedActionPlans.tenantId, tenantId), eq(governedActionPlans.workspaceId, workspaceId)))
     if (legacy.some(row => hasExactScope(row, tenantId, workspaceId))) throw new Error('legacy_governed_receipt_requires_review')
-    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(receiptFromRow).reverse()
+    // A case-insensitive FK can accept aliased receipt scope; quarantine it from
+    // both the parent's exact scope and the receipt's differently cased scope.
+    return rows.filter(row => hasExactScope(row.receipt, tenantId, workspaceId)
+      && row.parentTenantId === tenantId && row.parentWorkspaceId === workspaceId)
+      .map(row => receiptFromRow(row.receipt)).reverse()
   }
   private async assertNoLegacyReceipt(planHash: string) {
     const legacy = await this.db.select({ id: executionReceipts.id }).from(executionReceipts).where(eq(executionReceipts.planHash, planHash)).limit(1)
@@ -348,7 +355,10 @@ class ReplitExecutionStore implements GovernedExecutionStore {
     return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(row => ({ ...row, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt) }) as GovernedActionPlan).reverse()
   }
   async listReceipts(tenantId: string, workspaceId: string) {
-    const rows = await this.db.select().from(replitGovernedExecutionReceipts)
+    const rows = await this.db.select({ receipt: replitGovernedExecutionReceipts,
+      parentTenantId: sql<string>`${replitGovernedActionPlans.tenantId}`.as('parent_tenant_id'),
+      parentWorkspaceId: sql<string>`${replitGovernedActionPlans.workspaceId}`.as('parent_workspace_id'),
+    }).from(replitGovernedExecutionReceipts).innerJoin(replitGovernedActionPlans, eq(replitGovernedExecutionReceipts.planHash, replitGovernedActionPlans.planHash))
       .where(and(eq(replitGovernedExecutionReceipts.tenantId, tenantId), eq(replitGovernedExecutionReceipts.workspaceId, workspaceId)))
       .orderBy(asc(replitGovernedExecutionReceipts.createdAt))
     // Even a legacy row without a corresponding new receipt must hold this scope.
@@ -356,7 +366,11 @@ class ReplitExecutionStore implements GovernedExecutionStore {
       .innerJoin(replitGovernedActionPlans, eq(replitExecutionReceipts.planHash, replitGovernedActionPlans.planHash))
       .where(and(eq(replitGovernedActionPlans.tenantId, tenantId), eq(replitGovernedActionPlans.workspaceId, workspaceId)))
     if (legacy.some(row => hasExactScope(row, tenantId, workspaceId))) throw new Error('legacy_governed_receipt_requires_review')
-    return rows.filter(row => hasExactScope(row, tenantId, workspaceId)).map(receiptFromRow).reverse()
+    // A case-insensitive FK can accept aliased receipt scope; quarantine it from
+    // both the parent's exact scope and the receipt's differently cased scope.
+    return rows.filter(row => hasExactScope(row.receipt, tenantId, workspaceId)
+      && row.parentTenantId === tenantId && row.parentWorkspaceId === workspaceId)
+      .map(row => receiptFromRow(row.receipt)).reverse()
   }
   private async assertNoLegacyReceipt(planHash: string) {
     const legacy = await this.db.select({ id: replitExecutionReceipts.id }).from(replitExecutionReceipts).where(eq(replitExecutionReceipts.planHash, planHash)).limit(1)

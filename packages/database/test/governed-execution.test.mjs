@@ -265,6 +265,8 @@ test('a case-aliased persisted receipt fails closed instead of appearing missing
     await assert.rejects(fixture.store.putReceipt(scope, receipt()), /receipt_scope_conflict/)
     await assert.rejects(fixture.store.claimExecution(scope, 'fixture-plan-1'), /receipt_scope_conflict/)
     assert.deepEqual(await fixture.store.listReceipts(scope.tenantId, scope.workspaceId), [])
+    const storedAlias = { ...scope, [column === 'tenant_id' ? 'tenantId' : 'workspaceId']: value.toUpperCase() }
+    assert.deepEqual(await fixture.store.listReceipts(storedAlias.tenantId, storedAlias.workspaceId), [])
     fixture.db.prepare(`UPDATE governed_execution_receipts SET ${column}=?`).run(value)
   }
   fixture.db.exec('PRAGMA foreign_keys=ON')
