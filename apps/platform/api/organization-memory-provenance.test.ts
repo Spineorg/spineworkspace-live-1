@@ -8,7 +8,7 @@ import { createOrganizationMemoryStore, resetOrganizationMemoryPreview } from '.
 import { getOrganizationMemoryProjection } from './services/organization-memory'
 
 type Row = Record<string, any>
-type SqlFixture = { dialect: 'mysql' | 'postgres'; rows: Row[]; profiles: Row[]; inserts: number }
+type SqlFixture = { dialect: 'mysql' | 'postgres'; rows: Row[]; profiles: Row[]; inserts: number; insertedTimestamps: string[] }
 const fixtures = vi.hoisted(() => new Map<string, SqlFixture>())
 
 // These are isolated Drizzle/driver fixtures, not database connections. The real
@@ -43,8 +43,11 @@ function fixtureDatabase(url: string) {
         throw Object.assign(new Error('duplicate key fixture'), { code: fixture.dialect === 'mysql' ? 'ER_DUP_ENTRY' : '23505' })
       }
       fixture.inserts++
+      fixture.insertedTimestamps.push(row.occurredAt.toISOString())
       const { payload, ...rest } = row
-      const occurredAt = fixture.dialect === 'mysql' ? new Date(Math.floor(row.occurredAt.getTime() / 1000) * 1000) : new Date(row.occurredAt)
+      // TIMESTAMP(0) can round a fractional input up; the adapter must submit the
+      // exact whole-second value it hashes rather than rely on engine coercion.
+      const occurredAt = fixture.dialect === 'mysql' ? new Date(Math.round(row.occurredAt.getTime() / 1000) * 1000) : new Date(row.occurredAt)
       fixture.rows.push({ ...structuredClone(rest), occurredAt, payloadJson: JSON.stringify(payload) })
     } }),
   }
@@ -152,7 +155,7 @@ describe('organization memory approval provenance in memory', () => {
 describe.each(['mysql', 'postgres'] as const)('%s adapter JSON round trips with an isolated driver fixture', dialect => {
   function sqlStore() {
     const url = `${dialect === 'mysql' ? 'mysql' : 'postgres'}://fixture.invalid/${randomUUID()}`
-    const fixture: SqlFixture = { dialect, rows: [], profiles: [structuredClone(developmentOrganizationProfile)], inserts: 0 }
+    const fixture: SqlFixture = { dialect, rows: [], profiles: [structuredClone(developmentOrganizationProfile)], inserts: 0, insertedTimestamps: [] }
     fixtures.set(url, fixture)
     vi.stubEnv('ORGANIZATION_MEMORY_PERSISTENCE', dialect)
     vi.stubEnv('DATABASE_URL', url)
@@ -167,13 +170,34 @@ describe.each(['mysql', 'postgres'] as const)('%s adapter JSON round trips with 
     const restored = (await store.listEvents(scope.tenantId, scope.workspaceId))[0]
     expect(restored).toMatchObject({ id: event.id, planHash: event.planHash, approvedPlanHash, eventHash: event.eventHash, originEventId: origin, payload: input().payload })
     expect('_spineMemoryProvenance' in restored.payload).toBe(false)
-    expect(restored.occurredAt).toBe(dialect === 'mysql' ? '2026-12-13T12:34:56.000Z' : '2026-12-13T12:34:56.123Z')
+    expect(restored.occurredAt).toBe('2026-12-13T12:34:56.000Z')
     const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
     expect(projection.recentEvents[0]).toEqual(restored)
     expect(projection.connectors[0]).toMatchObject({ approvedPlanHash, eventHash: event.eventHash, originEventId: origin })
     const replay = await store.appendEventOnce(scope.tenantId, scope.workspaceId, origin, input())
     expect(replay.id).toBe(event.id)
     expect(fixture.inserts).toBe(1)
+  })
+
+  it.each([
+    ['2026-12-13T12:34:56.500Z', '2026-12-13T12:34:56.000Z'],
+    ['2026-12-13T12:34:56.999Z', '2026-12-13T12:34:56.000Z'],
+    ['2026-12-13T12:34:59.999Z', '2026-12-13T12:34:59.000Z'],
+  ])('submits the hashed whole-second timestamp for %s without engine rounding', async (occurredAt, normalized) => {
+    const { fixture, store } = sqlStore()
+    const supplied = { ...input(), occurredAt }
+    const event = await store.appendEventOnce(scope.tenantId, scope.workspaceId, origin, supplied)
+    expect(fixture.insertedTimestamps).toEqual([normalized])
+    const legacyHash = `sha256:${createHash('sha256').update(JSON.stringify({ revision: event.revision,
+      eventType: supplied.eventType, providerId: supplied.providerId, connectionId: supplied.connectionId,
+      correlationId: supplied.correlationId, payload: supplied.payload, occurredAt })).digest('hex')}`
+    expect(event.planHash).toBe(legacyHash)
+    const restored = (await store.listEvents(scope.tenantId, scope.workspaceId))[0]
+    expect(restored).toEqual(event)
+    expect(restored).toMatchObject({ occurredAt: normalized, approvedPlanHash })
+    expect(await store.appendEventOnce(scope.tenantId, scope.workspaceId, origin, supplied)).toEqual(restored)
+    expect(fixture.inserts).toBe(1)
+    expect(supplied.occurredAt).toBe(occurredAt)
   })
 
   it('rereads the same primary-key winner under concurrent calls without duplicating revisions', async () => {

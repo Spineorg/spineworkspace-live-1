@@ -217,6 +217,9 @@ class MysqlOrganizationMemoryStore implements OrganizationMemoryStore {
       const existing = originKey === undefined ? null : existingOrigin(current, tenantId, workspaceId, originKey, input)
       if (existing) return existing
       const event = eventWithRevision(tenantId, workspaceId, input, Math.max(0, ...current.map(item => item.revision)) + 1, originKey)
+      // Persist the exact precision used by eventHashFor. A TIMESTAMP(0)
+      // engine may otherwise round .500+ into a different second.
+      const occurredAt = timestamp(event.occurredAt)
       try {
         await this.db.insert(organizationMemoryEvents).values({
           id: event.id,
@@ -230,9 +233,9 @@ class MysqlOrganizationMemoryStore implements OrganizationMemoryStore {
           correlationId: event.correlationId,
           planHash: event.planHash,
           payload: storedPayload(event),
-          occurredAt: new Date(event.occurredAt),
+          occurredAt: new Date(occurredAt),
         })
-        return event
+        return { ...event, occurredAt }
       } catch (error) {
         lastError = error
         if (!isRevisionConflict(error)) throw error
@@ -297,6 +300,9 @@ class ReplitOrganizationMemoryStore implements OrganizationMemoryStore {
       const existing = originKey === undefined ? null : existingOrigin(current, tenantId, workspaceId, originKey, input)
       if (existing) return existing
       const event = eventWithRevision(tenantId, workspaceId, input, Math.max(0, ...current.map(item => item.revision)) + 1, originKey)
+      // Persist the exact precision used by eventHashFor. A TIMESTAMP(0)
+      // engine may otherwise round .500+ into a different second.
+      const occurredAt = timestamp(event.occurredAt)
       try {
         await this.db.insert(replitOrganizationMemoryEvents).values({
           id: event.id,
@@ -310,9 +316,9 @@ class ReplitOrganizationMemoryStore implements OrganizationMemoryStore {
           correlationId: event.correlationId,
           planHash: event.planHash,
           payload: storedPayload(event),
-          occurredAt: new Date(event.occurredAt),
+          occurredAt: new Date(occurredAt),
         })
-        return event
+        return { ...event, occurredAt }
       } catch (error) {
         lastError = error
         if (!isRevisionConflict(error)) throw error
