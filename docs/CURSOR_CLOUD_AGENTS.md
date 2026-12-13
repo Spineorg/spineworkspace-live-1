@@ -37,8 +37,8 @@ These are proposed assignments only. No branch, agent session, or pull request w
 2. A Cursor Cloud Agent creates an isolated branch and implementation proposal.
 3. The agent runs build, tests, browser checks, dependency audit, and evidence generation.
 4. Bitbucket Pipelines repeats runtime and release-evidence validation.
-5. A human reviews the pull request and independently observed pipeline result.
-6. Only an approved change proceeds to the existing deployment plan and readback flow.
+5. When Verify SpineWorkspace succeeds on the pull request head, a GitHub App approves that pull request and enables squash auto-merge. Drafts, merge conflicts, and any pull request that changes `.github/workflows/` stay open for a person.
+6. A merged pull request still follows the existing deployment plan and readback flow. Merging is not deployment approval.
 
 Agent execution is not release approval, a pull request is not production evidence, and a successful cloud build is not provider reconciliation.
 

@@ -1,0 +1,46 @@
+name: Auto-merge green pull requests
+
+on:
+  workflow_run:
+    workflows: ["Verify SpineWorkspace"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  approve-and-automerge:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require GitHub App credentials
+        env:
+          APP_ID: ${{ secrets.PR_AUTO_APPROVE_APP_ID }}
+          APP_KEY: ${{ secrets.PR_AUTO_APPROVE_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$APP_KEY" ]; then
+            echo "PR auto-approval is not armed. Add Actions secrets PR_AUTO_APPROVE_APP_ID and PR_AUTO_APPROVE_APP_PRIVATE_KEY."
+            exit 1
+          fi
+
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.PR_AUTO_APPROVE_APP_ID }}
+          private-key: ${{ secrets.PR_AUTO_APPROVE_APP_PRIVATE_KEY }}
+
+      - name: Check out the trusted workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Approve and enable squash auto-merge
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: node tools/pr-auto-merge.mjs
