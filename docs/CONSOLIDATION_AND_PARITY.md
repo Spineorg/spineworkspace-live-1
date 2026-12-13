@@ -210,3 +210,59 @@ Production is still served by the old repository's Workers: `app.`, `platform.`,
 4. Review the 8 MCP and provider services and the 41 unnamed packages listed in section 5. Port only what the atlas or a live hostname needs.
 5. Re-point production hostnames Worker by Worker, after each one has readback evidence. Retire `apps/web` last.
 6. **Align the Customer Zero tenant id in SQL.** Customer Zero is now the production tenant `iw-customer-zero` (`contracts/customer-zero-blueprint.ts`, organization memory, onboarding; the legacy `tenant-customer-zero` is still accepted as input). But `packages/database/migrations/0002_seed.sql` still seeds the tenancy tables with `tenant-customer-zero`, so in SQL persistence the tenancy row and the memory would disagree. This needs a forward migration and a decision on existing databases.
+
+## 10. Amendment: work opened in parallel (2026-12-13, later)
+
+Sections 1 and 2 describe the branches as they stood when this consolidation started. Since then, other sessions opened new work against `main` (`201e18c`). This section records that state. It does not change the earlier sections.
+
+### The commit audit agrees with git
+
+The owner's workbook `spineworkspace_git_commit_audit.xlsx` covers `9110d52` through `201e18c`. Its findings match `git`:
+
+- **152 commits.** `main` has three root commits: `9110d52` (original apps), `4f07369` (the Mapping Studio checkpoint) and `d5d2427` (the Customer Zero recovery snapshot). Zero-file merges join them.
+- **Where the standalone Workbench went.** `apps/workbench` existed from `9110d52` to `96b889f`. In `e0a06aa` it moved to `packages/workbench-ui`, and `apps/docs` was added. It was relocated, not deleted.
+- **The master plan commit appears twice.** `1b7ab3f` and `9239da4` are the same commit applied to two parents. Nothing is lost.
+- **This branch has the same applications as `main`:** `apps/docs`, `apps/marketing` and `apps/platform`.
+
+The workbook ends at `201e18c`. It does not cover this PR or the work below.
+
+### Work not on this branch
+
+| Line of work | PR | Size | Relation to this PR |
+|---|---|---|---|
+| `feat/source-recovery-20261213` | #20 | 11 commits, 2,652 files | Recovers 26 services, 29 packages, the `apps/docs` source and the standalone Workbench source. Both PRs change 75 of the same files. 50 of those are byte-identical, because both ported the same `spineworkspace-live` source. 25 differ: `services/dev-mcp`, `services/webhook-ingress`, `services/integration-management-mcp`, `packages/webhooks`, the estate, the consolidation and estate tests, the lockfile and generated release files. |
+| `docs/twin-agents-20261213` | #19 | 1 commit | Accepted decision `twin-agent-federation`. Adds `ADR-2026-12-13-03-twin-domain-specialized-agents.md`. |
+| `claude/modest-mayer-3pii4r` | #23 (draft) | 1 commit | Proposed `ADR-2026-12-13-04`: one canonical Customer Zero identity. This is open item 9.6. |
+| `claude/quirky-cannon-h59uru` | #22 (draft) | 1 commit | Refuses Customer Zero preview reads that carry no `Origin`. Two files, independent of this PR. |
+| `feat/alignment-20261213` | none | 1 commit | Founder-accepted runtime notes. Puts Founder Ops first in `domain-workbenches.ts` and stops digesting the Bitbucket pipeline. Its "Current state" text predates `e0a06aa`. |
+| `cursor/pr-auto-merge-a219` | #11 | 1 commit | Removes `close-cursor-prs.yml` and auto-approves and **squash**-merges green PRs. This conflicts with two things: the repository rule that agent PRs are not merged automatically, and the merge-commit ancestry this consolidation relies on. Do not merge it. |
+
+The other 14 remote branches are fully contained in this branch.
+
+### ADR numbering collision
+
+Three PRs each add an `ADR-2026-12-13-03`: #19 (Twin agents), #20 (portable Workbench source) and this PR (the Customer Success boundary). This PR's proposal is renumbered to **ADR-2026-12-13-06**. The proposed numbering, in decision order:
+
+- 03: Twin agents (#19)
+- 04: Customer Zero identity (#23)
+- 05: portable Workbench source (#20, still to be renumbered)
+- 06: Customer Success boundary (this PR)
+
+Register ids are slugs, so none of them collide.
+
+### Effect on the next steps
+
+PR #20 recovers every service in step 9.3 except `spine`, which it deliberately excludes. Step 9.3 therefore becomes "review #20", not "port".
+
+### Recommended merge order
+
+Use merge commits throughout.
+
+1. This PR (#21).
+2. #22.
+3. #19.
+4. #20, after merging `main` into it, resolving the 25 differing files and renumbering its ADR to 05.
+5. #23.
+6. `feat/alignment-20261213`, through a PR, after refreshing its "Current state" text.
+
+Close #11. Then delete every branch except `main`.

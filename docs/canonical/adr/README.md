@@ -31,4 +31,4 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 
 ## Open proposals
 
-- [ADR-2026-12-13-03](ADR-2026-12-13-03-customer-success-domain-boundary.md) — one Customer Success domain (`account-success`, with `cs` as an alias). Awaiting the founder's decision.
+- [ADR-2026-12-13-06](ADR-2026-12-13-06-customer-success-domain-boundary.md) — one Customer Success domain (`account-success`, with `cs` as an alias). Awaiting the founder's decision.

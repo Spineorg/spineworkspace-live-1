@@ -1,4 +1,4 @@
-# ADR-2026-12-13-03: One Customer Success domain boundary
+# ADR-2026-12-13-06: One Customer Success domain boundary
 
 **Status:** Proposed. Awaiting the founder's decision. No code, routing, data or hostname changes until this is accepted.
 **Date:** 2026-12-13
