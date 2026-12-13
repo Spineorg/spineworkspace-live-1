@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { SOURCE_REVIEW_ROLES, type KnowledgeAuthority } from '../knowledge-authority'
+import { SOURCE_REVIEW_ROLES, type KnowledgeAuthority } from '../authority-contract'
 import type { KnowledgeRecord, VersionedKnowledgeStore } from '../sync/contracts'
 
 export const knowledgeReadTools = ['get_relevant_knowledge', 'get_decisions', 'get_permitted_memory', 'get_my_continuity'] as const

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SearchService } from './service'
-import type { KnowledgeAuthority } from '../knowledge-authority'
+import type { KnowledgeAuthority } from '../authority-contract'
 import type { KnowledgeRecord, VersionedKnowledgeStore } from '../sync/contracts'
 
 const actor: KnowledgeAuthority = { tenantId: 'synthetic-tenant', workspaceId: 'synthetic-workspace', userId: 'alice', role: 'reader' }

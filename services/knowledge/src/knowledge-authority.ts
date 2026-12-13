@@ -1,16 +1,11 @@
 import type { MiddlewareHandler } from "hono";
+import { SOURCE_REVIEW_ROLES, type KnowledgeAuthority } from "./authority-contract";
+export { SOURCE_REVIEW_ROLES, type KnowledgeAuthority } from "./authority-contract";
 
 /** Private Gateway hop and current membership authority for Knowledge. */
 export interface KnowledgeAuthorityBindings {
   DB?: D1Database;
   GATEWAY_CONNECTOR_AUTH_SECRET?: string | { get(): Promise<string> };
-}
-
-export interface KnowledgeAuthority {
-  tenantId: string;
-  userId: string;
-  workspaceId: string;
-  role: string;
 }
 
 export interface KnowledgeAuthorityVariables {
@@ -21,20 +16,6 @@ export type KnowledgeAuthorityResult =
   | { ok: true; authority: KnowledgeAuthority }
   | { ok: false; status: 401 | 403 | 503; code: string; message: string };
 
-export const SOURCE_REVIEW_ROLES = [
-  "owner",
-  "admin",
-  "administrator",
-  "tenant-admin",
-  "tenant_admin",
-  "member",
-  "editor",
-  "operator",
-  "manager",
-  "contributor",
-  "analyst",
-  "approver",
-] as const;
 const readRoles = new Set<string>([...SOURCE_REVIEW_ROLES, "viewer", "reader", "read-only"]);
 
 async function secretValue(

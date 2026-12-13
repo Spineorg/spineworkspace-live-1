@@ -5,7 +5,7 @@
  * and AI sessions using local D1 SQLite and Cloudflare Vectorize/AI Search.
  */
 
-import type { KnowledgeAuthority } from "../knowledge-authority";
+import type { KnowledgeAuthority } from "../authority-contract";
 import type { VersionedKnowledgeStore } from "../sync/contracts";
 import { readVersionedKnowledge } from "./versioned-read";
 
