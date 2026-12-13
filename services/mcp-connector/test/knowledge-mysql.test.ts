@@ -249,7 +249,7 @@ test(`native MySQL knowledge and authority ${phase}`, { skip: !enabled, timeout:
     })
   }
   const worker = (now?: number, alternateQueue = queue) => runKnowledgeDeliveryWake({ queue: alternateQueue,
-    storeFor: input => new MysqlVersionedKnowledgeStore(pool, input), sources: registrations, authorizeActor,
+    storeFor: input => new MysqlVersionedKnowledgeStore(pool, { tenantId: input.tenantId, workspaceId: input.workspaceId }), sources: registrations, authorizeActor,
     ...(now === undefined ? {} : { now: () => now }),
   }, { limit: 5, leaseMs: 1000 })
   if (phase === 'after-restart') {
@@ -367,8 +367,8 @@ test(`native MySQL knowledge and authority ${phase}`, { skip: !enabled, timeout:
   assert.equal((await queue.get(otherSource, 'other-owner'))?.status, 'pending')
   assert.equal(await queue.get({ ...eventSource, tenantId: `T${scope.tenantId.slice(1)}` }, 'claim-fence'), null)
   const otherWork = await runKnowledgeDeliveryWake({ queue, sources: [otherRegistration],
-    storeFor: input => new MysqlVersionedKnowledgeStore(pool, input), authorizeActor: async () => true, now: () => 4000 })
-  assert.equal(otherWork.completed, 1)
+    storeFor: input => new MysqlVersionedKnowledgeStore(pool, { tenantId: input.tenantId, workspaceId: input.workspaceId }), authorizeActor: async () => true, now: () => 4000 })
+  assert.equal(otherWork.completed, 1, JSON.stringify({ result: otherWork, error: (await queue.get(otherSource, 'other-owner'))?.lastErrorCode }))
   assert.equal((await store.snapshot()).records.some(record => record.tenantId === otherSource.tenantId), false)
   const retryPayload = await prepareKnowledgeDelivery(registrations[1], manifest.actorId, { deliveryId: 'worker-retry', headSha: currentHead })
   await queue.enqueue(retryPayload, { now: 5000 })
