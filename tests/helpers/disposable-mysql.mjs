@@ -28,7 +28,7 @@ export async function runDisposableMysqlProof({ sourceFiles, exercise }) {
   const database = `spine_knowledge_${runId}`, user = `fixture_${runId}`
   const sanitize = value => [rootPassword, password, guardToken].reduce((text, secret) => text.split(secret).join('[redacted]'), String(value))
   const summary = { runId, startedAt: new Date().toISOString(), image: pinnedMysqlImage, socket, resources: names,
-    githubActionsProof: false, liveIdentityVerified: false, liveProviderVerified: false,
+    ciRunnerProof: false, liveIdentityVerified: false, liveProviderVerified: false,
     networkBoundary: { driver: 'bridge', internal: false, publishedHost: '127.0.0.1', egressRestrictedByDocker: false },
     steps: [], cleanup: [], result: 'running' }
   const logs = []
@@ -201,7 +201,7 @@ export async function runDisposableMysqlProof({ sourceFiles, exercise }) {
     summary.cleanup.push({ temporaryCredentialsRemoved: true }); summary.finishedAt = new Date().toISOString()
     await writeFile(join(evidenceDirectory, 'commands.json'), sanitize(JSON.stringify(logs, null, 2)))
     await writeFile(join(evidenceDirectory, 'summary.json'), sanitize(JSON.stringify(summary, null, 2)))
-    console.log(JSON.stringify({ result: summary.result, evidenceDirectory, cleanupComplete: summary.cleanup.every(item => item.absent !== false), githubActionsProof: false }))
+    console.log(JSON.stringify({ result: summary.result, evidenceDirectory, cleanupComplete: summary.cleanup.every(item => item.absent !== false), ciRunnerProof: false }))
   }
   if (failure) process.exitCode = 1
   return summary

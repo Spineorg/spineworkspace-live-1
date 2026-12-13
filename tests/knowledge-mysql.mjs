@@ -5,7 +5,7 @@ import { pinnedMysqlImage, repositoryRoot, runDisposableMysqlProof, sha256 } fro
 
 if (!process.argv.includes('--run')) {
   console.log(JSON.stringify({ state: 'not_run', command: 'node tests/knowledge-mysql.mjs --run', image: pinnedMysqlImage,
-    githubActionsProof: false, liveIdentityVerified: false, liveProviderVerified: false }))
+    ciRunnerProof: false, liveIdentityVerified: false, liveProviderVerified: false }))
 } else {
   const migrations = (await readdir(join(repositoryRoot, 'packages/database/migrations'))).filter(name => /^\d{4}_[a-z_]+\.sql$/.test(name) && !name.endsWith('_pg.sql')).sort()
   await runDisposableMysqlProof({

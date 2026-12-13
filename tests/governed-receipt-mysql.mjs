@@ -13,7 +13,7 @@ const socket = 'unix:///run/codex-docker/docker.sock'
 const label = 'spine.receipt-schema.run'
 const migrations = ['0001_initial.sql', '0002_seed.sql', '0003_living_memory.sql', '0004_governed_execution.sql', '0005_marketplace_onboarding.sql', '0006_billing.sql', '0007_fabric.sql', '0008_governed_execution_receipts.sql']
 const hash = value => createHash('sha256').update(value).digest('hex')
-if (!process.argv.includes('--run')) console.log(JSON.stringify({ state: 'not_run', command: 'node tests/governed-receipt-mysql.mjs --run', image, githubActionsProof: false }))
+if (!process.argv.includes('--run')) console.log(JSON.stringify({ state: 'not_run', command: 'node tests/governed-receipt-mysql.mjs --run', image, githubActionsProof: false, ciRunnerProof: false }))
 else await run()
 
 async function run() {
@@ -28,7 +28,7 @@ async function run() {
   const rootPassword = randomBytes(24).toString('hex'), password = randomBytes(24).toString('hex'), guardToken = randomBytes(24).toString('hex')
   const database = `spine_receipt_${runId}`, user = `fixture_${runId}`
   const sanitize = value => [rootPassword, password, guardToken].reduce((text, secret) => text.split(secret).join('[redacted]'), String(value))
-  const summary = { runId, startedAt: new Date().toISOString(), image, socket, resources: names, githubActionsProof: false, steps: [], cleanup: [], result: 'running' }
+  const summary = { runId, startedAt: new Date().toISOString(), image, socket, resources: names, githubActionsProof: false, ciRunnerProof: false, steps: [], cleanup: [], result: 'running' }
   const bridgeNetwork = process.argv.includes('--bridge-network')
   summary.networkBoundary = { driver: 'bridge', internal: !bridgeNetwork, publishedHost: '127.0.0.1', egressRestrictedByDocker: !bridgeNetwork }
   const logs = []
@@ -286,7 +286,7 @@ async function run() {
     summary.cleanup.push({ temporaryCredentialsRemoved: true }); summary.finishedAt = new Date().toISOString()
     await writeFile(join(evidenceDirectory, 'commands.json'), sanitize(JSON.stringify(logs, null, 2)))
     await writeFile(join(evidenceDirectory, 'summary.json'), sanitize(JSON.stringify(summary, null, 2)))
-    console.log(JSON.stringify({ result: summary.result, evidenceDirectory, cleanupComplete: summary.cleanup.every(item => item.absent !== false), githubActionsProof: false }))
+    console.log(JSON.stringify({ result: summary.result, evidenceDirectory, cleanupComplete: summary.cleanup.every(item => item.absent !== false), githubActionsProof: false, ciRunnerProof: false }))
   }
   if (failure) process.exitCode = 1
 }
