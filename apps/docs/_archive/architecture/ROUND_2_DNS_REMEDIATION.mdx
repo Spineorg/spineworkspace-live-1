@@ -1,0 +1,120 @@
+# Round 2 — DNS Remediation Checklist
+
+**Date:** 2026-07-29  
+**Status:** Action required — manual Cloudflare DNS records needed
+
+---
+
+## Current DNS State
+
+| Domain                         | Resolves | IP                           | Cloudflare | Status      |
+| ------------------------------ | -------- | ---------------------------- | ---------- | ----------- |
+| `spineworkspace.ai`             | ✅       | 104.21.25.123, 172.67.134.57 | Proxied    | Live        |
+| `auth.spineworkspace.ai`        | ✅       | 104.21.25.123, 172.67.134.57 | Proxied    | Live        |
+| `gateway.spineworkspace.ai`     | ❌       | —                            | —          | **Missing** |
+| `api.spineworkspace.ai`         | ❌       | —                            | —          | **Missing** |
+| `workbench.spineworkspace.ai`   | ❌       | —                            | —          | **Missing** |
+| `marketplace.spineworkspace.ai` | ❌       | —                            | —          | **Missing** |
+| `status.spineworkspace.ai`      | ❌       | —                            | —          | **Missing** |
+
+---
+
+## Required Actions (Cloudflare Dashboard)
+
+### Step 1: Create DNS records
+
+For each missing subdomain, add a CNAME or A record in Cloudflare DNS:
+
+| Domain                         | Type  | Target                                                  | Proxy   | Notes                                    |
+| ------------------------------ | ----- | ------------------------------------------------------- | ------- | ---------------------------------------- |
+| `gateway.spineworkspace.ai`     | CNAME | `spineworkspace-prod.<account>.workers.dev`              | Proxied | Gateway Worker                           |
+| `api.spineworkspace.ai`         | CNAME | `spineworkspace-prod.<account>.workers.dev`              | Proxied | Same Gateway Worker (path-based routing) |
+| `workbench.spineworkspace.ai`   | CNAME | `spineworkspace-web.pages.dev` or custom                 | Proxied | Next.js frontend                         |
+| `marketplace.spineworkspace.ai` | CNAME | `spineworkspace-web.pages.dev` or custom                 | Proxied | Same frontend (path-based)               |
+| `status.spineworkspace.ai`      | CNAME | `spineworkspace-status.pages.dev` or status page service | Proxied | Uptime/status page                       |
+
+### Step 2: Create Cloudflare Workers routes
+
+After DNS records propagate, create Worker routes in Cloudflare Dashboard:
+
+```
+gateway.spineworkspace.ai/api/* → spineworkspace-prod
+gateway.spineworkspace.ai/v1/*  → spineworkspace-prod
+api.spineworkspace.ai/*         → spineworkspace-prod
+```
+
+### Step 3: Configure Cloudflare Pages
+
+For `workbench.spineworkspace.ai` and `marketplace.spineworkspace.ai`:
+
+1. Connect `apps/web` repo to Cloudflare Pages
+2. Set build command: `pnpm --filter @spineworkspace/web build`
+3. Set output directory: `.next`
+4. Add custom domains in Pages settings
+
+### Step 4: Configure status page
+
+For `status.spineworkspace.ai`:
+
+- Option A: Use Cloudflare Status Page (if available on plan)
+- Option B: Deploy a static status page to Pages
+- Option C: Use external status service (Instatus, Betterstack, etc.)
+
+### Step 5: SSL/TLS settings
+
+In Cloudflare Dashboard for each domain:
+
+- SSL/TLS mode: **Full (strict)**
+- Always Use HTTPS: **On**
+- Minimum TLS version: **1.2**
+- HSTS: **Enable** (after confirming all subdomains resolve)
+
+### Step 6: Verify propagation
+
+```bash
+# After creating records, verify:
+for d in gateway api workbench marketplace status; do
+  echo -n "$d.spineworkspace.ai → "
+  dig +short "$d.spineworkspace.ai" A | head -1
+done
+```
+
+Expected: all resolve to Cloudflare IPs (104.21.x.x / 172.67.x.x)
+
+---
+
+## Customer Zero Specific DNS
+
+For Customer Zero isolation, consider:
+
+| Domain                           | Purpose                      | Required                                        |
+| -------------------------------- | ---------------------------- | ----------------------------------------------- |
+| `customer-zero.spineworkspace.ai` | Dedicated Customer Zero host | Optional — can use header-based routing instead |
+| `gateway.spineworkspace.ai`       | Shared Gateway               | ✅ Required                                     |
+
+**Recommendation:** Use header-based tenant routing (`x-tenant-id: iw-customer-zero`) rather than a dedicated domain. Simpler DNS, same isolation via Gateway auth.
+
+---
+
+## Verification After DNS Is Live
+
+Once all DNS records are created and propagated:
+
+1. `curl -I https://gateway.spineworkspace.ai/health` → should return 200
+2. `curl -I https://api.spineworkspace.ai/health` → should return 200
+3. `curl -I https://workbench.spineworkspace.ai` → should return 200
+4. `curl -I https://auth.spineworkspace.ai/.well-known/oauth-authorization-server` → should return Clerk metadata
+5. Verify Clerk JWKS endpoint: `curl https://auth.spineworkspace.ai/clerk/.well-known/jwks.json`
+
+---
+
+## Blocking Status
+
+| Item                  | Blocks                                                                |
+| --------------------- | --------------------------------------------------------------------- |
+| DNS records           | All deployment, Customer Zero activation, external product activation |
+| Clerk production keys | Auth node, Gateway auth middleware, MCP Connector auth                |
+| Cloudflare Pages      | Frontend deployment                                                   |
+| Worker routes         | Gateway API routing                                                   |
+
+**None of these block code development.** They block deployment and live verification only.

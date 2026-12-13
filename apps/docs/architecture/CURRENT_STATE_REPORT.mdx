@@ -1,0 +1,252 @@
+---
+title: "Current-State Report + Gap Ledger"
+description: "Audit of codebase vs architecture — what exists, what's missing, what's P0"
+---
+
+# Current-State Report + Gap Ledger
+
+**Date:** 2026-08-25
+**Scope:** Full codebase audit against the 17-section SpineWorkspace architecture
+
+---
+
+## Executive Summary
+
+| Metric | Value |
+|--------|-------|
+| **Services** | 39 total — 32 complete, 1 partial, 4 stubs, 2 minimal |
+| **Packages** | 56 total — 37 complete, 8 partial, 5 stubs, 1 skeleton, 5 test-only/flat |
+| **Apps** | 16 total — 1 primary product (`web`), 1 admin (`platform`), 5 One Access, 9 non-product |
+| **Components** | ~882 in `web` alone, ~35 in `platform` |
+| **Routes** | 85+ in `web`, 24 in `platform` |
+| **Test Coverage** | 26/39 services (67%), 18/56 packages (32%) |
+| **TODOs** | 13 across 8 services |
+| **Deployment** | Cloudflare Workers, 3 environments, manual deploy |
+| **CI/CD** | GitHub Actions, 4 active workflows |
+
+**Bottom line:** The backend is ~80% complete. The frontend (`web`) is ~70% complete. The architecture docs describe a system that is mostly implemented but has 4 critical service stubs, missing test coverage in 38 packages, and several architectural concepts that exist only on paper.
+
+---
+
+## I. Services Audit
+
+### Complete (32)
+
+| Service | Lines | Tests | Notes |
+|---------|-------|-------|-------|
+| admin | 2,111 | Yes | Mock CF Analytics |
+| agent-registry | 582 | No | Agent definitions |
+| billing | 1,135 | Yes | Stripe + RazorPay |
+| capability | 70 | No | Minimal by design |
+| connector | 275 | Yes | Compatibility router |
+| connector-sync | 860 | No | Schema-driven sync |
+| continuity | 1,036 | Yes | MorningBrief TODO |
+| folder-watcher | 154 | No | Durable Object |
+| gateway | 2,937 | Yes (18) | SOLE entry point |
+| govern | 533 | Yes | Governance engine |
+| hermes | 495 | Yes | Governed execution |
+| intelligence | 1,846 | Yes (17) | Think+Act+Govern |
+| iw-agent-runtime | 621 | Yes | Multi-agent runtime |
+| knowledge | 2,215 | Yes | Semantic search |
+| loader | 1,515 | No | Schema-driven extraction |
+| marketplace-installation | 638 | Yes | State machine |
+| mcp-connector | 1,349 | Yes (7) | MCP Tool Server |
+| mcp-pool | 273 | Yes | Capability routing |
+| normalizer | 159 | Yes | 6-stage normalizer |
+| pipeline | 2,085 | Yes (8) | SSOT writer |
+| provider-management-mcp | 197 | No | 15 tool capabilities |
+| schema-ai | 412 | No | Schema inference |
+| signals | 218 | No | Event bus |
+| spine | 90 | Yes | Neon workbench |
+| store | 331 | Yes | D1 + R2 |
+| task-management | 168 | Yes (4) | 16+ tools |
+| telemetry | 79 | No | Tail consumer |
+| tenants | 1,678 | No | Multi-tenant |
+| twin-orchestrator | 468 | No | Cognitive layer |
+| vercel-mcp | 211 | Yes | Vercel management |
+| webhook-ingress | 1,167 | No | Webhook receiver |
+| workflow | 2,871 | Yes (2) | BFF + Marketplace |
+
+### Partial (1)
+
+| Service | Lines | Issue |
+|---------|-------|-------|
+| huggingface-inference | 74 | Falls back to simulated response on failure |
+
+### Stubs (4) — CRITICAL
+
+| Service | Lines | Issue |
+|---------|-------|-------|
+| **ai-provider-mcp** | 61 | Returns **simulated** responses — no real provider API calls |
+| **context** | 21 | Returns basic ContextFrame with only input fields — no resolution |
+| **core-engine** | 63 | `/v1/execute` returns `applied: true` but does **no actual work** |
+| **projection** | 16 | Single function `assembleProjection` — no HTTP routes, no assembly logic |
+
+---
+
+## II. Packages Audit
+
+### Stubs (5) — Types/Contracts Only
+
+| Package | Issue |
+|---------|-------|
+| **auth** | Only type contracts (GatewayJwtPayload, etc.) — no implementation |
+| **context** | Only ContextFrame interface — no resolution logic |
+| **intelligence** | Only interfaces (TwinProposal, AIModelDriver, etc.) — no implementation |
+| **provider-base** | Only type contracts — no implementation |
+| **webhooks** | Single Cloudflare Worker file — no exports |
+
+### Skeleton (1)
+
+| Package | Issue |
+|---------|-------|
+| **adaptive-spine** | Empty directory — only build artifacts |
+
+### Key Partial (8)
+
+| Package | Issue |
+|---------|-------|
+| adapters | Type-only CapabilityStatus/CapabilityStatusResponse |
+| bootstrap | React provider, no full implementation |
+| coda-pack | Utility scripts, no formal exports |
+| domain-shells | Partial shell components |
+| knowledge-bank-ui | Standalone Vite app |
+| model-gateway | No barrel export, partial provider implementations |
+
+---
+
+## III. Frontend Audit
+
+### Primary Product: `web` (882 components, 85+ routes)
+
+**What exists:**
+- Five-zone shell (Department Header, Pulse Bar, Main Work Surface, OODA Action Bar, Twin Panel)
+- 12 department-specific workbenches
+- Full four buttons (Store in Spine, Ask your Twin, Assign your Twin, Approve Twin's Action)
+- Domain views for all departments
+- Projection system (entity-level views)
+- Role-based workbench routing
+- Twin panel with reasoning
+
+**What's missing:**
+- Coworker UI (companion between Human and Twin)
+- Work allocation interface (who does what)
+- Communication Bridge UI (protocol management)
+- Memory/Knowledge browsing UI
+- Reconciliation view
+
+### Admin: `platform` (35 components, 24 routes)
+
+**What exists:**
+- Tenant management, agent fleet, governance, approvals
+- Network/MCP hub, connector catalog, marketplace
+- Twin panel (partial — "Ask your Twin" only)
+
+**What's missing:**
+- Full workbench view
+- Three of four buttons
+- Domain projection views
+
+---
+
+## IV. Architecture Gap Ledger
+
+Cross-referencing the 17-section architecture docs with actual implementation:
+
+| # | Architecture Section | Implementation Status | Gap |
+|---|---------------------|----------------------|-----|
+| 01 | Business Context | Partial | No explicit "business context" data model or service. Entity definitions exist in `workbenches` and `spine-entities` packages but not as a cohesive context layer. |
+| 02 | Spine Fabric | Partial | `spine` service has Neon workbench (90 lines). `pipeline` has canonical spine writer. `spine-entities` has 7 entity types. But the 5 stores (canonical, operational, working, knowledge, continuity) are not clearly separated. |
+| 03 | Organizational Memory | Partial | `continuity` has session events. `knowledge` has semantic search. `pipeline` has memory-promoter. But promotion pipeline is partially wired (MorningBrief TODO). |
+| 04 | Work Graph | Partial | `workbenches` has 18 domain workbenches. `workbench-config` has 12 role configs. But work allocation logic is not centralized. |
+| 05 | Projections | Partial | `projection-engine` package is complete (17 files, 3 tests). `projection` service is a **stub** (16 lines). |
+| 06 | Human Workbench | ✅ Mostly complete | Five-zone shell, 12 department workbenches, full routing in `web` app. |
+| 07 | Twin Workbench | Partial | Four buttons exist. `twin-orchestrator` has reasoning. `iw-agent-runtime` has TwinAgent. But Twin orchestration not fully wired to workbench. |
+| 08 | Coworker | Minimal | `CoworkerAgent` exists in iw-agent-runtime. No Coworker UI. No integration layer. |
+| 09 | Work Allocation | ❌ Missing | No dedicated work allocation service or logic. Architecture describes it; code doesn't have it. |
+| 10 | Governance | Partial | `govern` service has governance decision engine. `web` has governance queue. But composition gate vs execution gate not clearly separated. |
+| 11 | Communication Bridge | ❌ Mostly missing | `mcp-connector`, `mcp-pool`, `spine-network` have MCP tools. But ACP and ADK not implemented. Protocol separation is conceptual only. |
+| 12 | Agents | Partial | `agent-registry` has definitions. `iw-agent-runtime` has agents. But agent taxonomy not fully aligned with architecture (domain/specialist/system). |
+| 13 | Execution | Partial | `hermes` has governed execution. `core-engine` is a **stub** (63 lines). Execution token not implemented. |
+| 14 | Source Systems | ✅ Complete | `connectors` package has 117 files, 65+ connectors. Well implemented. |
+| 15 | Reconciliation | Partial | `pipeline` has reconciliation. `capability` has reconciliation. But reconciliation logic is partially wired. |
+| 16 | Loop State | Partial | `spine-schema` has lifecycle states. `pipeline` has 8-stage processing. But 14-state lifecycle not fully implemented. |
+| 17 | Domain Projections | Partial | `web` has domain views. `workbenches` has domain workbenches. But domain projections not fully aligned with architecture. |
+
+### Summary
+
+| Status | Count | Sections |
+|--------|-------|----------|
+| ✅ Complete | 2 | Source Systems, Human Workbench |
+| Partial | 12 | Business Context, Spine, Memory, Work Graph, Projections, Twin, Governance, Agents, Execution, Reconciliation, Loop State, Domain Projections |
+| ❌ Missing/Stub | 3 | Work Allocation, Communication Bridge, Coworker (UI) |
+
+---
+
+## V. P0 Issues — Must Fix Before Any Code Work
+
+### P0-1: Deployment Blocker — Cloudflare Secrets Store
+
+**Status:** 17 tokens tested, none pass `Secrets Store: Edit` permission.
+**Impact:** Cannot deploy any worker changes to production.
+**Action:** Generate a new Cloudflare API token with `Secrets Store: Edit` scope.
+
+### P0-2: 4 Service Stubs That Return Fake Data
+
+| Service | What It Does | Impact |
+|---------|-------------|--------|
+| **ai-provider-mcp** | Returns simulated AI responses | Any AI feature touching this service returns garbage |
+| **context** | Returns input fields as-is | Context assembly doesn't work |
+| **core-engine** | Returns `applied: true` with no execution | Task execution is a no-op |
+| **projection** | Single function, no HTTP routes | Projection system is non-functional |
+
+**Action:** Either implement these services or remove the stubs and route to working alternatives.
+
+### P0-3: Test Coverage Gaps
+
+- **13 services without tests** (33%)
+- **38 packages without tests** (68%)
+- Critical untested services: `tenants` (1,678 lines), `loader` (1,515 lines), `twin-orchestrator` (468 lines)
+
+**Action:** Prioritize tests for `tenants`, `loader`, `twin-orchestrator`, and the 4 stubs.
+
+### P0-4: Unstaged Model Change
+
+`services/iw-agent-runtime/wrangler.toml` has `grok-4.1-fast` → `llama-3.3-70b-instruct-fp8-fast` not committed.
+
+**Action:** Commit or revert.
+
+### P0-5: Mintlify Deployment Not Serving New Docs
+
+New architecture docs are on disk but not in Mintlify nav (create_node tool has parentId bug).
+
+**Action:** Add nav items through Mintlify dashboard manually.
+
+---
+
+## VI. Recommended Execution Order
+
+1. **Resolve P0-1** (Cloudflare token) — unblocks all deployments
+2. **Resolve P0-4** (unstaged change) — clean working tree
+3. **Decide on P0-2** (stubs) — implement or remove?
+4. **Write tests for critical untested services** (P0-3)
+5. **Wire remaining architecture gaps** (Work Allocation, Communication Bridge, Coworker)
+6. **Deploy and verify** (once P0-1 is resolved)
+
+---
+
+## VII. What's Actually Working
+
+Despite the gaps, a significant portion of the system is functional:
+
+- **Gateway** (2,937 lines, 18 test files) — robust entry point
+- **Pipeline** (2,085 lines, 8 test files) — canonical spine writer
+- **Intelligence** (1,846 lines, 17 test files) — think+act+govern
+- **Knowledge** (2,215 lines) — semantic search
+- **Connectors** (117 files, 65+ connectors) — extensive integration
+- **Web app** (882 components, 85+ routes) — full workbench + four buttons
+- **Billing** (1,135 lines) — Stripe + RazorPay
+- **Govern** (533 lines) — governance engine
+- **Hermes** (495 lines) — governed execution
+
+The core pipeline (Gateway → Pipeline → Spine → Intelligence → Hermes) is wired and functional. The gaps are in the "last mile" — the services that bridge architecture concepts to runtime behavior.

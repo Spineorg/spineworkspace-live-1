@@ -1,0 +1,235 @@
+Organizational memory uses Neon Postgres as the production system of record. Each topic has one canonical Markdown document for human readability, while its structured state, revisions, search indexes, relationships, and audit trail live in Neon. Local JSON/Markdown is acceptable only for prototyping or Git-backed review workflows; in-memory storage is only for demos and must never back durable memory.
+
+## Recommended architecture
+
+The requirement is not "store every update as a new document." It is: maintain one living canonical document per topic while preserving a machine-readable history of every approved change.
+
+For example, one document lives at:
+
+```text
+/organization-memory/security/customer-portal-authentication.md
+```
+
+When an approved update arrives, the agent modifies this same canonical document and writes a new immutable revision entry recording what changed, why, who authorized it, and which source caused it.
+
+```text
+New source arrives
+      ↓
+Triage / duplicate / conflict analysis
+      ↓
+Approved update?
+      ↓
+Update same canonical memory document
+      ↓
+Write revision + source links + search indexes to Neon
+      ↓
+Re-index only changed sections
+```
+
+Users see the latest truth in one place, and historical and governance evidence is retained.
+
+## Storage decision
+
+| Option | Use it for | Strengths | Limitation | Recommendation |
+| --- | --- | --- | --- | --- |
+| Local JSON/Markdown | Prototype, local-first app, Git review workflow | Simple, readable, portable, easy to inspect | Weak concurrent editing, access control, search, workflow audit | Good initial authoring/export format |
+| Neon database | Production organizational memory | Transactions, revisions, access control, full-text and semantic retrieval, relationships, concurrent updates | Requires schema and migration setup | Recommended system of record |
+| In-memory demo | Temporary UI or proof of concept | Fastest to build | Data disappears; no audit, indexing, or collaboration | Do not use for real memory |
+
+## What stays in the same document
+
+Separate the canonical document from the revision history. The canonical document stays the same file:
+
+```markdown
+---
+memory_id: MEM-SEC-004
+title: Customer Portal Authentication
+status: active
+current_revision: 7
+last_updated: 2026-08-23
+owners:
+  - Security Architecture
+---
+
+# Current governing position
+
+The customer portal uses vendor-managed authentication.
+
+## Rationale
+
+This reduces the security burden and meets the approved compliance requirements.
+
+## Current rules
+
+- Custom authentication services must not be introduced.
+- Exceptions require Security Architecture approval.
+
+## Related decisions
+
+- DEC-2026-0042
+- POL-SEC-0012
+```
+
+When an update occurs, the agent modifies the appropriate section in this same file. It does not create `Customer Portal Authentication v8.md`.
+
+Neon retains the change as a revision:
+
+```json
+{
+  "revision_id": "REV-000701",
+  "memory_id": "MEM-SEC-004",
+  "revision_number": 7,
+  "change_type": "enhancement",
+  "changed_sections": ["Current rules"],
+  "summary": "Added explicit exception approval process.",
+  "source_id": "SRC-2026-0314",
+  "approved_by": "Security Architecture",
+  "recorded_at": "2026-08-23T10:30:00+05:30",
+  "previous_revision": 6
+}
+```
+
+This is evolutionary memory: one living representation, backed by a permanent, queryable evolution trail.
+
+## Neon data model
+
+Use Neon with PostgreSQL as the core store. Flexible metadata lives in JSONB, text is indexed with PostgreSQL's `tsvector`, and `pgvector` handles semantically similar content and duplicate detection.
+
+### memory\_documents
+
+One row per canonical document.
+
+```sql
+create table memory_documents (
+  id uuid primary key,
+  memory_key text unique not null,
+  title text not null,
+  document_type text not null,
+  status text not null default 'active',
+  canonical_markdown text not null,
+  metadata jsonb not null default '{}'::jsonb,
+  current_revision integer not null default 1,
+  owner text,
+  authority_level text,
+  valid_from timestamptz,
+  valid_until timestamptz,
+  search_vector tsvector,
+  embedding vector(1536),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+```
+
+### memory\_revisions
+
+One row for each approved evolution of the same canonical document.
+
+```sql
+create table memory_revisions (
+  id uuid primary key,
+  memory_document_id uuid not null references memory_documents(id),
+  revision_number integer not null,
+  change_type text not null,
+  change_summary text not null,
+  patch jsonb not null,
+  source_ids jsonb not null default '[]'::jsonb,
+  triage_decision text not null,
+  reviewed_by text,
+  approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (memory_document_id, revision_number)
+);
+```
+
+### source\_documents
+
+Store the original input separately and immutably.
+
+```sql
+create table source_documents (
+  id uuid primary key,
+  content_hash text unique not null,
+  file_name text,
+  raw_content text,
+  source_uri text,
+  source_type text,
+  submitted_by text,
+  authority_level text,
+  received_at timestamptz not null default now(),
+  metadata jsonb not null default '{}'::jsonb
+);
+```
+
+The original content is never altered by the agent. The canonical document evolves; incoming sources remain evidence.
+
+## Search and querying
+
+Use hybrid retrieval, not just vector search:
+
+- **Full-text search** for direct terms, policy IDs, names, requirements, and exact phrases.
+- **Vector search** for paraphrases, near duplicates, and conceptually related content.
+- **Structured filters** for status, authority, department, date range, security class, and owner.
+- **Revision links** for "why does this rule exist?" or "what changed since last quarter?"
+
+PostgreSQL's `tsvector` and `tsquery` types support indexed natural-language search with `@@` for matching, and the `pgvector` extension stores embeddings for nearest-neighbor semantic similarity queries.
+
+An agent query should normally filter to current, valid knowledge:
+
+```sql
+select title, canonical_markdown, metadata
+from memory_documents
+where status = 'active'
+  and (valid_until is null or valid_until > now())
+  and search_vector @@ websearch_to_tsquery('english', 'authentication exception approval')
+order by ts_rank(search_vector,
+                 websearch_to_tsquery('english',
+                 'authentication exception approval')) desc;
+```
+
+For duplicate prevention, compare the incoming extracted claim's embedding against existing active memory sections. If similarity is high, compare scope, authority, timeframe, and claimed decision to distinguish a genuine duplicate from an authorized policy change.
+
+## Update protocol
+
+When new content arrives, the agent must not append blindly. Follow this sequence:
+
+<Steps>
+  <Step title="Store the original submission">
+    Insert the raw content into `source_documents` with a content hash.
+  </Step>
+  <Step title="Extract claims">
+    Parse each claim and assign a topic or `memory_key`.
+  </Step>
+  <Step title="Search active memory">
+    Match against keywords, metadata, and semantic similarity.
+  </Step>
+  <Step title="Classify each claim">
+    Duplicate, evidence, enhancement, supersession, conflict, or new.
+  </Step>
+  <Step title="Generate a targeted patch">
+    For enhancement or supersession, produce a patch against the same `canonical_markdown` record.
+  </Step>
+  <Step title="Require human approval">
+    Governance-impacting changes must be reviewed before commit.
+  </Step>
+  <Step title="Commit in one transaction">
+    Update `memory_documents.canonical_markdown`, increment `current_revision`, refresh `search_vector` and `embedding`, insert a `memory_revisions` row, and attach source evidence.
+  </Step>
+</Steps>
+
+If the content is a duplicate, create only a source-to-memory relationship and an audit event; do not modify the canonical document. If it conflicts, keep it as a reviewed candidate and do not replace active content automatically.
+
+<Warning>
+  Use optimistic concurrency control: update only where `current_revision` equals the version the agent reviewed. If another user or agent updated it first, reload, re-triage, and generate a fresh patch rather than overwriting their change.
+</Warning>
+
+## Best practical setup
+
+Combine these layers:
+
+- **Neon Postgres** — canonical document, revisions, source metadata, workflow state, permissions, relations, text index, and embeddings.
+- **Object/document storage** — original PDFs, DOCX files, scans, and attachments.
+- **Markdown representation** — the human-friendly canonical memory exported or synchronized from the Neon record.
+- **Git repository (optional)** — reviewable Markdown snapshots for engineering-managed policies, but not the only authoritative index.
+- **In-memory cache (optional)** — temporary retrieval cache only; never the source of truth.
+
+The governing rule: one stable memory ID and one canonical document per topic. Every approved update edits that same document while Neon preserves the revisions, evidence, and indexes underneath.

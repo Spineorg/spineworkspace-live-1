@@ -1,0 +1,118 @@
+---
+title: "15 · Reconciliation"
+description: "Closes the loop — verifies that intended outcomes match actual outcomes, handles discrepancies, and promotes learnings"
+---
+
+# Reconciliation
+
+**Closes the loop.**
+
+Reconciliation ensures that every action's outcome is verified against its intent. It is the mechanism that makes SpineWorkspace self-improving.
+
+---
+
+## Reconciliation Flow
+
+```text
+Execution Receipt → Re-ingestion → Normalization → State Update → Reconciliation → Discrepancy Handling → Memory Promotion → Next Work
+```
+
+---
+
+## Step 1: Execution Receipt
+
+```typescript
+interface ExecutionReceipt {
+  id: string;
+  executionToken: string;
+  action: ActionDef;
+  status: 'success' | 'partial' | 'failure';
+  result: ActionResult;
+  timestamp: string;
+}
+```
+
+---
+
+## Step 2: Re-ingestion
+
+| Trigger | Re-ingestion |
+|---------|-------------|
+| Write succeeded | Pull updated state from target system |
+| Write partial | Pull partial state, flag discrepancy |
+| Write failed | Log failure, no re-ingestion |
+
+---
+
+## Step 3: Normalization & Entity Resolution
+
+| Operation | Description |
+|-----------|-------------|
+| Schema mapping | Map target system fields to Spine schema |
+| Entity resolution | Match to existing Spine entities |
+| Deduplication | Merge duplicate records |
+| Validation | Check data quality |
+
+---
+
+## Step 4: State Update
+
+The Spine is updated with normalized data:
+- Entity state updates
+- Event recording
+- Decision recording
+- Provenance tracking
+
+---
+
+## Step 5: Reconciliation
+
+```typescript
+interface ReconciliationReport {
+  executionToken: string;
+  intended: ActionDef;
+  actual: ActionResult;
+  match: 'exact' | 'partial' | 'mismatch';
+  discrepancies: Discrepancy[];
+}
+```
+
+| Match Type | Action |
+|-----------|--------|
+| **Exact** | Close, promote memory |
+| **Partial** | Flag for review |
+| **Mismatch** | Escalate, compensate |
+
+---
+
+## Step 6: Discrepancy Handling
+
+| Severity | Handling |
+|----------|----------|
+| Low | Auto-retry with correction |
+| Medium | Queue for human review |
+| High | Escalate immediately, compensate |
+| Critical | Halt pipeline, alert admin |
+
+---
+
+## Step 7: Memory Promotion
+
+| Memory Type | Content |
+|-------------|---------|
+| Success patterns | What worked, why it worked |
+| Failure patterns | What failed, why it failed |
+| Entity knowledge | New facts about entities |
+| Process knowledge | Improved workflows |
+
+---
+
+## Reconciliation Connects to
+
+| Layer | Relationship |
+|-------|-------------|
+| [Execution](/architecture/13_EXECUTION) | Receives execution receipts |
+| [Source Systems](/architecture/14_SOURCE_SYSTEMS) | Re-ingests from source systems |
+| [Spine Fabric](/architecture/02_SPINE_FABRIC) | Updates Spine state |
+| [Organizational Memory](/architecture/03_ORGANIZATIONAL_MEMORY) | Promotes learnings |
+| [Loop State](/architecture/16_LOOP_STATE) | Advances work item lifecycle |
