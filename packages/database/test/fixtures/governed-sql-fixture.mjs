@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 // Executes the actual MySQL adapter's Drizzle-generated SQL in an isolated durable
 // SQLite file. MySQL upsert/default syntax and JSON/duplicate driver results are translated. This proves local claim and
 // restart invariants, not MySQL migrations, engine behavior, or provider idempotency.
-export function openGovernedSqlFixture(filename, { Store, receiptForeignKey = false, beforeQuery = async () => {} }) {
+export function openGovernedSqlFixture(filename, { Store, governedReceipts = true, beforeQuery = async () => {} }) {
   const db = new DatabaseSync(filename)
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS governed_action_plans (
@@ -24,10 +24,25 @@ export function openGovernedSqlFixture(filename, { Store, receiptForeignKey = fa
       UNIQUE(tenant_id, workspace_id, provider_id, connection_id, origin_event_id));
     CREATE TABLE IF NOT EXISTS onboarding_plans (plan_hash TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS execution_receipts (
-      id TEXT PRIMARY KEY, plan_hash TEXT NOT NULL ${receiptForeignKey ? 'REFERENCES onboarding_plans(plan_hash)' : ''},
+      id TEXT PRIMARY KEY, plan_hash TEXT NOT NULL REFERENCES onboarding_plans(plan_hash),
       provider TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE, stage TEXT NOT NULL,
       provider_receipt TEXT, independent_readback TEXT, canonical_version TEXT,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`)
+  // The legacy receipt table always keeps its onboarding FK. The optional new
+  // table models the additive migration; false exposes the pre-migration gate.
+  if (governedReceipts) db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS governed_plan_scope_hash_unique
+      ON governed_action_plans(tenant_id, workspace_id, plan_hash);
+    CREATE TABLE IF NOT EXISTS governed_execution_receipts (
+      id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, workspace_id TEXT NOT NULL,
+      plan_hash TEXT NOT NULL, provider TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+      stage TEXT NOT NULL DEFAULT 'executing', evidence TEXT NOT NULL DEFAULT 'development_sample', provider_receipt TEXT,
+      independent_readback TEXT, canonical_version TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(tenant_id, workspace_id, plan_hash),
+      UNIQUE(tenant_id, workspace_id, idempotency_key),
+      FOREIGN KEY(tenant_id, workspace_id, plan_hash)
+        REFERENCES governed_action_plans(tenant_id, workspace_id, plan_hash));`)
   const commands = []
   const driver = { async query(query, params) {
     await beforeQuery(query, params)
