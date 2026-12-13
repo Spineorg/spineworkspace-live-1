@@ -45,31 +45,8 @@ export function TwinActions({ onProjection, onRefresh, onDenied, client = govern
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape' && !inFlight.current) setModal(null) }
     document.addEventListener('keydown', close)
     return () => document.removeEventListener('keydown', close)
-  }, [modal, busy])
-
-  useEffect(() => {
-    if (modal !== 'sync' && modal !== 'assign') return
-    let current = true
-    fetchWorkbenchSources().then(items => {
-      if (current) setSources(items.filter(item => modal === 'sync' || item.operation === 'connector.binding.suspend'))
-    }).catch(() => {
-      if (current) setError('Unable to load permitted connections. Check sign-in and workspace access.')
-    })
-    return () => { current = false }
   }, [modal])
 
-  const open = (action: Action) => {
-    setSources(null)
-    setBindingId('')
-    setOperation('')
-    setAccountId('')
-    setObjective('')
-    setAuditReason('')
-    setResult('')
-    setError('')
-    setModal(action)
-  }
-  const close = () => { if (!busy) { setModal(null); setError('') } }
   const run = async (action: () => Promise<void>) => {
     if (inFlight.current) return
     inFlight.current = true

@@ -58,7 +58,7 @@ export async function ingestHostRecord(scope: IngestionScope, input: HostRecordI
   const transport = createCapabilityTransport(request)
   const payload = await transport.read(input.accountId ?? binding.id, binding.id)
   const current = await getOrganizationMemoryProjection(binding.tenantId, binding.workspaceId)
-  const normalized = normalizeHostRecord(payload, binding.providerId, binding.id, input.accountId, current.revision + 1)
+  const normalized = normalizeHostRecord(payload, binding.providerId, binding.id, input.accountId ?? binding.id, current.revision + 1)
   const fingerprint = createHash('sha256').update(stableRecord([binding.providerId, binding.id, input.accountId ?? binding.id, providerRecord(payload)])).digest('hex')
   const originEventId = 'ingest:' + fingerprint
   const existing = (await executionStore.listSync(binding.tenantId, binding.workspaceId)).find(event => event.originEventId === originEventId)

@@ -124,8 +124,10 @@ export type SecretRefResolution = {
 
 /** Raised by a token source whose Infisical login was refused or failed; carries no credential. */
 export class InfisicalLoginError extends Error {
-  constructor(readonly status: number | null) {
+  readonly status: number | null
+  constructor(status: number | null) {
     super(`infisical_login_failed${status ? `_${status}` : ''}`)
+    this.status = status
   }
 }
 

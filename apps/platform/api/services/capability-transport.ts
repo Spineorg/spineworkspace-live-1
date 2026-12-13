@@ -93,7 +93,8 @@ class PreviewTransport implements CapabilityTransport {
 
   async prepare(input: CapabilityPrepareInput) {
     const planHash = `sha256:${createHash('sha256').update(JSON.stringify(input)).digest('hex')}`
-    this.plans.set(planHash, { intent: input.intent, expectedState: structuredClone(input.expectedState) })
+    // Preview state is kept per binding so one binding's change never shows up on another's reads.
+    this.plans.set(planHash, { bindingId: input.context?.bindingId ?? '', intent: input.intent, expectedState: structuredClone(input.expectedState) })
     return { planHash, correlationId: `preview_${planHash.slice(7, 15)}` }
   }
 

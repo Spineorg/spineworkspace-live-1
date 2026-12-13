@@ -158,13 +158,13 @@ describe('source evidence and approval', () => {
     await store.putBinding({ ...seed, lifecycleStage: 'revoked' })
     await expect(approveGovernedAction(scope, result.plan.planHash, 'Reviewed plan', actor)).rejects.toThrow('binding_not_authorized')
     expect(dispatch).not.toHaveBeenCalled()
-    expect(await store.getReceipt(result.plan.planHash)).toBeFalsy()
+    expect(await store.getReceipt(scope, result.plan.planHash)).toBeFalsy()
   })
 
   it('keeps simulated provider changes isolated to the selected connection', async () => {
     const { createCapabilityTransport } = await import('./services/capability-transport')
     const transport = createCapabilityTransport()
-    const prepared = await transport.prepare({ capabilityId: 'connector.binding.suspend', bindingId: 'binding-a', intent: 'Pause A', expectedState: { state: 'suspended' } })
+    const prepared = await transport.prepare({ capabilityId: 'connector.binding.suspend', intent: 'Pause A', expectedState: { state: 'suspended' }, context: { tenantId: 'tenant-a', workspaceId: 'workspace-a', bindingId: 'binding-a', operation: 'connector.binding.suspend', payload: {} } })
     await transport.approve(prepared.planHash, 'Reviewed plan')
     expect(await transport.read('same-account', 'binding-a')).toMatchObject({ entity: { state: 'suspended' } })
     expect(await transport.read('same-account', 'binding-b')).toMatchObject({ entity: { state: 'active' } })
