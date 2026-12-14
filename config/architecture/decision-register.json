@@ -12,13 +12,15 @@
       "evidence": [
         "apps/platform/src/App.tsx",
         "packages/workbench-ui/src/App.tsx",
-        "docs/PLATFORM_INTEGRATION.md"
+        "docs/PLATFORM_INTEGRATION.md",
+        "apps/platform/api/environment-configuration.test.ts"
       ],
       "invariants": [
         "One implementation owner per surface",
         "Compatibility wrappers do not duplicate backends",
         "Generated artifacts never enter the runtime bundle"
-      ]
+      ],
+      "implementationStatus": "verified"
     },
     {
       "id": "base-spine-schema-first",
@@ -35,6 +37,12 @@
         "Invariant base fields stay protected",
         "Connector adaptations are additive and namespace-isolated",
         "KPIs activate only from actual canonical coverage"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "One canonical schema package reconciles the universal base schema, the canonical object inventory and the Mapping Studio entities",
+        "Onboarding creates the organization schema version once and later members inherit it, covered by a test",
+        "Connector discovery is refused until the organization schema version exists, covered by a test"
       ]
     },
     {
@@ -52,6 +60,12 @@
         "No manual mapping for standard provider fields",
         "No fabricated provider schema",
         "Custom mappings remain reviewable"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Schema AI (services/schema-ai, today only on the source-recovery branch of PR #20) integrated on main",
+        "One provider schema extracted and mapped to the base schema without manual mapping, with additive versioning, at an exact commit",
+        "KPI activation computed from that provider's actual canonical coverage"
       ]
     },
     {
@@ -63,12 +77,18 @@
       "evidence": [
         "config/hosts/host-adapters.json",
         "services/connector",
-        "services/mcp-connector/src/host-observation.ts"
+        "services/mcp-connector/src/host-observation.ts",
+        "packages/capability/src/mcp-runtime-binding.ts"
       ],
       "invariants": [
         "Authorization denial is terminal",
         "No duplicate integration by convenience",
         "No fallback into another credential route"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "A tenant MCP Pool binding becomes bound, enabled and executable from a verified host grant (services/mcp-pool declares all three false today)",
+        "The resolver reuses one existing host-exposed capability for the Customer Zero tenant without a new provider consent, observed at an exact commit"
       ]
     },
     {
@@ -86,6 +106,11 @@
         "Host authorization remains authoritative",
         "The 29-tool public MCP contract stays unchanged",
         "Internal bridge tools never enter the public registry"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Host A uses a capability owned by Host B through Spine Network MCP with no credential leaving Host B, observed at an exact commit",
+        "Revoking Host B's grant closes the route on the next request, observed"
       ]
     },
     {
@@ -114,12 +139,20 @@
       "evidence": [
         "services/hermes",
         "apps/platform/api/services/governed-execution.ts",
-        "services/conformance/src/lib/chain-harness.ts"
+        "services/conformance/src/lib/chain-harness.ts",
+        "apps/platform/api/governed-execution.integration.test.ts",
+        "apps/platform/api/governed-readback.test.ts"
       ],
       "invariants": [
         "Provider acknowledgement is not reconciliation",
         "No canonical promotion without readback",
         "Failure and mismatch remain visible"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "One approved plan executes once through a tenant connector against a sandbox provider, then is independently read back and reconciled at an exact commit",
+        "Replaying the approved plan does not duplicate the provider write, observed",
+        "A different tenant is denied the plan and its binding, observed"
       ]
     },
     {
@@ -131,12 +164,18 @@
       "evidence": [
         "packages/spine-fabric",
         "sql-migrations",
-        "apps/platform/api/services/spine-fabric.ts"
+        "packages/spine-fabric/src/storage.ts",
+        "packages/database/src/fabric.ts"
       ],
       "invariants": [
         "Synthetic manifests are not uploaded objects",
         "SQL recovery is not whole-Fabric activation",
         "Provenance and revision remain explicit"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "One real artifact uploaded to object storage and independently read back by content at an exact commit",
+        "Fabric records, relationships and revisions persisted in the target Neon Postgres store (see data-plane-split)"
       ]
     },
     {
@@ -148,12 +187,18 @@
       "evidence": [
         "services/continuity",
         "packages/context-contracts",
-        "services/knowledge"
+        "services/knowledge",
+        "apps/platform/api/organization-memory-provenance.test.ts",
+        "apps/platform/api/profile-toolkit.test.ts"
       ],
       "invariants": [
         "Privacy by default",
         "Zero automatic promotion from AI output",
         "Every promoted fact has provenance"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Governed promotion from Work to Organization memory observed through the running Platform with provenance, not only in the continuity service's own tests"
       ]
     },
     {
@@ -199,12 +244,17 @@
       "evidence": [
         "packages/models.dev",
         "apps/platform/api/services/model-delegation.ts",
-        "packages/database/src/model-delegation.ts"
+        "packages/database/src/model-delegation.ts",
+        "apps/platform/api/model-delegation.test.ts"
       ],
       "invariants": [
         "No simulated live availability",
         "No cross-tenant run readback",
         "No secret prompts or credentials in receipts"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "One admitted model route returns a real provider response persisted in agent_runs with usage evidence at an exact commit (the tests use a local stub provider)"
       ]
     },
     {
@@ -224,6 +274,10 @@
         "Authorization denial is terminal",
         "Host evidence is not canonical truth",
         "Observed readback precedes projection"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "A non-synthetic record from a Kimi-connected tool reaches pending governed review with matched readback at an exact commit (the 12 December test used a synthetic document over Kimi's real GitHub connection)"
       ]
     },
     {

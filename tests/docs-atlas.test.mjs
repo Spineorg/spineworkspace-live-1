@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { atlasPageIds, buildAtlasDocuments, citedPaths, loadAtlasContent, loadRegister } from '../apps/docs/scripts/atlas.mjs'
@@ -120,6 +120,17 @@ test('lists Kimi deliverables under the build stage they belong to, with presenc
   const page = buildAtlasDocuments({ root: empty, content, register }).find(doc => doc.id === 'atlas/kimi-sessions').body
   assert.match(page, /0 of \d+ in this build/)
   assert.doesNotMatch(page, /[1-9]\d* of \d+ in this build/)
+})
+
+test('every decision the loop cites records its implementation status and real evidence', () => {
+  const live = loadRegister(root)
+  for (const id of new Set(content.direction.loop.steps.flatMap(step => step.decisions))) {
+    const decision = live.decisions.find(item => item.id === id)
+    assert.ok(decision, `${id} is not in the register`)
+    assert.ok(['declared', 'in_progress', 'verified', 'blocked'].includes(decision.implementationStatus), `${id} has no implementation status`)
+    if (decision.implementationStatus === 'in_progress') assert.ok(decision.pendingEvidence?.length > 0, `${id} lists no pending evidence`)
+    for (const path of decision.evidence) assert.ok(existsSync(join(root, path)), `${id} cites missing evidence ${path}`)
+  }
 })
 
 test('takes decision status from the register, never from the atlas narrative', () => {
