@@ -17,6 +17,7 @@ export const atlasPageIds = [
   'atlas/journeys',
   'atlas/operating-flow',
   'atlas/build-stages',
+  'atlas/kimi-sessions',
   'atlas/interactions',
   'atlas/components',
   'atlas/channels',
@@ -42,6 +43,7 @@ export function citedPaths(content) {
     ...content.channels.flatMap(channel => channel.members.map(member => member.path)),
     ...content.screens.map(screen => screen.path),
     content.endpoints?.source,
+    ...(content.kimiSessions ?? []).flatMap(session => session.deliverables.flatMap(item => item.paths)),
   ]
   return [...new Set(paths.filter(path => typeof path === 'string' && path.trim()))].sort()
 }
@@ -52,8 +54,9 @@ const longDate = iso => {
   return `${day} ${months[month - 1]} ${year}`
 }
 
-// Markdown text from authored strings: no raw HTML can survive.
-const text = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// Markdown text from authored strings: no raw HTML can survive, and @ is
+// encoded so a package version (name@1.2.3) never becomes an email link.
+const text = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '&#64;')
 const cell = value => text(value).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
 const code = value => `\`${String(value).replace(/`/g, "'")}\``
 const table = (headers, rows) => [
@@ -63,6 +66,17 @@ const table = (headers, rows) => [
 ].join('\n')
 const list = items => items.map(item => `- ${item}`).join('\n')
 const numbered = items => items.map((item, index) => `${index + 1}. ${item}`).join('\n')
+// Where a Kimi deliverable reached main, as traced from the full history.
+const reachedLabel = reached => ({
+  own: () => `Own commit ${code(reached.commit)}`,
+  root: () => `Inside root snapshot ${code(reached.commit)}`,
+  partial: () => `Partly, via ${code(reached.commit)} (${text(reached.note)})`,
+  late: () => `Late, via ${code(reached.commit)} (${text(reached.note)})`,
+  'not-on-main': () => `Not on main (${text(reached.note)})`,
+  superseded: () => `Superseded (${text(reached.note)})`,
+  'not-committed': () => reached.note ? `Not committed (${text(reached.note)})` : 'Not committed',
+  decision: () => `Recorded as a decision (${text(reached.note)})`,
+}[reached.kind] ?? (() => text(reached.kind)))()
 const pageLink = (id, label) => `[${text(label)}](#doc=${encodeURIComponent(id)})`
 
 export function buildAtlasDocuments({ root, content, register }) {
@@ -178,6 +192,27 @@ export function buildAtlasDocuments({ root, content, register }) {
     })) : '',
   ].filter(Boolean)))
 
+  const sessions = content.kimiSessions ?? []
+  const builtInStage = index => {
+    const items = sessions.flatMap(session => session.deliverables.filter(item => item.stage === index).map(item => ({ session, item })))
+    return items.length ? ['**Built in Kimi sessions**', list(items.map(({ session, item }) => `${session.id} · **${text(item.what)}.** ${item.values.map(text).join('; ')}. ${reachedLabel(item.reached)}.`))] : []
+  }
+  const filesInBuild = item => item.paths.length ? `${item.paths.filter(present).length} of ${item.paths.length} in this build` : '—'
+  const kimiSessions = page('atlas/kimi-sessions', titles['atlas/kimi-sessions'], [
+    'Every session and task Kimi ran between 12 August and 14 December 2026, with the concrete values reported in the conversation. "Reached main" was traced on 14 December 2026 from the full commit history (see the Kimi session ledger). "Files" is recomputed for this build.',
+    table(['Session', 'Dates', 'Theme', 'Deliverables', 'Own commit', 'Inside a snapshot', 'Partly or late', 'Not on main or not committed', 'Superseded or decision'], sessions.map(session => {
+      const kinds = session.deliverables.map(item => item.reached.kind)
+      const count = (...wanted) => String(kinds.filter(kind => wanted.includes(kind)).length)
+      return [session.id, cell(session.dates), cell(session.theme), String(session.deliverables.length), count('own'), count('root'), count('partial', 'late'), count('not-on-main', 'not-committed'), count('superseded', 'decision')]
+    })),
+    ...sessions.flatMap(session => [
+      `## ${session.id} · ${text(session.dates)} · ${text(session.theme)}`,
+      `**Intent.** ${text(session.intent)}`,
+      `**Outcome.** ${text(session.outcome)}`,
+      table(['Deliverable', 'Concrete values', 'Stage', 'Reached main', 'Files'], session.deliverables.map(item => [cell(item.what), cell(item.values.join('; ')), cell(item.stage === null ? item.area : phaseTitle(item.stage)), reachedLabel(item.reached), filesInBuild(item)])),
+    ]),
+  ])
+
   const buildStages = page('atlas/build-stages', titles['atlas/build-stages'], content.buildStages.flatMap((stage, index) => [
     `## ${index + 1}. ${text(phaseTitle(index))} · ${text(stage.status)}`,
     `**Aim.** ${text(stage.aim)}`,
@@ -190,6 +225,7 @@ export function buildAtlasDocuments({ root, content, register }) {
     stage.workers?.length ? `**Workers.** ${stage.workers.map(code).join(', ')}` : '',
     (stage.files ?? []).length ? '**Files**' : '',
     (stage.files ?? []).length ? list(stage.files.map(pathState)) : '',
+    ...builtInStage(index),
   ].filter(Boolean)))
 
   const interactions = page('atlas/interactions', titles['atlas/interactions'], [
@@ -257,7 +293,7 @@ export function buildAtlasDocuments({ root, content, register }) {
     table(['Service', 'Worker', 'Reported date', 'Version', 'Bindings'], content.reportedDeployments.map(deployment => [cell(deployment.service), code(deployment.worker), cell(deployment.reportedDate), code(deployment.version), cell(Object.entries(deployment.bindings ?? {}).map(([kind, count]) => `${kind} ${count}`).join(', '))])),
   ])
 
-  return [overview, targetRuntime, layers, journeys, operatingFlow, buildStages, interactions, components, channels, screens, decisionsPage, serviceApi]
+  return [overview, targetRuntime, layers, journeys, operatingFlow, buildStages, kimiSessions, interactions, components, channels, screens, decisionsPage, serviceApi]
 }
 
 const titles = {
@@ -267,6 +303,7 @@ const titles = {
   'atlas/journeys': 'User journeys',
   'atlas/operating-flow': 'Operating flow',
   'atlas/build-stages': 'Build stages and status',
+  'atlas/kimi-sessions': 'Kimi sessions, traced',
   'atlas/interactions': 'Interactions and MCP tools',
   'atlas/components': 'Component inventory',
   'atlas/channels': 'Code channels',

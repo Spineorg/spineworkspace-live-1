@@ -49,7 +49,7 @@ test('generates the atlas as one Docs section with a fixed set of pages', () => 
 })
 
 test('recomputes every cited repository path from the tree being built', () => {
-  const small = { ...content, buildStages: [{ ...content.buildStages[0], files: ['present/file.ts', 'absent/file.ts'] }], components: [], channels: [], screens: [], references: {}, phases: [content.phases[0]], endpoints: { ...content.endpoints, source: '' } }
+  const small = { ...content, buildStages: [{ ...content.buildStages[0], files: ['present/file.ts', 'absent/file.ts'] }], components: [], channels: [], screens: [], references: {}, phases: [content.phases[0]], endpoints: { ...content.endpoints, source: '' }, kimiSessions: [] }
   const dir = fixtureRoot(['present/file.ts'])
   assert.deepEqual(citedPaths(small), ['absent/file.ts', 'present/file.ts'])
   const docs = buildAtlasDocuments({ root: dir, content: small, register })
@@ -88,6 +88,40 @@ test('records the closed loop in order, with each step\'s status computed for th
   assert.match(live, /`governed-execution-chain` accepted · /)
 })
 
+const reachedKinds = ['own', 'root', 'partial', 'late', 'not-on-main', 'superseded', 'not-committed', 'decision']
+
+test('traces every Kimi session in order with concrete, stage-mapped deliverables', () => {
+  assert.deepEqual(content.kimiSessions.map(session => session.id), ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11'])
+  const deliverables = content.kimiSessions.flatMap(session => session.deliverables)
+  assert.ok(deliverables.length >= 60, `only ${deliverables.length} deliverables traced`)
+  for (const item of deliverables) {
+    assert.ok(item.what && Array.isArray(item.values) && Array.isArray(item.paths), item.what)
+    assert.ok(reachedKinds.includes(item.reached.kind), `${item.what}: ${item.reached.kind}`)
+    if (['own', 'root', 'partial', 'late'].includes(item.reached.kind)) assert.match(item.reached.commit, /^[0-9a-f]{7}$/, item.what)
+    assert.ok(item.stage === null ? Boolean(item.area) : Number.isInteger(item.stage) && item.stage >= 0 && item.stage < 12, item.what)
+  }
+  const page = buildAtlasDocuments({ root, content, register }).find(doc => doc.id === 'atlas/kimi-sessions').body
+  let last = 0
+  for (const session of content.kimiSessions) {
+    const at = page.indexOf(`## ${session.id} ·`, last)
+    assert.ok(at > last, `${session.id} is out of order or missing`)
+    last = at
+  }
+  assert.match(page, /1,083/)
+  assert.match(page, /Inside root snapshot `9110d52`/)
+})
+
+test('lists Kimi deliverables under the build stage they belong to, with presence recomputed', () => {
+  const stages = buildAtlasDocuments({ root, content, register }).find(doc => doc.id === 'atlas/build-stages').body
+  const connectorStage = stages.slice(stages.indexOf('## 3. Connector setup'), stages.indexOf('## 4.'))
+  assert.match(connectorStage, /\*\*Built in Kimi sessions\*\*/)
+  assert.match(connectorStage, /1,083/)
+  const empty = fixtureRoot([])
+  const page = buildAtlasDocuments({ root: empty, content, register }).find(doc => doc.id === 'atlas/kimi-sessions').body
+  assert.match(page, /0 of \d+ in this build/)
+  assert.doesNotMatch(page, /[1-9]\d* of \d+ in this build/)
+})
+
 test('takes decision status from the register, never from the atlas narrative', () => {
   const docs = buildAtlasDocuments({ root, content, register })
   const decisions = docs.find(doc => doc.id === 'atlas/decisions').body
@@ -107,6 +141,15 @@ test('emits no raw HTML, external report links or personal identifiers', () => {
   for (const doc of buildAtlasDocuments({ root, content, register })) {
     assert.doesNotMatch(doc.body, /<\/?[a-z][a-z0-9]*[\s>]/i, doc.id)
     assert.doesNotMatch(doc.body, /chatgpt\.site|bitbucket\.org|nirmpapri/i, doc.id)
+  }
+})
+
+test('encodes @ in prose so package versions never render as email links', () => {
+  const page = buildAtlasDocuments({ root, content, register }).find(doc => doc.id === 'atlas/kimi-sessions').body
+  assert.match(page, /iw-spine-network&#64;1\.1\.0/)
+  for (const doc of buildAtlasDocuments({ root, content, register })) {
+    const prose = doc.body.replace(/`[^`]*`/g, '')
+    assert.doesNotMatch(prose, /[A-Za-z0-9._-]@[A-Za-z0-9]/, doc.id)
   }
 })
 
