@@ -385,6 +385,181 @@
         "Institutional memory loop observed: governed promotion enters scoped memory and is later assembled",
         "End-to-end acceptance cycle recorded before any production claim"
       ]
+    },
+    {
+      "id": "headless-first-platform",
+      "date": "2026-12-14",
+      "status": "accepted",
+      "title": "The Platform is headless-first; contracts are the product",
+      "decision": "Platform contracts are the product. Workbench, customer-built frontends, AI hosts, agents, APIs, SDKs, MCP and events are all consumers, and none of them needs Workbench or owns a second backend or memory. Every KPI is served as a contract carrying its definition, source evidence, time window, scope, freshness, verification state and next action.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "packages/sdk",
+        "services/mcp-connector",
+        "apps/platform/api/platform-router.ts"
+      ],
+      "invariants": [
+        "Workbench is one client, not a prerequisite",
+        "No consumer owns a second backend or memory system",
+        "Every KPI carries evidence, time window, scope, freshness and verification state"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "KPI contract published as a versioned contract with all seven fields",
+        "One customer-owned frontend or AI host consumes a KPI contract through the SDK, API or MCP without opening Workbench"
+      ]
+    },
+    {
+      "id": "category-contract-mapping",
+      "date": "2026-12-14",
+      "status": "accepted",
+      "title": "Mappings anchor to category contracts, not connectors",
+      "decision": "Business data maps through five layers: L0 traits and mandatory policies, L1 category and resource contracts, L2 provider bindings, L3 tenant overrides, L4 KPI, goal, signal and workflow definitions. Switching providers changes only provider bindings. This refines ai-extraction-and-mapping: AI performs the mapping, and category contracts define what it maps into.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "packages/mapping-studio/src/category-registry.ts",
+        "packages/mapping-studio/src/discovery.ts"
+      ],
+      "invariants": [
+        "Business mappings anchor to category and resource contracts, never to one connector",
+        "Switching providers changes provider bindings only, not category-to-Fabric mappings or KPI semantics",
+        "Tenant overrides and custom mappings are versioned extensions, not a second schema registry"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Schema AI maps one live provider resource into its category contract without user mapping",
+        "Provider schema readback observed for one provider (currently not_observed)"
+      ]
+    },
+    {
+      "id": "runtime-profile-bindings",
+      "date": "2026-12-14",
+      "status": "accepted",
+      "title": "Bindings are compiled per runtime profile and evaluated at run time",
+      "decision": "Compile-time projections for Development, Customer Zero and External are revision-pinned discovery artefacts with checksums and drift detection; they never grant installation or execution. Runtime eligibility is evaluated per request by one shared evaluator from the verified profile, tenant, workspace, subject, evidence, binding and approval. Customer Zero requires tenant-isolation evidence; External additionally requires independent readback.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "contracts/marketplace-bindings/runtime-binding.mjs",
+        "packages/runtime-profiles/src/index.ts"
+      ],
+      "invariants": [
+        "Compile-time projections never grant installation or execution",
+        "Runtime eligibility is evaluated per request from verified scope and evidence",
+        "Profiles share the contract but never inherit each other's authority"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Customer Zero runtime eligibility observed with tenant-isolation evidence at an exact commit",
+        "External profile eligibility observed with independent readback"
+      ]
+    },
+    {
+      "id": "platform-design-system",
+      "date": "2026-12-14",
+      "status": "accepted",
+      "title": "Platform design system: Salesforce-aligned tokens and one brand-logo resolver",
+      "decision": "Salesforce Cloud Blue and deep navy drive primary actions and the shell as semantic tokens, with restrained semantic status colours, IBM Plex type, OKLCH tokens, keyboard-operable tables and tabs, and consistent focus rings. One brand resolver serves every connector, host and listing logo from verified CDN sources, with a neutral fallback instead of broken or misleading logos.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "apps/platform/src/index.css",
+        "apps/platform/src/flow/BrandLogo.tsx"
+      ],
+      "invariants": [
+        "Brand colours are semantic tokens, not per-screen overrides",
+        "Unknown brands use the neutral fallback, never a guessed logo",
+        "Interactive tables and tabs stay keyboard-operable"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Docs application adopts the same tokens",
+        "Marketing visual identity reconciled with the Platform tokens"
+      ]
+    },
+    {
+      "id": "razorpay-first-billing",
+      "date": "2026-12-14",
+      "status": "accepted",
+      "title": "Billing is Razorpay-first behind a provider-neutral boundary",
+      "decision": "Razorpay is the default billing provider and Stripe remains optional. Checkout, collection, entitlement and reconciliation are distinct states. No public prices are published until the pricing canon (D-07) is approved.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "docs/BILLING_ANALYSIS.md",
+        "apps/platform/api/services/billing-provider.ts",
+        "services/payment-gateway/src/index.ts"
+      ],
+      "invariants": [
+        "Provider-neutral billing boundary",
+        "No public prices before the pricing canon is approved",
+        "Entitlements derive from verified billing evidence, never fixture subscriptions"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Pricing canon approved (D-07)",
+        "Razorpay sandbox webhook, entitlement projection and independent readback observed",
+        "Billing collection evidence before paid activation"
+      ]
+    },
+    {
+      "id": "agents-propose-humans-approve",
+      "date": "2026-12-14",
+      "status": "accepted",
+      "title": "Agents propose; humans approve",
+      "decision": "Makes explicit what governed-execution-chain requires. No agent tool scope includes approve_action, so an agent never approves its own plan; an agent's autonomy never exceeds its declared maximum; proposal hashes bind tenant, workspace, agent, tools, operation, context revision and model route.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "packages/agents/src/registry.ts",
+        "packages/agents/test/agents.test.mjs"
+      ],
+      "invariants": [
+        "No agent tool scope includes approve_action",
+        "Agent autonomy never exceeds its declared maximum",
+        "Human approval stays outside every agent's authority"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Runner refusal of a requested autonomy above the agent's maximum covered by a test"
+      ]
+    },
+    {
+      "id": "module-definition-of-done",
+      "date": "2026-12-14",
+      "status": "proposed",
+      "title": "Definition of done for a module",
+      "decision": "Proposed by the Kimi agent, not yet ratified by the founder. A module is complete only with a versioned contract, an authenticated service, required persistence and migrations, a real UI or API consumer, tenant-isolation and failure-path tests, SDK or MCP exposure where applicable, evidence and observability, and a documented production gate. A generic placeholder page is not an implementation.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "docs/planning/BUILD_SEQUENCE.md"
+      ],
+      "invariants": [
+        "A placeholder page is not an implementation",
+        "Planned modules are never presented as functional"
+      ],
+      "implementationStatus": "declared"
+    },
+    {
+      "id": "docker-runtime-not-agent-sandbox",
+      "date": "2026-12-14",
+      "status": "proposed",
+      "title": "A shared Docker runtime is not a shared agent sandbox",
+      "decision": "Proposed by the Kimi agent, not yet ratified by the founder. Platform services share one Docker network, but agents receive no Docker socket, container shells, database passwords or provider tokens; external hosts reach the platform through MCP and host-observation boundaries; untrusted code-execution jobs run in ephemeral, network-isolated, non-root containers with resource limits.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md",
+        "docs/evidence/2026-12-14/kimi-session-ledger.md",
+        "infra/docker/docker-compose.ci.yml",
+        "docs/planning/DOCKER_RUNTIME_ACTIVATION_PLAN_2026-12-13.md"
+      ],
+      "invariants": [
+        "Agents never receive the Docker socket or runtime credentials",
+        "External hosts never join the Docker network"
+      ],
+      "implementationStatus": "declared"
     }
   ]
 }
