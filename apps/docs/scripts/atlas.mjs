@@ -113,6 +113,22 @@ export function buildAtlasDocuments({ root, content, register }) {
     `Direction recorded on ${longDate(direction.date)}. ${text(direction.source)}`,
     '## Target runtime',
     table(['Layer', 'Runtime and responsibility'], direction.targetRuntime.map(row => [cell(row.layer), cell(row.runtime)])),
+    '## The end-to-end loop',
+    text(direction.loop.statement),
+    'Each step lists the atlas stages that implement it, how many of their cited files exist in this build, and the current register status of the decisions that govern it.',
+    table(['#', 'Step', 'Atlas stages', 'Cited files in this build', 'Governing decisions (register status)'], direction.loop.steps.map((step, index) => {
+      const files = [...new Set(step.phases.flatMap(phase => content.buildStages[phase]?.files ?? []))]
+      return [
+        String(index + 1),
+        cell(step.step),
+        cell(step.phases.map(phaseTitle).join(', ')),
+        `${files.filter(present).length} of ${files.length}`,
+        step.decisions.map(id => {
+          const decision = decisions.find(item => item.id === id)
+          return decision ? `${code(id)} ${cell(decision.status)} · ${cell(decision.implementationStatus ?? 'implementation status not recorded')}` : `${code(id)} not in register`
+        }).join('; '),
+      ]
+    })),
     '## Acceptance gates, in order',
     ...direction.gates.flatMap(gate => [
       `### ${text(gate.title)}`,

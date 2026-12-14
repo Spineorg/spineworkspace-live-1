@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { atlasPageIds, buildAtlasDocuments, citedPaths, loadAtlasContent } from '../apps/docs/scripts/atlas.mjs'
+import { atlasPageIds, buildAtlasDocuments, citedPaths, loadAtlasContent, loadRegister } from '../apps/docs/scripts/atlas.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const content = loadAtlasContent(root)
@@ -70,6 +70,22 @@ test('records the target runtime and keeps the headless integration gate ahead o
     assert.ok(page.indexOf(step, gate1) > gate1 && page.indexOf(step, gate1) < gate2, `${step} belongs to Gate 1`)
   }
   assert.match(page, /Not proof: Founder Ops, a Workbench screen, a public health check/)
+})
+
+test('records the closed loop in order, with each step\'s status computed for this build', () => {
+  const page = buildAtlasDocuments({ root, content, register }).find(doc => doc.id === 'atlas/target-runtime').body
+  const start = page.indexOf('## The end-to-end loop')
+  assert.ok(start > 0 && start < page.indexOf('Gate 1'), 'the loop comes before the gates')
+  let last = start
+  for (const step of ['Connectors, MCP servers and plugins', 'Data flows in', 'schema mapper and resolver', 'JSONB data, files and images', 'Human Workbench', 'Twin reads from Spine Fabric and the agentic memory layer', 'writeback made in the customer', 're-ingested into Spine']) {
+    const at = page.indexOf(step, last)
+    assert.ok(at > last, `${step} is out of order or missing`)
+    last = at
+  }
+  // The register passed in has none of these ids, so the page must say so.
+  assert.match(page, /`governed-execution-chain` not in register/)
+  const live = buildAtlasDocuments({ root, content, register: loadRegister(root) }).find(doc => doc.id === 'atlas/target-runtime').body
+  assert.match(live, /`governed-execution-chain` accepted · /)
 })
 
 test('takes decision status from the register, never from the atlas narrative', () => {
