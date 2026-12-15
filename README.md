@@ -13,7 +13,7 @@ One canonical operations application with compatibility surfaces and supporting 
 
 The operations surfaces share one application shell and one set of identity, integration, memory, MCP, and execution contracts. Platform can also be consumed headlessly through Workspace, supported AI hosts, or customer-built clients. Its Develop & Consume workflow includes SDK Manager, Schema Registry, Entity360, and searchable customer Documentation.
 
-Spine is living memory: an organization profile plus append-only connector events. Every event receives a new revision and deterministic plan hash. Platform derives the role-aware Workbench projection from that history, including objectives, authorized domains, connector states, recent events, and source coverage. Host-authorized connectors feed a deduplicated ingestion pipeline with provenance, while governed actions use frozen plans, provider execution, independent readback, and projection refresh. Replit setup is included through `.replit`, `replit.nix`, `replit.md`, and the `spine-workspace` project Skill, with separate MySQL and Replit PostgreSQL adapters.
+Spine is living memory: an organization profile plus append-only connector events. Every event receives a new revision and deterministic plan hash. Platform derives the role-aware Workbench projection from that history, including objectives, authorized domains, connector states, recent events, and source coverage. Host-authorized connectors feed a deduplicated ingestion pipeline with provenance, while governed actions use frozen plans, provider execution, independent readback, and projection refresh. Replit setup is included through `.replit`, `replit.md`, and the `spine-workspace` project Skill, with separate MySQL and PostgreSQL adapters.
 
 ## Runtime and infrastructure packages
 
@@ -67,7 +67,7 @@ Application and Canvas modes render the same records and onboarding objectives. 
 
 ## Customer Zero activation
 
-`apps/platform` exposes `#/platform/customer-zero`, with `packages/workbench-ui` retained as a compatibility route. Both render the same Founder Workspace and Agentic Home implementation for Spine InnovTech Private Limited and consume the shared Platform activation contract rather than maintaining separate organization runtimes.
+`apps/platform` exposes `#/platform/customer-zero` as an isolated synthetic fixture. `packages/workbench-ui` is the separately served Spine Workspace frontend; Platform may also expose shared Workbench capabilities from its own app shell. Both consume the shared Platform activation contract rather than maintaining separate organization runtimes.
 
 - All 18 domains have schema, data, UI, Twin, workflow, and sync coverage: 108 fixture-verified checks out of 126 total checks.
 - The remaining 18 live-provider proof checks stay `not_observed`; `productionReady` remains false.
@@ -82,11 +82,11 @@ Local fixture API:
 CUSTOMER_ZERO_PREVIEW=1 pnpm --filter @spineworkspace/platform dev
 ```
 
-Then open `http://localhost:3000/#/platform/customer-zero`. The compatibility Workbench shell remains available on port 3001 when started separately. API routes include `GET /api/customer-zero/activation`, `GET /api/customer-zero/fabric`, `GET /api/customer-zero/records`, `POST /api/customer-zero/runs`, `POST /api/customer-zero/objective`, and `GET /api/customer-zero/handover.csv`. Fixture access is refused in Replit deployment mode and when `CUSTOMER_ZERO_PREVIEW` is not enabled.
+Then open `http://localhost:3000/#/platform/customer-zero`. Workspace runs separately on port 3002; in the Replit preview, open `/__preview/workspace/` through Marketing's single external port. API routes include `GET /api/customer-zero/activation`, `GET /api/customer-zero/fabric`, `GET /api/customer-zero/records`, `POST /api/customer-zero/runs`, `POST /api/customer-zero/objective`, and `GET /api/customer-zero/handover.csv`. Fixture access is refused in Replit deployment mode and when `CUSTOMER_ZERO_PREVIEW` is not enabled.
 
 ## Development
 
-Requires Node.js 22+ and pnpm 9+.
+Requires Node.js 22 and pnpm 9.15.9.
 
 ```bash
 pnpm install

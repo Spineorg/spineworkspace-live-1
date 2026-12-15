@@ -41,14 +41,19 @@ describe("environment and deployment bindings", () => {
     expect(existsSync(new URL("../../../apps/customer-zero", import.meta.url)).valueOf()).toBe(false);
   });
 
-  it("reports liveness and development readiness as actual process evidence", async () => {
+  it("allows a development process to run while reporting missing optional configuration", async () => {
     delete process.env.NODE_ENV;
     delete process.env.REPLIT_DEPLOYMENT;
+    for (const key of ["DATABASE_URL", "DEV_DATABASE_URL", "ONE_AUTH_JWKS_URL", "ONE_AUTH_ISSUER", "ONE_AUTH_AUDIENCE", "GATEWAY_HEALTH_URL"]) delete process.env[key];
     expect(observePlatformLiveness()).toMatchObject({ service: "platform", status: "healthy", ready: true, evidence: "process_observation" });
     const readiness = await observePlatformReadiness();
     expect(readiness.ready).toBe(true);
     expect(readiness.status).toBe("ready");
     expect(readiness.evidence).toBe("configuration_observation");
+    expect(readiness.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "persistence", state: "not_configured", detail: "Development persistence is not configured" }),
+      expect.objectContaining({ id: "identity", state: "not_configured", detail: "Development One Auth is not configured" }),
+    ]));
   });
 
   it("fails production readiness without required persistence and identity configuration", async () => {

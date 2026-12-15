@@ -46,9 +46,11 @@ test('Replit configuration has one public port and governed migrations', () => {
 })
 
 test('Replit documentation and project Skill cover the living-memory workflow', () => {
-  for (const path of ['replit.md', '.agents/skills/spine-workspace/SKILL.md', 'replit.nix']) assert(existsSync(join(root, path)))
+  for (const path of ['.replit', 'replit.md', '.agents/skills/spine-workspace/SKILL.md']) assert(existsSync(join(root, path)))
   const guide = read('replit.md')
   for (const setting of ['VITE_CLERK_PUBLISHABLE_KEY', 'DATABASE_URL', 'ONE_AUTH_JWKS_URL', 'ORGANIZATION_MEMORY_PREVIEW', 'WORKBENCH_ORIGINS']) assert(guide.includes(setting))
+  assert.match(read('.replit'), /^modules = \[.*"nodejs-22"/m)
+  assert(read('.replit').includes('corepack prepare pnpm@9.15.9'))
   assert(guide.includes('Development and production databases'))
   const skill = read('.agents/skills/spine-workspace/SKILL.md')
   assert(skill.includes('connector.proposed'))

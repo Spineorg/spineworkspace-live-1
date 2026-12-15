@@ -1,1 +1,2 @@
 - [Three-app lineup](three-app-lineup.md) — The intended apps are Marketing, Platform, and Workspace.
+- [Pinned pnpm on Replit](pinned-pnpm-on-replit.md) — Use the declared Node 22 and pnpm 9.15.9 wrapper instead of the global pnpm.
