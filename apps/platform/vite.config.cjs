@@ -18,6 +18,7 @@ module.exports = vite.defineConfig({
   ],
   server: {
     port: 3000,
+    allowedHosts: true,
   },
   ssr: {
     external: ["@spineworkspace/database", "mysql2", "postgres"],
