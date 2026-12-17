@@ -40,6 +40,14 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     contract: 'workbench-projection.v1', version: 'workspace', health: '/', readiness: '/', source: 'application_manifest',
     dependencies: [{ serviceId: 'platform', relationship: 'context', detail: 'Organization memory and Customer Zero projections' }],
   },
+  'service-management': {
+    kind: 'application', layer: 'Experience', description: 'Standalone Service Management control plane for inventory, runners, Cloudflare plans, and model delegation.', packageName: 'spine-service-management', port: 3000,
+    contract: 'service-management-control-plane.v1', version: 'workspace', health: '/health', readiness: '/health/ready', source: 'application_manifest',
+    dependencies: [
+      { serviceId: 'platform', relationship: 'runtime', detail: 'Shared Platform operational and governance contracts' },
+      { serviceId: 'gateway', relationship: 'runtime', detail: 'SPINE_GATEWAY_URL observation target' },
+    ],
+  },
   gateway: {
     kind: 'microservice', layer: 'Edge', description: 'Gateway proxy and public catalog observation boundary.', packageName: '@spineworkspace/gateway-service', port: 4101,
     contract: 'spine-gateway.v1', version: 'manifest', health: '/health', readiness: '/health/ready', source: 'service_manifest', dependencies: [],
@@ -105,7 +113,7 @@ export type DeploymentRunner = {
   note: string
 }
 
-const deployableServiceIds = ['platform', 'marketing', 'workbench', 'gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
+const deployableServiceIds = ['platform', 'marketing', 'workbench', 'service-management', 'gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
 const microserviceIds = ['gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
 const containerBuildableIds = ['spine-guide']
 

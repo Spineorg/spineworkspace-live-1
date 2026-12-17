@@ -6,10 +6,19 @@ One canonical operations application with compatibility surfaces and supporting 
 
 ## Applications
 
-- `apps/platform` — The single operations application: onboarding, connections, Base Spine Schema and mapping, Agentic Home, Service Management, Work Dashboard, embedded Human Workbench and Customer Zero, Twin, governance, execution, readback, observability, and administration.
+- `apps/platform` — The operations application: onboarding, connections, Base Spine Schema and mapping, Agentic Home, embedded Service Management inventory, Work Dashboard, embedded Human Workbench and Customer Zero, Twin, governance, execution, readback, observability, and administration.
+- `apps/service-management` (`spine-service-management`) — Standalone Phase 2 Service Management control-plane application (Vite + React + Hono/tRPC) for service inventory, runners, Cloudflare action plans/execution, and `models.dev` delegation.
 - `apps/marketing` — Public Marketing site with Home, Platform, Platform Services, Workbench, Solutions, Company, and a projection of the shared Work Dashboard data.
 - `apps/docs` — Independent documentation application generated from the canonical ADRs and project knowledge.
-- `packages/workbench-ui` — Portable Workbench surface with a standalone entry point, deployable to Netlify, Lovable, Replit or a customer host.
+- `packages/workbench-ui` — Canonical portable Workbench surface with a standalone entry point, deployable to Netlify, Lovable, Replit or a customer host (`apps/workbench` stays synced as a standalone compatibility workspace app).
+
+### Supplementary, detached, and non-pnpm zones
+
+- `apps/marketing-prototype` and `apps/product-prototype-backup` — Preserved prototype workspace apps (local reference only; not production deployment targets).
+- `apps/admin` and `apps/agentic-home` — Merged Next.js 16 operator/agentic apps, excluded (`!apps/admin`, `!apps/agentic-home`) in `pnpm-workspace.yaml` until `@spineworkspace/design-system` and `@spineworkspace/app-shell` land (`@spineworkspace/operator-auth` is already under `packages/`). React 19 versions are pinned via the `catalog:` section in `pnpm-workspace.yaml`.
+- `agents/README.md` → `services/spine-guide/` — Python Google ADK agent (`uv` / `hatchling`, outside pnpm), maintained canonically under `services/spine-guide/`.
+- `ops/gtm-work/` — GTM planning scripts and chart/QA assets (content zone, not a pnpm build target).
+- `docker/Dockerfile.cursor-agent`, `docs/merge-archive/`, `CLAUDE.md`, `GEMINI.md`, `ROADMAP.md`, `SECURITY.md`, `agentsmd/` — Merged cloud-agent toolchain and historical/constitutional references (repo root `AGENTS.md` remains the canonical Architecture Decision Center entry point).
 
 The operations surfaces share one application shell and one set of identity, integration, memory, MCP, and execution contracts. Platform can also be consumed headlessly through Workspace, supported AI hosts, or customer-built clients. Its Develop & Consume workflow includes SDK Manager, Schema Registry, Entity360, and searchable customer Documentation.
 

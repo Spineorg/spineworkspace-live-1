@@ -1,0 +1,46 @@
+import { z } from "zod";
+import { createRouter, publicQuery } from "./middleware";
+import { evaluateRuntimeBinding } from "../contracts/marketplace-bindings/runtime-binding.mjs";
+import { getCompiledIndex, getCompiledListing, getCompiledProfile, observeGateway, observeOneAuthDiscovery } from "./services/marketplace";
+import { oneAuthConfiguration, resolveOneAuthPrincipal } from "./services/one-auth";
+import { freezeOnboardingPlan, getOnboardingReadiness, provisionOnboarding } from "./services/onboarding";
+
+const profileSchema = z.enum(["development", "customer_zero", "external"]);
+const onboardingSchema = z.object({
+  organization: z.string().trim().min(2).max(120),
+  businessModel: z.enum(["product", "service", "hybrid"]),
+  industry: z.string().trim().min(2).max(80),
+  role: z.string().trim().min(2).max(80),
+  workspace: z.string().trim().min(2).max(80), environment: z.enum(["Development", "Staging", "Production"]),
+  operatingProfile: z.string().trim().min(2).max(80), focus: z.string().trim().min(2).max(80), requestedProfile: profileSchema,
+  objectives: z.array(z.object({ id: z.string(), label: z.string(), target: z.string() })).min(1).max(8),
+  applications: z.array(z.string()).max(30),
+  entryIntent: z.enum(["platform", "workspace", "ai-host", "invitation"]),
+});
+
+export const platformRouter = createRouter({
+  bindings: createRouter({
+    index: publicQuery.query(() => getCompiledIndex()),
+    profile: publicQuery.input(z.object({ profile: profileSchema })).query(({ input }) => getCompiledProfile(input.profile)),
+    preview: publicQuery.input(z.object({ profile: profileSchema, listingId: z.string().min(1).max(160) })).query(({ input }) => {
+      const listing = getCompiledListing(input.profile, input.listingId);
+      if (!listing) return { simulated: true, state: "not_discoverable", profile: input.profile, listingId: input.listingId };
+      const evaluation = evaluateRuntimeBinding({ listing, principal: { authenticated: true, profileVerified: true, profile: input.profile, tenantId: "preview-tenant", workspaceId: "preview-workspace", subjectType: "organization", subjectId: "preview-tenant" } });
+      return { simulated: true, state: "preview_only", authority: "Preview only. No tenant is bound, installed, or authorized.", profile: input.profile, listingId: input.listingId, evaluation };
+    }),
+    resolve: publicQuery.input(z.object({ listingId: z.string().min(1).max(160) })).query(async ({ ctx, input }) => {
+      const { principal, reason } = await resolveOneAuthPrincipal(ctx.req);
+      if (!principal) return { simulated: false, state: reason === "one_auth_not_configured" ? "unavailable" : "authentication_required", reason, installationEligible: false, bound: false, execution: { eligible: false, state: "not_permitted" } };
+      const listing = getCompiledListing(principal.profile, input.listingId);
+      if (!listing) return { simulated: false, state: "not_discoverable", reason: "listing_outside_profile", installationEligible: false, bound: false, execution: { eligible: false, state: "not_permitted" } };
+      return { simulated: false, state: "resolved", evaluation: evaluateRuntimeBinding({ listing, principal }) };
+    }),
+  }),
+  marketplace: createRouter({ gateway: publicQuery.query(() => observeGateway()) }),
+  identity: createRouter({ configuration: publicQuery.query(() => oneAuthConfiguration()), discovery: publicQuery.query(() => observeOneAuthDiscovery()) }),
+  onboarding: createRouter({
+    plan: publicQuery.input(onboardingSchema).mutation(({ ctx, input }) => freezeOnboardingPlan(input, ctx.req)),
+    readiness: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).query(({ input }) => getOnboardingReadiness(input.planHash)),
+    provision: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).mutation(({ ctx, input }) => provisionOnboarding(input.planHash, ctx.req)),
+  }),
+});

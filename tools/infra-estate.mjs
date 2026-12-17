@@ -32,6 +32,10 @@ export function validateEstate(base = root) {
     checkPath(application, 'application')
     for (const target of application.targets ?? []) if (!allowedTargets.has(target)) errors.push(`unknown target ${target} on ${application.path}`)
   }
+  for (const app of estate.supplementaryApps ?? []) {
+    checkPath(app, 'supplementary app')
+    for (const target of app.targets ?? []) if (!allowedTargets.has(target)) errors.push(`unknown target ${target} on ${app.path}`)
+  }
   for (const surface of estate.portableSurfaces ?? []) {
     checkPath(surface, 'portable surface')
     for (const target of surface.targets ?? []) if (!allowedTargets.has(target)) errors.push(`unknown target ${target} on ${surface.path}`)
@@ -65,6 +69,7 @@ export function validateEstate(base = root) {
     summary: {
       applications: (estate.applications ?? []).length,
       portableSurfaces: (estate.portableSurfaces ?? []).length,
+      supplementaryApps: (estate.supplementaryApps ?? []).length,
       services: (estate.services ?? []).length,
       repositories: (estate.repositories ?? []).length,
       workerConfigured: (estate.services ?? []).filter(service => service.portability === 'worker_configured').length,

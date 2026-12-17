@@ -35,4 +35,14 @@ This verifies the version store and its route contract. It does not verify Platf
 - Verify schema bootstrap and later-member version resolution through real onboarding; reconcile any overlapping schema definitions at their existing callers.
 - Verify one normalized canonical revision through the shared Bridge, then CRM and billing KPI eligibility and two authorized role projections.
 - Verify one approved cross-host action with independent readback and revocation. No provider operation or deployment is implied by recovered code.
-- The accepted topology keeps Service Management and Agentic Home in Platform. An independently published Service Management application needs a separate deployment decision; the recovered surface is its operator entry today.
+
+## Unified monorepo layout merge (`integrate/unified-monorepo-layout-20261217`)
+
+Branched off `integrate/consolidated-codebase-20261217` (`f4f636c`) to incorporate the unified workspace layout while preserving all 47 services, 64 packages, and the Dec 15–17 Platform/Marketing/Docs baseline:
+
+- **`apps/service-management`** (`spine-service-management`): integrated as a standalone Phase 2 Service Management control-plane workspace app, registered in `config/infrastructure/estate.json`, `contracts/service-management.ts`, and root build/test scripts.
+- **`apps/workbench`** (`@spineworkspace/workbench`): integrated as a standalone compatibility app synced with the Dec 17 service-worker base-URL scoping fix from `packages/workbench-ui`. `packages/workbench-ui` remains the canonical portable Workspace surface.
+- **`apps/marketing-prototype`** (`@spineworkspace/marketing-prototype`) and **`apps/product-prototype-backup`** (`@spineworkspace/product-prototype-backup`): integrated as workspace prototype members with vulnerable `postcss` / `zod` / `@hono/node-server` pins upgraded to satisfy `tests/security.test.mjs`.
+- **`apps/admin`** and **`apps/agentic-home`**: merged into the tree and explicitly detached (`!apps/admin`, `!apps/agentic-home` in `pnpm-workspace.yaml`) until `@spineworkspace/design-system` and `@spineworkspace/app-shell` land (`@spineworkspace/operator-auth` is already under `packages/`).
+- **`agents/README.md`**: points to the canonical, repository-relative Python Google ADK agent at `services/spine-guide/` (avoiding duplicate diverging copies).
+- **`ops/gtm-work/`**, **`docker/Dockerfile.cursor-agent`**, **`docs/merge-archive/`** (including `AGENTS.SpineWorkspace-Live.md` and `README.SpineWorkspace-Live.md`), **`CLAUDE.md`**, **`GEMINI.md`**, **`ROADMAP.md`**, **`SECURITY.md`**, and **`agentsmd/`**: merged as reference/ops zones while preserving the Dec 17 Architecture Decision Center `AGENTS.md` at repo root.
