@@ -140,7 +140,7 @@ test('Marketing production links fail closed for missing, malformed, and non-HTT
   }
 })
 
-test('Marketing shows unavailable Platform and Workspace cards without links', async () => {
+test('Marketing exposes unavailable app cards as labeled disabled groups with explanations', async () => {
   for (const invalidUrl of [undefined, 'not a URL']) {
     await withProductionAppLinks({
       platformUrl: invalidUrl,
@@ -161,13 +161,18 @@ test('Marketing shows unavailable Platform and Workspace cards without links', a
       ]) {
         assert.match(
           html,
-          new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" aria-disabled="true">`),
-          `${app} should render as a disabled non-link card`,
+          new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" role="group" aria-disabled="true" aria-labelledby="app-entry-${app}-title" aria-describedby="app-entry-${app}-unavailable">`),
+          `${app} should expose a labeled, disabled group without link semantics`,
         )
         assert.match(
           html,
-          new RegExp(`Configure ${setting} with the production app URL to enable this link\\.`),
-          `${app} should explain which production setting is missing or invalid`,
+          new RegExp(`<h3 id="app-entry-${app}-title">[^<]+</h3>`),
+          `${app} should provide the group's accessible name`,
+        )
+        assert.match(
+          html,
+          new RegExp(`<span id="app-entry-${app}-unavailable" class="app-entry-unavailable">Configure ${setting} with the production app URL to enable this link\\.</span>`),
+          `${app} should associate an explanation of the missing or invalid production setting`,
         )
       }
 
