@@ -512,8 +512,8 @@ function runReplitDeployCheck(overrides = {}) {
 
 test('Replit deployment check validates destinations embedded in the Marketing build', async t => {
   const destinations = {
-    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console',
-    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home',
+    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console?mode=release#workspace',
+    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home?from=marketing#overview',
   }
   const previousEnv = Object.fromEntries(Object.keys(destinations).map(key => [key, process.env[key]]))
   const directory = mkdtempSync(join(tmpdir(), 'spine-marketing-build-'))
@@ -553,6 +553,20 @@ test('Replit deployment check validates destinations embedded in the Marketing b
     }),
     /Marketing production assets do not contain the release destination for VITE_WORKSPACE_APP_URL/,
   )
+
+  for (const [key, value] of [
+    ['VITE_PLATFORM_APP_URL', 'https://user:password@platform.release.example.test/'],
+    ['VITE_WORKSPACE_APP_URL', 'https://user@workspace.release.example.test/'],
+  ]) {
+    assert.throws(
+      () => checkReplitDeployment({
+        rootPath,
+        env: { ...destinations, [key]: value },
+        marketingDistPath,
+      }),
+      new RegExp(`Production app destination must not include URL credentials: ${key}`),
+    )
+  }
 })
 
 test('Replit deployment check rejects missing, malformed, and non-HTTPS production destinations', () => {
