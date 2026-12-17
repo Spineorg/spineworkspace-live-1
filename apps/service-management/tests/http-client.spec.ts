@@ -122,4 +122,21 @@ describe("release evidence", () => {
     const inconsistent = api(() => Response.json({ schemaVersion: "service-management-api.v1", state: "signed_out", canProbe: true }));
     expect((await inconsistent.client.session()).ok).toBe(false);
   });
+  it("reads MCP and infrastructure registries publicly without sending a session token", async () => {
+    const seen: { path: string; auth: string | null }[] = [];
+    const client = createHttpClient("https://control.invalid", async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      seen.push({ path, auth: new Headers(init?.headers).get("authorization") });
+      if (path === "/api/mcp/registry") {
+        return Response.json({ version: "spine-mcp-registry.v1", observation: "declared_only", publicServerKey: "spinenetworkMCP", servers: [], hostPlugins: [] });
+      }
+      return Response.json({ version: "spine-infra-registries.v1", observation: "declared_only", estate: { services: 48 } });
+    }, async () => "test-session");
+    expect(await client.mcpRegistry()).toMatchObject({ ok: true, data: { publicServerKey: "spinenetworkMCP", observation: "declared_only" } });
+    expect(await client.infraRegistries()).toMatchObject({ ok: true, data: { version: "spine-infra-registries.v1", observation: "declared_only" } });
+    expect(seen).toEqual([
+      { path: "/api/mcp/registry", auth: null },
+      { path: "/api/infra/registries", auth: null },
+    ]);
+  });
 });

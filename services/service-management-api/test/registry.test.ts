@@ -46,4 +46,41 @@ describe('Service Management endpoint registry', () => {
     }
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it('serves declared MCP and infrastructure registries publicly without fabrication', async () => {
+    const app = createApp()
+    const mcpRes = await app.request('/api/mcp/registry', {}, { ENVIRONMENT: 'production' })
+    expect(mcpRes.status).toBe(200)
+    const mcp = (await mcpRes.json()) as {
+      schemaVersion: string
+      observation: string
+      publicServerKey: string
+      ratifiedPublicToolCount: number
+      servers: unknown[]
+      hostPlugins: unknown[]
+    }
+    expect(mcp.schemaVersion).toBe(registry.contract)
+    expect(mcp.observation).toBe('declared_only')
+    expect(mcp.publicServerKey).toBe('spinenetworkMCP')
+    expect(mcp.ratifiedPublicToolCount).toBe(29)
+    expect(mcp.servers).toHaveLength(9)
+    expect(mcp.hostPlugins).toHaveLength(13)
+
+    const infraRes = await app.request('/api/infra/registries', {}, { ENVIRONMENT: 'production' })
+    expect(infraRes.status).toBe(200)
+    const infra = (await infraRes.json()) as {
+      schemaVersion: string
+      observation: string
+      connectors: { governedConnectors: number; liveConnectionsObserved: number }
+      skills: { totalSkillsAcrossPlanes: number }
+      agents: { canonicalAgents: number; selfApprovalBlocked: boolean }
+    }
+    expect(infra.schemaVersion).toBe(registry.contract)
+    expect(infra.observation).toBe('declared_only')
+    expect(infra.connectors.governedConnectors).toBe(26)
+    expect(infra.connectors.liveConnectionsObserved).toBe(0)
+    expect(infra.skills.totalSkillsAcrossPlanes).toBe(25)
+    expect(infra.agents.canonicalAgents).toBe(12)
+    expect(infra.agents.selfApprovalBlocked).toBe(true)
+  })
 })
