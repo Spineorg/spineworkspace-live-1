@@ -5,11 +5,14 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { validateReplitConfig } from '../tools/replit-config.mjs'
 import { checkBindings } from '../apps/platform/scripts/compile-bindings.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
+const marketingRequire = createRequire(join(root, 'apps/marketing/package.json'))
+const { createServer } = marketingRequire('vite')
 const bindingPath = join(root, 'apps/platform/contracts/marketplace-bindings')
 const sha256 = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
 const readSnapshot = (directory, filename) => JSON.parse(readFileSync(join(directory, filename), 'utf8'))
@@ -37,12 +40,76 @@ test('Replit configuration rejects HTML responses before deployment preflight', 
 test('Replit configuration has one public port and governed migrations', () => {
   const config = read('.replit')
   assert.equal((config.match(/externalPort\s*=/g) || []).length, 1)
+  assert.deepEqual([...config.matchAll(/^\s*localPort\s*=\s*(\d+)\s*$/gm)].map((match) => Number(match[1])), [3000, 3001, 3002])
   assert(config.includes('localPort = 3000\nexternalPort = 80'))
   assert(config.includes('localPort = 3001'))
   assert(config.includes('localPort = 3002'))
   assert(config.includes('replitManagedMigrations = false'))
   assert(config.includes('postBuild = "node tools/replit-deploy-check.mjs"'))
   assert(!read('.replitignore').includes('.env.example'))
+})
+
+test('Marketing generates same-origin development destinations for Platform and Workspace', async (t) => {
+  const previousWindow = globalThis.window
+  globalThis.window = { location: { origin: 'https://marketing.example.test' } }
+  const server = await createServer({
+    configFile: join(root, 'apps/marketing/vite.config.ts'),
+    root: join(root, 'apps/marketing'),
+    server: { middlewareMode: true },
+    appType: 'custom',
+  })
+  t.after(async () => {
+    await server.close()
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  })
+
+  const { getProductAppHref } = await server.ssrLoadModule('/src/data/app-entry-links.ts')
+  assert.equal(getProductAppHref('platform'), 'https://marketing.example.test/__preview/platform/#/login')
+  assert.equal(getProductAppHref('workspace'), 'https://marketing.example.test/__preview/workspace/')
+})
+
+const configuredPreviewOrigin = process.env.SPINE_PREVIEW_ORIGIN?.trim().replace(/\/+$/, '')
+const previewOrigin = configuredPreviewOrigin || 'http://127.0.0.1:3000'
+test('single-origin preview proxies preserve both app pages, module assets, and Platform health', { timeout: 15_000 }, async (t) => {
+  let initialPlatformPage
+  try {
+    initialPlatformPage = await fetch(new URL('/__preview/platform/', `${previewOrigin}/`))
+  } catch (error) {
+    if (!configuredPreviewOrigin && error.cause?.code === 'ECONNREFUSED') {
+      return t.skip('Start the configured preview workflow or set SPINE_PREVIEW_ORIGIN to run live proxy checks')
+    }
+    throw error
+  }
+  assert.equal(initialPlatformPage.status, 200, `Platform page returned ${initialPlatformPage.status}`)
+
+  const get = async (path) => {
+    const response = await fetch(new URL(path, `${previewOrigin}/`))
+    assert.equal(response.status, 200, `${path} returned ${response.status}`)
+    return response
+  }
+
+  for (const [app, basePath, title] of [
+    ['Platform', '/__preview/platform/', 'Spine Intelligence Platform'],
+    ['Workspace', '/__preview/workspace/', 'Spine Workspace'],
+  ]) {
+    const page = app === 'Platform' ? initialPlatformPage : await get(basePath)
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} page should remain HTML`)
+    const html = await page.text()
+    assert.match(html, new RegExp(`<title>${title}</title>`), `${app} page title should survive the proxy`)
+    const modulePath = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)]
+      .map((match) => match[1])
+      .find((src) => src.includes('/src/main.tsx'))
+    assert.ok(modulePath, `${app} page should expose its Vite entry module`)
+    assert.ok(modulePath.startsWith(basePath), `${app} module should use its same-origin preview base`)
+    const module = await get(modulePath)
+    assert.match(module.headers.get('content-type') ?? '', /javascript/i, `${app} module should remain JavaScript`)
+    assert.match(await module.text(), /\/src\/|from\s+["']/, `${app} module should contain transformed source`)
+  }
+
+  const health = await get('/__preview/platform/api/health')
+  assert.match(health.headers.get('content-type') ?? '', /application\/json/i)
+  assert.equal((await health.json()).service, 'platform')
 })
 
 test('Replit documentation and project Skill cover the living-memory workflow', () => {
