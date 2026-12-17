@@ -296,43 +296,57 @@ test('production builds keep nested assets and direct routes under each preview 
 
 const configuredPreviewOrigin = process.env.SPINE_PREVIEW_ORIGIN?.trim().replace(/\/+$/, '')
 const previewOrigin = configuredPreviewOrigin || 'http://127.0.0.1:3000'
+async function openViteWebSocket(socketUrl, protocol, description) {
+  const socket = new WebSocket(socketUrl, protocol)
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      socket.close()
+      reject(new Error(`${description} WebSocket handshake timed out`))
+    }, 5_000)
+    const cleanup = () => {
+      clearTimeout(timeout)
+      socket.removeEventListener('open', onOpen)
+      socket.removeEventListener('error', onError)
+      socket.removeEventListener('close', onClose)
+    }
+    const onOpen = () => {
+      cleanup()
+      try {
+        assert.equal(socket.protocol, protocol, `${description} should complete the ${protocol} protocol handshake`)
+        resolve()
+      } catch (error) {
+        socket.close()
+        reject(error)
+      }
+    }
+    const onError = () => {
+      cleanup()
+      reject(new Error(`${description} WebSocket handshake failed`))
+    }
+    const onClose = () => {
+      cleanup()
+      reject(new Error(`${description} WebSocket closed before connecting`))
+    }
+    socket.addEventListener('open', onOpen, { once: true })
+    socket.addEventListener('error', onError, { once: true })
+    socket.addEventListener('close', onClose, { once: true })
+  })
+  return socket
+}
+
 async function assertViteHotUpdate(basePath, cssPath, get) {
   const client = await get(`${basePath}@vite/client`)
   const source = await client.text()
-  assert.match(source, /\[vite\] connecting/, `${basePath} should serve the Vite HMR client`)
   const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
   assert.ok(tokenMatch, `${basePath} should expose the Vite HMR handshake token`)
-  const token = JSON.parse(tokenMatch[1])
   const socketUrl = new URL(basePath, previewOrigin)
   socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
-  socketUrl.searchParams.set('token', token)
-
-  const socket = new WebSocket(socketUrl, 'vite-hmr')
+  socketUrl.searchParams.set('token', JSON.parse(tokenMatch[1]))
+  const socket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} Vite HMR`)
   const sourceFile = join(root, cssPath)
   const originalSource = readFileSync(sourceFile, 'utf8')
   const probe = `\n/* replit-hmr-probe:${process.pid}:${Date.now()} */\n`
   try {
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        socket.close()
-        reject(new Error(`${basePath} Vite HMR WebSocket handshake timed out`))
-      }, 5_000)
-      socket.addEventListener('open', () => {
-        clearTimeout(timeout)
-        try {
-          assert.equal(socket.protocol, 'vite-hmr', `${basePath} should complete the Vite HMR protocol handshake`)
-          resolve()
-        } catch (error) {
-          socket.close()
-          reject(error)
-        }
-      }, { once: true })
-      socket.addEventListener('error', () => {
-        clearTimeout(timeout)
-        reject(new Error(`${basePath} Vite HMR WebSocket handshake failed`))
-      }, { once: true })
-    })
-
     const update = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         socket.close()
@@ -363,7 +377,48 @@ async function assertViteHotUpdate(basePath, cssPath, get) {
   }
 }
 
-test('single-origin preview proxies preserve both app pages, hot updates, and Platform health', { timeout: 35_000 }, async (t) => {
+async function assertViteWebSocketReconnect(basePath, get) {
+  const client = await get(`${basePath}@vite/client`)
+  const source = await client.text()
+  assert.match(source, /\[vite\] connecting/, `${basePath} should serve the Vite HMR client`)
+  const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(tokenMatch, `${basePath} should expose the Vite HMR handshake token`)
+  const token = JSON.parse(tokenMatch[1])
+  const socketUrl = new URL(basePath, previewOrigin)
+  socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  socketUrl.searchParams.set('token', token)
+
+  const initialSocket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} initial Vite HMR`)
+  const interrupted = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(`${basePath} interrupted Vite HMR socket did not close`)), 5_000)
+    initialSocket.addEventListener('close', event => {
+      clearTimeout(timeout)
+      resolve(event)
+    }, { once: true })
+  })
+  initialSocket.close()
+  await interrupted
+
+  // Vite's client probes this protocol after a disconnect, then reloads the page
+  // once the server is reachable again.
+  const pingUrl = new URL(socketUrl)
+  pingUrl.search = ''
+  const pingSocket = await openViteWebSocket(pingUrl, 'vite-ping', `${basePath} Vite restart probe`)
+  pingSocket.close()
+
+  await get(basePath)
+  const reloadedClient = await get(`${basePath}@vite/client`)
+  const reloadedSource = await reloadedClient.text()
+  const reloadedTokenMatch = reloadedSource.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(reloadedTokenMatch, `${basePath} should expose a Vite HMR token after reload`)
+  const reloadedSocketUrl = new URL(basePath, previewOrigin)
+  reloadedSocketUrl.protocol = reloadedSocketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  reloadedSocketUrl.searchParams.set('token', JSON.parse(reloadedTokenMatch[1]))
+  const reconnectedSocket = await openViteWebSocket(reloadedSocketUrl, 'vite-hmr', `${basePath} reconnected Vite HMR`)
+  reconnectedSocket.close()
+}
+
+test('single-origin preview proxies preserve both app pages, hot updates, and HMR recovery', { timeout: 35_000 }, async (t) => {
   let initialPlatformPage
   try {
     initialPlatformPage = await fetch(new URL('/__preview/platform/', `${previewOrigin}/`))
@@ -409,6 +464,7 @@ test('single-origin preview proxies preserve both app pages, hot updates, and Pl
       app === 'Platform' ? 'apps/platform/src/index.css' : 'packages/workbench-ui/src/index.css',
       get,
     )
+    await assertViteWebSocketReconnect(basePath, get)
 
     const deepLink = `${basePath}${deepRoute}`
     const refreshedPage = await get(deepLink)
