@@ -63,6 +63,9 @@ export function runReplitDeployCheck({
       throw new Error(`Production app destination must be a valid HTTPS URL: ${key}`)
     }
     if (url.protocol !== 'https:') throw new Error(`Production app destination must be a valid HTTPS URL: ${key}`)
+    if (url.username || url.password) {
+      throw new Error(`Production app destination must not include URL credentials: ${key}`)
+    }
     destinations[key] = value
   }
 

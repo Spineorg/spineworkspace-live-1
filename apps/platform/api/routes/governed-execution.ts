@@ -48,7 +48,12 @@ governedExecutionRoutes.get('/bindings', async c => {
   if ('error' in scope) return c.json({ state: scope.error === 'one_auth_not_configured' ? 'configuration_required' : 'authentication_required', reason: scope.error }, scope.status ?? (scope.error === 'one_auth_not_configured' ? 503 : 401))
   try {
     const bindings = await listTenantBindings(scope.tenantId, scope.workspaceId)
-    return c.json({ state: 'observed', evidence: isGovernedExecutionPreview() ? 'development_sample' : 'observed', bindings })
+    return c.json({
+      state: 'observed',
+      evidence: !options && isGovernedExecutionPreview() ? 'development_sample' : 'observed',
+      scope: { tenantId: scope.tenantId, workspaceId: scope.workspaceId },
+      bindings,
+    })
   } catch (error) { return failure(c, error) }
 })
 
