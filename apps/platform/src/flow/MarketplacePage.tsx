@@ -287,6 +287,8 @@ export function MarketplacePage() {
         </Button>
       </div>
 
+      {error ? <Notice tone="warning">{error}</Notice> : null}
+
       {activeTab === 'catalog' ? (
         <>
           <section
@@ -493,7 +495,6 @@ export function MarketplacePage() {
       ) : (
         <>
           <Notice title="Publication is not execution authority">Users onboard from the marketplace. Publication makes the listing discoverable. Activation requires a separate approved plan, authorized binding, and independent readback.</Notice>
-          {error ? <Notice tone="warning">{error}</Notice> : null}
           <div className="workspace-context-banner"><div><Rocket size={18} /><span><strong>Onboarding destination</strong><small>{activeCount > 0 ? `${activeCount} active installation${activeCount === 1 ? '' : 's'} · Workbench access is listing-specific` : 'Activation required before Workbench access'}</small></span></div><Pill>{activeCount > 0 ? `${activeCount} active` : 'activation required'}</Pill></div>
           <Panel title="Published registry" meta={`${listings.length} immutable published listings`}><div className="connector-grid">{listings.map(listing => { const access = accessByListing[listing.id]; return <article className="connector-card" key={listing.id}><div className="provider-heading"><div><h2>{listing.providerId}</h2><p>v{listing.version} · {listing.evidence}</p></div><Pill>{listing.state}</Pill></div><DefinitionList items={[["Transport", <code>{String(listing.manifest.transport)}</code>], ['Capabilities', String(listing.manifest.capabilities ?? '')], ['Checksum', <code>{listing.checksum}</code>], ['Readback', String(listing.manifest.readback ?? 'independent')]]} /><div className="button-row"><Button variant="primary" onClick={() => void activate(listing.id)}>Activate for workspace<ArrowRight size={14} /></Button>{access?.state === 'active' ? <Button onClick={() => navigate('workspace-handoff')}>Open Workbench<ArrowRight size={14} /></Button> : null}</div></article>})}</div></Panel>
           <Panel title="Onboarding sequence" meta="Publication → Approval → Registry readback → Tenant activation → Authorized binding → Workbench"><div className="next-step-card"><span>01</span><div><h3>Approve before use</h3><p>Publication makes the connector or plugin discoverable. It does not make it installable, authorized, or executable. Activation happens after independent readback and uses the persisted tenant binding.</p></div></div></Panel>
