@@ -140,12 +140,26 @@ test('Marketing production links fail closed for missing, malformed, and non-HTT
   }
 })
 
-test('Marketing exposes unavailable app cards as labeled disabled groups with explanations', async () => {
-  for (const invalidUrl of [undefined, 'not a URL']) {
+test('Marketing keeps unavailable app choices readable at mobile widths', async () => {
+  const stylesheet = read('apps/marketing/src/index.css')
+  const mobileRules = stylesheet.match(/@media \(max-width: 599px\) \{([\s\S]*?)\n\}/)?.[1] || ''
+  assert.match(mobileRules, /\.app-entry-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/)
+  assert.match(mobileRules, /\.app-entry-card\s*\{\s*min-height:\s*0;\s*padding:\s*18px;/)
+  assert.match(stylesheet, /\.app-entry-card\.is-unavailable\s*\{\s*cursor:\s*not-allowed;\s*\}/)
+  assert.doesNotMatch(stylesheet.match(/\.app-entry-card\.is-unavailable\s*\{([^}]*)\}/)?.[1] || '', /opacity:/)
+  assert.match(stylesheet, /\.app-entry-unavailable\s*\{[\s\S]*?font-size:\s*0\.8125rem;[\s\S]*?font-weight:\s*600;/)
+
+  const destinations = [
+    [undefined, undefined],
+    ['not a URL', 'not a URL'],
+    [undefined, 'https://workspace.example.test/'],
+    ['https://platform.example.test/', 'not a URL'],
+  ]
+  for (const [platformUrl, workspaceUrl] of destinations) {
     await withProductionAppLinks({
-      platformUrl: invalidUrl,
-      workspaceUrl: invalidUrl,
-    }, async (_getProductAppHref, server) => {
+      platformUrl,
+      workspaceUrl,
+    }, async (getProductAppHref, server) => {
       const { default: Home } = await server.ssrLoadModule('/src/pages/Home.tsx')
       const html = renderToStaticMarkup(
         marketingReact.createElement(
@@ -159,25 +173,32 @@ test('Marketing exposes unavailable app cards as labeled disabled groups with ex
         ['workspace', 'VITE_WORKSPACE_APP_URL'],
         ['platform', 'VITE_PLATFORM_APP_URL'],
       ]) {
-        assert.match(
-          html,
-          new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" role="group" aria-disabled="true" aria-labelledby="app-entry-${app}-title" aria-describedby="app-entry-${app}-unavailable">`),
-          `${app} should expose a labeled, disabled group without link semantics`,
-        )
-        assert.match(
-          html,
-          new RegExp(`<h3 id="app-entry-${app}-title">[^<]+</h3>`),
-          `${app} should provide the group's accessible name`,
-        )
-        assert.match(
-          html,
-          new RegExp(`<span id="app-entry-${app}-unavailable" class="app-entry-unavailable">Configure ${setting} with the production app URL to enable this link\\.</span>`),
-          `${app} should associate an explanation of the missing or invalid production setting`,
-        )
+        const title = app === 'workspace' ? 'Open Workspace' : 'Configure Platform'
+        assert.match(html, new RegExp(`<h3 id="app-entry-${app}-title">${title}</h3>`), `${app} title should remain visible`)
+        if (getProductAppHref(app) === null) {
+          assert.match(
+            html,
+            new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" role="group" aria-disabled="true" aria-labelledby="app-entry-${app}-title" aria-describedby="app-entry-${app}-unavailable">`),
+            `${app} should expose a labeled, disabled group without link semantics`,
+          )
+          assert.match(
+            html,
+            new RegExp(`<span id="app-entry-${app}-unavailable" class="app-entry-unavailable">Configure ${setting} with the production app URL to enable this link\\.</span>`),
+            `${app} should associate a visible explanation of the missing or invalid production setting`,
+          )
+        } else {
+          assert.match(
+            html,
+            new RegExp(`<a class="app-entry-card app-entry-card-${app}" href="https:`),
+            `${app} should remain available when its sibling destination is unavailable`,
+          )
+        }
       }
 
-      assert.doesNotMatch(html, /<a\b[^>]*class="app-entry-card/)
-      assert.doesNotMatch(html, /class="app-entry-action"/)
+      if (getProductAppHref('platform') === null && getProductAppHref('workspace') === null) {
+        assert.doesNotMatch(html, /<a\b[^>]*class="app-entry-card/)
+        assert.doesNotMatch(html, /class="app-entry-action"/)
+      }
     }, { renderReact: true })
   }
 })
