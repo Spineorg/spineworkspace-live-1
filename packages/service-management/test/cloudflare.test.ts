@@ -89,7 +89,7 @@ describe("Cloudflare connection and inventory", () => {
     expect(nodes.find((node) => node.id === "pipeline")?.deployment).toBe("observed");
     expect(nodes.find((node) => node.id === "hermes")?.deployment).toBe("not_observed");
     expect(nodes.find((node) => node.id === "platform")?.deployment).toBeUndefined();
-    expect(nodes.find((node) => node.id === "spineworkspace-workflow")?.deployment).toBe("not_observed");
+    expect(nodes.find((node) => node.id === "workflow")?.deployment).toBe("not_observed");
   });
 });
 

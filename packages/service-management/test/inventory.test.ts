@@ -34,14 +34,15 @@ async function observationServer(handler: (path: string) => { status?: number; b
 }
 
 describe("service inventory", () => {
-  it("includes the declared services, the eleven Worker services and the control plane itself", () => {
+  it("includes the declared services, the eleven Worker services, the recovered Workers and the control plane itself", () => {
     const inventory = getServiceInventory();
     const ids = inventory.services.map((service) => service.id);
     for (const id of ["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway", "platform", "marketing", "workbench", "database"]) expect(ids).toContain(id);
     for (const id of workerServices) expect(ids).toContain(id);
     expect(ids).toContain("service-management");
     expect(ids).toContain("service-management-api");
-    expect(inventory.services).toHaveLength(27);
+    for (const id of ["workflow", "store", "schema-ai"]) expect(ids).toContain(id);
+    expect(inventory.services).toHaveLength(50);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -104,7 +105,7 @@ describe("topology", () => {
 
   it("marks binding targets that are not in this repository as external", () => {
     const { nodes } = getTopology();
-    for (const worker of ["spineworkspace-workflow", "spineworkspace-store", "spineworkspace-spine"]) {
+    for (const worker of ["spineworkspace-spine", "spineworkspace-admin", "hub-controller-api"]) {
       const node = nodes.find((candidate) => candidate.id === worker);
       expect(node, worker).toBeDefined();
       expect(node?.inRepository).toBe(false);
@@ -114,6 +115,13 @@ describe("topology", () => {
     expect(nodes.find((node) => node.id === "mcp-pool")?.inRepository).toBe(true);
     expect(nodes.find((node) => node.id === "tenants")?.inRepository).toBe(true);
     expect(nodes.find((node) => node.id === "integration-management-mcp")?.inRepository).toBe(true);
+    // Recovered from source on 13 Dec 2026: no longer external binding targets.
+    for (const [id, worker] of [["workflow", "spineworkspace-workflow"], ["store", "spineworkspace-store"]]) {
+      const node = nodes.find((candidate) => candidate.id === id);
+      expect(node?.inRepository, id).toBe(true);
+      expect(node?.workerName).toBe(worker);
+      expect(nodes.some((candidate) => candidate.id === worker)).toBe(false);
+    }
   });
 
   it("keeps the generated Worker manifest in step with the Wrangler files", () => {
