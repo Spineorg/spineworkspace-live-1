@@ -418,6 +418,40 @@ async function assertViteWebSocketReconnect(basePath, get) {
   reconnectedSocket.close()
 }
 
+async function assertViteHmrHandshake(basePath, get, previousToken) {
+  const client = await get(`${basePath}@vite/client`)
+  const source = await client.text()
+  const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(tokenMatch, `${basePath} should expose a Vite HMR handshake token after restart`)
+  const token = JSON.parse(tokenMatch[1])
+  if (previousToken !== undefined) {
+    assert.notEqual(token, previousToken, `${basePath} should issue a new Vite HMR token after restart`)
+  }
+
+  const socketUrl = new URL(basePath, previewOrigin)
+  socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  socketUrl.searchParams.set('token', token)
+  const socket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} post-restart Vite HMR`)
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`${basePath} Vite HMR server did not confirm its post-restart connection`)), 5_000)
+      socket.addEventListener('message', event => {
+        let payload
+        try {
+          payload = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (payload.type !== 'connected') return
+        clearTimeout(timeout)
+        resolve()
+      })
+    })
+  } finally {
+    socket.close()
+  }
+}
+
 test('single-origin preview proxies preserve both app pages, hot updates, and HMR recovery', { timeout: 35_000 }, async (t) => {
   let initialPlatformPage
   try {
@@ -485,6 +519,49 @@ test('single-origin preview proxies preserve both app pages, hot updates, and HM
   assert.equal((await health.json()).service, 'platform')
 })
 
+test('both preview prefixes recover with fresh HMR handshakes after a full server restart', { timeout: 60_000 }, async (t) => {
+  const previousTokens = process.env.SPINE_PRE_RESTART_HMR_TOKENS
+    ? JSON.parse(process.env.SPINE_PRE_RESTART_HMR_TOKENS)
+    : {}
+  const apps = [
+    ['Platform', '/__preview/platform/', 'Spine Intelligence Platform'],
+    ['Workspace', '/__preview/workspace/', 'Spine Workspace'],
+  ]
+  const get = async (path) => {
+    const response = await fetch(new URL(path, `${previewOrigin}/`))
+    assert.equal(response.status, 200, `${path} returned ${response.status} after the server restart`)
+    return response
+  }
+
+  // The workflow supervisor reports readiness when Marketing is listening.
+  // Give the two proxied Vite servers time to finish starting as well.
+  const deadline = Date.now() + 20_000
+  let lastError
+  while (Date.now() < deadline) {
+    try {
+      await Promise.all(apps.map(([, basePath]) => get(basePath)))
+      lastError = undefined
+      break
+    } catch (error) {
+      lastError = error
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+  }
+  if (lastError) {
+    if (!configuredPreviewOrigin && lastError.cause?.code === 'ECONNREFUSED') {
+      return t.skip('Restart the configured preview workflow or set SPINE_PREVIEW_ORIGIN to run post-restart checks')
+    }
+    throw lastError
+  }
+
+  for (const [app, basePath, title] of apps) {
+    const page = await get(basePath)
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} should return its page after restart`)
+    assert.match(await page.text(), new RegExp(`<title>${title}</title>`), `${app} should return the correct page after restart`)
+    await assertViteHmrHandshake(basePath, get, previousTokens[basePath])
+  }
+})
+
 test('Replit documentation and project Skill cover the living-memory workflow', () => {
   for (const path of ['.replit', 'replit.md', '.agents/skills/spine-workspace/SKILL.md']) assert(existsSync(join(root, path)))
   const guide = read('replit.md')
@@ -512,8 +589,8 @@ function runReplitDeployCheck(overrides = {}) {
 
 test('Replit deployment check validates destinations embedded in the Marketing build', async t => {
   const destinations = {
-    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console',
-    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home',
+    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console?mode=release#workspace',
+    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home?from=marketing#overview',
   }
   const previousEnv = Object.fromEntries(Object.keys(destinations).map(key => [key, process.env[key]]))
   const directory = mkdtempSync(join(tmpdir(), 'spine-marketing-build-'))
@@ -553,6 +630,20 @@ test('Replit deployment check validates destinations embedded in the Marketing b
     }),
     /Marketing production assets do not contain the release destination for VITE_WORKSPACE_APP_URL/,
   )
+
+  for (const [key, value] of [
+    ['VITE_PLATFORM_APP_URL', 'https://user:password@platform.release.example.test/'],
+    ['VITE_WORKSPACE_APP_URL', 'https://user@workspace.release.example.test/'],
+  ]) {
+    assert.throws(
+      () => checkReplitDeployment({
+        rootPath,
+        env: { ...destinations, [key]: value },
+        marketingDistPath,
+      }),
+      new RegExp(`Production app destination must not include URL credentials: ${key}`),
+    )
+  }
 })
 
 test('Replit deployment check rejects missing, malformed, and non-HTTPS production destinations', () => {
