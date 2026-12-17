@@ -646,8 +646,8 @@ function runReplitDeployCheck(overrides = {}) {
 
 test('Replit deployment check validates destinations embedded in the Marketing build', async t => {
   const destinations = {
-    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console?mode=release#workspace',
-    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home?from=marketing#overview',
+    VITE_PLATFORM_APP_URL: 'https://apps.release.example.test/platform?mode=release#workspace',
+    VITE_WORKSPACE_APP_URL: 'https://apps.release.example.test/workspace?from=marketing#overview',
   }
   const previousEnv = Object.fromEntries(Object.keys(destinations).map(key => [key, process.env[key]]))
   const directory = mkdtempSync(join(tmpdir(), 'spine-marketing-build-'))
@@ -701,6 +701,30 @@ test('Replit deployment check validates destinations embedded in the Marketing b
       new RegExp(`Production app destination must not include URL credentials: ${key}`),
     )
   }
+
+  assert.throws(
+    () => checkReplitDeployment({
+      rootPath,
+      env: {
+        ...destinations,
+        VITE_WORKSPACE_APP_URL: destinations.VITE_PLATFORM_APP_URL,
+      },
+      marketingDistPath,
+    }),
+    /Platform and Workspace production destinations must be different URLs.*VITE_PLATFORM_APP_URL and VITE_WORKSPACE_APP_URL resolve to the same destination/,
+  )
+
+  assert.throws(
+    () => checkReplitDeployment({
+      rootPath,
+      env: {
+        VITE_PLATFORM_APP_URL: 'https://apps.release.example.test',
+        VITE_WORKSPACE_APP_URL: 'https://apps.release.example.test/',
+      },
+      marketingDistPath,
+    }),
+    /resolve to the same destination/,
+  )
 })
 
 test('Replit deployment check rejects missing, malformed, and non-HTTPS production destinations', () => {

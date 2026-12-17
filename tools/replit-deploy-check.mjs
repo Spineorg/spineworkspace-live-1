@@ -52,6 +52,7 @@ export function runReplitDeployCheck({
   }
   const { externalPorts } = validateReplitConfig(readFromRoot('.replit'))
   const destinations = {}
+  const normalizedDestinations = {}
 
   for (const key of productionDestinationKeys) {
     const value = env[key]?.trim()
@@ -67,6 +68,14 @@ export function runReplitDeployCheck({
       throw new Error(`Production app destination must not include URL credentials: ${key}`)
     }
     destinations[key] = value
+    normalizedDestinations[key] = url.href
+  }
+
+  if (normalizedDestinations.VITE_PLATFORM_APP_URL === normalizedDestinations.VITE_WORKSPACE_APP_URL) {
+    throw new Error(
+      'Platform and Workspace production destinations must be different URLs: ' +
+      'VITE_PLATFORM_APP_URL and VITE_WORKSPACE_APP_URL resolve to the same destination.',
+    )
   }
 
   if (!existsSync(join(rootPath, 'apps/platform/dist/public/index.html'))) {
