@@ -679,6 +679,21 @@ test('Replit deployment check validates destinations embedded in the Marketing b
   assert.equal(evidence.deploymentComplete, false)
   assert.equal(evidence.reconciled, false)
 
+  const additionalAsset = join(marketingDistPath, 'additional-links.svg')
+  for (const credentialedUrl of [
+    'https://user:password@hidden.example.test/path',
+    'https://user@hidden.example.test/path',
+    'https://:password@hidden.example.test/path',
+  ]) {
+    writeFileSync(additionalAsset, `<svg><a href=${JSON.stringify(credentialedUrl)} /></svg>\n`)
+    assert.throws(
+      () => checkReplitDeployment({ rootPath, env: destinations, marketingDistPath }),
+      /Marketing production assets must not contain HTTPS URLs with credentials/,
+    )
+  }
+  writeFileSync(additionalAsset, '<svg><a href="https://docs.example.test/guide" /></svg>\n')
+  assert.doesNotThrow(() => checkReplitDeployment({ rootPath, env: destinations, marketingDistPath }))
+
   assert.throws(
     () => checkReplitDeployment({
       rootPath,
