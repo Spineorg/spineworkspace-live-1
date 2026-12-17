@@ -128,7 +128,7 @@ export const DOC_ARTICLES: DocArticle[] = [
         heading: 'Verify activation',
         id: 'verify-activation',
         body:
-          'Use the Activation Manager to step through provider authorization, scope grants, independent readback, Spine binding mapping, and live context sync. Each step is a separate checkpoint.',
+          'Use the Activation Hub to find the frozen activation plan and open its review. Confirm provider authorization and mapping separately, then inspect execution and independent readback in the receipt.',
       },
       {
         heading: 'Call your first tool',
@@ -347,7 +347,7 @@ export const DOC_ARTICLES: DocArticle[] = [
         heading: 'Connection not authorized',
         id: 'connection-not-authorized',
         body:
-          'A connection record exists but OAuth has not been granted or the token has expired. Re-verify activation in the Activation Manager. Check the readback state for the specific missing scope.',
+          'A connection record can exist without a current OAuth grant. Check the binding in Integration Manager and the plan in Activation Hub. Verify missing scopes with the provider or consenting host.',
       },
       {
         heading: 'Stale context',

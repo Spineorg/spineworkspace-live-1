@@ -2,7 +2,7 @@ import { useEffect, useState, lazy, Suspense } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import './App.css'
 import './workbench/index.css'
-import { FlowContext, type Connection, type Execution, type GovernedProposalInput, type Proposal, type WorkspaceScope } from './flow/context'
+import { FlowContext, type Connection, type Execution, type FlowContextValue, type GovernedProposalInput, type Proposal, type ServiceRead, type WorkspaceScope } from './flow/context'
 import type { GatewayObservation, RuntimeProfile } from '../contracts/platform'
 import { moduleRegistry } from './flow/data'
 import { FlowShell, ModuleIndexPage } from './flow/shell'
@@ -23,7 +23,7 @@ import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
 import { EnvironmentConfigurationPage } from './flow/EnvironmentConfigurationPage'
 import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
 import { ProfileToolkitPage } from './flow/ProfileToolkitPage'
-import { approveExecution, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
+import { approveExecution, executionReadError, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 const WorkbenchAppLazy = lazy(() => import('./workbench/WorkbenchApp'))
 const ServiceManagementLazy = lazy(() => import('./service-management/PlatformServiceManagement'))
@@ -42,22 +42,21 @@ function routeFromHash() {
   if (match && moduleRegistry.some(item => item.id === match[1])) return match[1]
   return 'welcome'
 }
-function readStored<T>(key: string, fallback: T): T {
-  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback } catch { return fallback }
-}
-
 export default function App() {
   const [routeId, setRouteId] = useState(routeFromHash)
   const [toast, setToast] = useState('')
-  const [scope, setScope] = useState<WorkspaceScope>({ organization: 'Acme', workspace: 'Revenue', environment: 'Production' })
+  const [scope, setScope] = useState<WorkspaceScope | null>(null)
   const [profile, setProfile] = useState<RuntimeProfile>('development')
   const [gatewayObservation, setGatewayObservation] = useState<GatewayObservation | null>(null)
   const [connections, setConnections] = useState<Connection[]>([])
-  const [selectedConnectionId, setSelectedConnectionId] = useState('conn_salesforce_revenue')
-  const [activationStep, setActivationStep] = useState(() => readStored('spine-flow-activation', 2))
+  const [selectedConnectionId, setSelectedConnectionId] = useState('')
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [executions, setExecutions] = useState<Execution[]>([])
   const [selectedProposalId, setSelectedProposalId] = useState('')
+  const [connectionRead, setConnectionRead] = useState<ServiceRead>({ state: 'loading' })
+  const [connectionEvidence, setConnectionEvidence] = useState<FlowContextValue['connectionEvidence']>(null)
+  const [proposalRead, setProposalRead] = useState<ServiceRead>({ state: 'loading' })
+  const [receiptRead, setReceiptRead] = useState<ServiceRead>({ state: 'loading' })
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3400) }
   const navigate = (id: string) => {
@@ -73,20 +72,25 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
   useEffect(() => {
-    const load = async () => {
-      const [bindings, plans, receipts] = await Promise.allSettled([fetchConnections(), fetchProposals(), fetchExecutions()])
-      if (bindings.status === 'fulfilled') setConnections(bindings.value)
-      if (plans.status === 'fulfilled') {
-        setProposals(plans.value)
-        setSelectedProposalId(current => current || plans.value[0]?.id || '')
-      }
-      if (receipts.status === 'fulfilled') setExecutions(receipts.value)
-      const failure = [bindings, plans, receipts].find(result => result.status === 'rejected') as PromiseRejectedResult | undefined
-      if (failure) notify(`Governed backend unavailable · ${failure.reason instanceof Error ? failure.reason.message : 'configuration required'}`)
+    let active = true
+    const load = <T,>(request: Promise<T>, save: (data: T) => void, setRead: (value: ServiceRead) => void) => {
+      void request.then(data => {
+        if (!active) return
+        save(data)
+        setRead({ state: 'ready', fetchedAt: new Date().toISOString() })
+      }, error => {
+        if (active) setRead(executionReadError(error))
+      })
     }
-    void load()
+    load(fetchConnections(), result => {
+      setConnections(result.bindings)
+      setScope(result.scope ?? null)
+      setConnectionEvidence(result.evidence)
+    }, setConnectionRead)
+    load(fetchProposals(), setProposals, setProposalRead)
+    load(fetchExecutions(), setExecutions, setReceiptRead)
+    return () => { active = false }
   }, [])
-  useEffect(() => { localStorage.setItem('spine-flow-activation', JSON.stringify(activationStep)) }, [activationStep])
 
   const createProposal = async (input: GovernedProposalInput) => {
     const operation = input.operation ?? (input.capability === 'connector.connection.suspend' ? 'connector.binding.suspend' : null)
@@ -99,9 +103,14 @@ export default function App() {
       notify('Expected provider state is required before freezing the proposal. No action was proposed.')
       return
     }
+    const bindingId = input.bindingId || selectedConnectionId
+    if (!bindingId || !connections.some(connection => connection.id === bindingId)) {
+      notify('Select a connection returned by the binding registry before proposing a change.')
+      return
+    }
     try {
       const proposal = await prepareProposal({
-        bindingId: input.bindingId || selectedConnectionId || 'conn_salesforce_revenue',
+        bindingId,
         operation,
         payload: { intent: input.title, summary: input.summary, risk: input.risk },
         expectedState,
@@ -122,7 +131,7 @@ export default function App() {
       const execution = await approveExecution(id, reason.trim())
       setProposals(current => current.map(item => item.id === id ? { ...item, status: 'Approved', reason: reason.trim() } : item))
       setExecutions(current => [execution, ...current.filter(item => item.planHash !== execution.planHash)])
-      notify(execution.stage === 'Reconciled' ? 'Provider readback matched · execution reconciled' : execution.match)
+      notify(execution.match)
       navigate('executions')
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Approval or execution failed')
@@ -138,17 +147,17 @@ export default function App() {
       notify(error instanceof Error ? error.message : 'Proposal rejection failed')
     }
   }
-  const advanceExecution = async (id: string) => {
+  const advanceExecution = async (planHash: string) => {
     try {
-      const execution = await verifyExecution(id)
-      setExecutions(current => current.map(item => item.id === id ? execution : item))
-      notify(execution.stage === 'Reconciled' ? 'Independent provider readback matched · reconciled' : execution.match)
+      const execution = await verifyExecution(planHash)
+      setExecutions(current => current.map(item => item.planHash === planHash ? execution : item))
+      notify(execution.match)
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Independent readback failed')
     }
   }
 
-  const contextValue = { routeId, navigate, notify, scope, setScope, profile, setProfile, gatewayObservation, setGatewayObservation, connections, setConnections, selectedConnectionId, setSelectedConnectionId, activationStep, setActivationStep, proposals, setProposals, executions, setExecutions, selectedProposalId, setSelectedProposalId, createProposal, approveProposal, rejectProposal, advanceExecution }
+  const contextValue: FlowContextValue = { routeId, navigate, notify, scope, connectionRead, connectionEvidence, proposalRead, receiptRead, profile, setProfile, gatewayObservation, setGatewayObservation, connections, setConnections, selectedConnectionId, setSelectedConnectionId, proposals, setProposals, executions, setExecutions, selectedProposalId, setSelectedProposalId, createProposal, approveProposal, rejectProposal, advanceExecution }
   const page = (() => {
     switch (routeId) {
       case 'overview':

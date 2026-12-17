@@ -20,7 +20,7 @@ function getInitialAppearance(): Appearance {
   } catch {
     // Storage can be unavailable in privacy-restricted browsers.
   }
-  return 'system'
+  return 'dark'
 }
 
 function useAppearance() {
@@ -35,7 +35,7 @@ function useAppearance() {
       document.documentElement.style.colorScheme = resolved
       document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', resolved === 'dark' ? '#111522' : '#0F172A')
+        ?.setAttribute('content', resolved === 'dark' ? '#0B0F17' : '#0F172A')
     }
 
     const onSystemChange = () => {

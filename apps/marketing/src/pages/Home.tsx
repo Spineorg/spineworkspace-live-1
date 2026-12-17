@@ -74,10 +74,10 @@ export default function Home() {
                   <>
                     <div className="app-entry-card-copy">
                       <span className="app-entry-audience">{entry.audience}</span>
-                      <h3>{entry.title}</h3>
+                      <h3 id={`app-entry-${entry.id}-title`}>{entry.title}</h3>
                       <p>{entry.description}</p>
                       {!entry.href && (
-                        <span className="app-entry-unavailable">Configure {entry.missingSetting} with the production app URL to enable this link.</span>
+                        <span id={`app-entry-${entry.id}-unavailable`} className="app-entry-unavailable">Configure {entry.missingSetting} with the production app URL to enable this link.</span>
                       )}
                     </div>
                     {entry.href && (
@@ -93,7 +93,14 @@ export default function Home() {
                     {contents}
                   </a>
                 ) : (
-                  <div key={entry.id} className={`app-entry-card is-unavailable ${entry.className}`} aria-disabled="true">
+                  <div
+                    key={entry.id}
+                    className={`app-entry-card is-unavailable ${entry.className}`}
+                    role="group"
+                    aria-disabled="true"
+                    aria-labelledby={`app-entry-${entry.id}-title`}
+                    aria-describedby={`app-entry-${entry.id}-unavailable`}
+                  >
                     {contents}
                   </div>
                 )
