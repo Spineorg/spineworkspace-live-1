@@ -418,6 +418,40 @@ async function assertViteWebSocketReconnect(basePath, get) {
   reconnectedSocket.close()
 }
 
+async function assertViteHmrHandshake(basePath, get, previousToken) {
+  const client = await get(`${basePath}@vite/client`)
+  const source = await client.text()
+  const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(tokenMatch, `${basePath} should expose a Vite HMR handshake token after restart`)
+  const token = JSON.parse(tokenMatch[1])
+  if (previousToken !== undefined) {
+    assert.notEqual(token, previousToken, `${basePath} should issue a new Vite HMR token after restart`)
+  }
+
+  const socketUrl = new URL(basePath, previewOrigin)
+  socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  socketUrl.searchParams.set('token', token)
+  const socket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} post-restart Vite HMR`)
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`${basePath} Vite HMR server did not confirm its post-restart connection`)), 5_000)
+      socket.addEventListener('message', event => {
+        let payload
+        try {
+          payload = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (payload.type !== 'connected') return
+        clearTimeout(timeout)
+        resolve()
+      })
+    })
+  } finally {
+    socket.close()
+  }
+}
+
 test('single-origin preview proxies preserve both app pages, hot updates, and HMR recovery', { timeout: 35_000 }, async (t) => {
   let initialPlatformPage
   try {
@@ -483,6 +517,49 @@ test('single-origin preview proxies preserve both app pages, hot updates, and HM
   const health = await get('/__preview/platform/api/health')
   assert.match(health.headers.get('content-type') ?? '', /application\/json/i)
   assert.equal((await health.json()).service, 'platform')
+})
+
+test('both preview prefixes recover with fresh HMR handshakes after a full server restart', { timeout: 60_000 }, async (t) => {
+  const previousTokens = process.env.SPINE_PRE_RESTART_HMR_TOKENS
+    ? JSON.parse(process.env.SPINE_PRE_RESTART_HMR_TOKENS)
+    : {}
+  const apps = [
+    ['Platform', '/__preview/platform/', 'Spine Intelligence Platform'],
+    ['Workspace', '/__preview/workspace/', 'Spine Workspace'],
+  ]
+  const get = async (path) => {
+    const response = await fetch(new URL(path, `${previewOrigin}/`))
+    assert.equal(response.status, 200, `${path} returned ${response.status} after the server restart`)
+    return response
+  }
+
+  // The workflow supervisor reports readiness when Marketing is listening.
+  // Give the two proxied Vite servers time to finish starting as well.
+  const deadline = Date.now() + 20_000
+  let lastError
+  while (Date.now() < deadline) {
+    try {
+      await Promise.all(apps.map(([, basePath]) => get(basePath)))
+      lastError = undefined
+      break
+    } catch (error) {
+      lastError = error
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+  }
+  if (lastError) {
+    if (!configuredPreviewOrigin && lastError.cause?.code === 'ECONNREFUSED') {
+      return t.skip('Restart the configured preview workflow or set SPINE_PREVIEW_ORIGIN to run post-restart checks')
+    }
+    throw lastError
+  }
+
+  for (const [app, basePath, title] of apps) {
+    const page = await get(basePath)
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} should return its page after restart`)
+    assert.match(await page.text(), new RegExp(`<title>${title}</title>`), `${app} should return the correct page after restart`)
+    await assertViteHmrHandshake(basePath, get, previousTokens[basePath])
+  }
 })
 
 test('Replit documentation and project Skill cover the living-memory workflow', () => {
