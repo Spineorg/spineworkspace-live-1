@@ -194,4 +194,58 @@ describe("agent registry tenant scope", () => {
     const body = await response.json();
     expect(body.agents.map((agent: { tenant_id: string }) => agent.tenant_id)).toEqual(["tenant-a"]);
   });
+
+  it("exposes the canonical 12-agent registry and rejects unregistered canonical agent lookups", async () => {
+    const env = {
+      DB: fakeDb([]),
+      PIPELINE: { fetch: async () => new Response("ok") },
+    };
+
+    const listRes = await worker.fetch(new Request("http://registry/api/agents/canonical"), env as never);
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      totalAgents: number;
+      ratifiedPublicToolsCount: number;
+      selfApprovalBlocked: boolean;
+      agents: Array<{ id: string }>;
+    };
+    expect(listBody.totalAgents).toBe(12);
+    expect(listBody.ratifiedPublicToolsCount).toBe(29);
+    expect(listBody.selfApprovalBlocked).toBe(true);
+    expect(listBody.agents.map((a) => a.id)).toContain("twin-coordinator");
+    expect(listBody.agents.map((a) => a.id)).toContain("marketplace-onboarding");
+
+    const foundRes = await worker.fetch(
+      new Request("http://registry/api/agents/canonical/twin-coordinator"),
+      env as never
+    );
+    expect(foundRes.status).toBe(200);
+
+    const missingRes = await worker.fetch(
+      new Request("http://registry/api/agents/canonical/unregistered-rogue"),
+      env as never
+    );
+    expect(missingRes.status).toBe(404);
+  });
+
+  it("initializes all 12 canonical agents scoped to the authorized tenant", async () => {
+    const rows: Row[] = [];
+    const env = {
+      DB: fakeDb(rows),
+      PIPELINE: { fetch: async () => new Response("ok") },
+    };
+
+    const initRes = await worker.fetch(
+      new Request("http://registry/api/agents/initialize", {
+        method: "POST",
+        headers: { "x-tenant-id": "tenant-alpha" },
+      }),
+      env as never
+    );
+    expect(initRes.status).toBe(200);
+    expect(rows).toHaveLength(12);
+    expect(rows.every((row) => row.tenant_id === "tenant-alpha")).toBe(true);
+    expect(rows.map((row) => row.agent_id)).toContain("twin-coordinator");
+    expect(rows.map((row) => row.agent_id)).toContain("dealdesk");
+  });
 });
