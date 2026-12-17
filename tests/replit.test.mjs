@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
 import { validateReplitConfig } from '../tools/replit-config.mjs'
 import { checkBindings } from '../apps/platform/scripts/compile-bindings.mjs'
 
@@ -32,6 +33,85 @@ function updateTestPin(directory, ...filenames) {
   const lock = readSnapshot(directory, 'snapshot-lock.json')
   for (const filename of filenames) lock.files[filename] = sha256(readFileSync(join(directory, filename)))
   writeSnapshot(directory, 'snapshot-lock.json', lock)
+}
+function createServiceWorkerRuntime(source, { baseUrl, version, cachesByName, offline = false }) {
+  const handlers = new Map()
+  const workerUrl = new URL('sw.js', baseUrl)
+  const resolveKey = request => new URL(typeof request === 'string' ? request : request.url, workerUrl).href
+  const responseFor = async request => {
+    if (offline) throw new Error('Network unavailable')
+    const url = new URL(resolveKey(request))
+    const file = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/') ? 'app shell' :
+      url.pathname.endsWith('/manifest.webmanifest') ? 'manifest' :
+      url.pathname.includes('/icons/') ? 'icon' :
+      url.pathname.includes('/assets/') ? 'nested asset' : 'resource'
+    return new Response(`${version} ${file}: ${url.pathname}`, { status: 200 })
+  }
+  const cacheStorage = {
+    async open(name) {
+      if (!cachesByName.has(name)) cachesByName.set(name, new Map())
+      const entries = cachesByName.get(name)
+      return {
+        async addAll(requests) {
+          for (const request of requests) {
+            const response = await responseFor(request)
+            if (!response.ok) throw new Error(`Unable to precache ${request}`)
+            entries.set(resolveKey(request), response.clone())
+          }
+        },
+        async put(request, response) {
+          entries.set(resolveKey(request), response.clone())
+        },
+        async match(request) {
+          return entries.get(resolveKey(request))?.clone()
+        },
+      }
+    },
+    async keys() {
+      return [...cachesByName.keys()]
+    },
+    async delete(name) {
+      return cachesByName.delete(name)
+    },
+    async match(request) {
+      const key = resolveKey(request)
+      for (const entries of cachesByName.values()) {
+        if (entries.has(key)) return entries.get(key).clone()
+      }
+      return undefined
+    },
+  }
+  const self = {
+    location: workerUrl,
+    registration: { scope: baseUrl },
+    clients: { claim: async () => {} },
+    addEventListener(type, handler) {
+      handlers.set(type, handler)
+    },
+    skipWaiting: async () => {},
+  }
+  runInNewContext(source, {
+    self,
+    caches: cacheStorage,
+    fetch: responseFor,
+    URL,
+  })
+  return {
+    async dispatch(type, request) {
+      let pending
+      const event = {
+        request,
+        waitUntil(promise) {
+          pending = promise
+        },
+        respondWith(promise) {
+          pending = promise
+        },
+      }
+      handlers.get(type)(event)
+      return pending
+    },
+  }
 }
 async function withProductionAppLinks({ platformUrl, workspaceUrl }, verify, { renderReact = false } = {}) {
   const env = {
@@ -317,6 +397,70 @@ test('production builds keep nested assets and direct routes under each preview 
     }
   } finally {
     await Promise.all(servers.map((server) => server.close()))
+  }
+})
+
+test('Platform and Workspace service worker releases replace app caches after activation', async () => {
+  for (const [app, workerPath, basePath, expectedCache, previousCache] of [
+    ['Platform', 'apps/platform/public/sw.js', '/platform/', 'spine-platform-v2', 'spine-flow-v1'],
+    ['Workspace', 'packages/workbench-ui/public/sw.js', '/workspace/', 'spine-workbench-v2', 'spine-workbench-v1'],
+  ]) {
+    const source = read(workerPath)
+    const cachePrefix = source.match(/const CACHE_PREFIX = '([^']+)'/)?.[1]
+    const cacheVersion = source.match(/const CACHE = `\$\{CACHE_PREFIX\}(v\d+)`/)?.[1]
+    assert.ok(cachePrefix && cacheVersion, `${app} should declare a prefixed release cache`)
+    const cacheName = `${cachePrefix}${cacheVersion}`
+    assert.equal(cacheName, expectedCache, `${app} should use a new release cache namespace`)
+    assert.match(cacheName, /-v\d+$/, `${app} cache names should make release changes explicit`)
+
+    const baseUrl = `https://installed.example.test${basePath}`
+    const cachesByName = new Map()
+    const previousWorker = createServiceWorkerRuntime(
+      source.replace(/const CACHE = .+/, `const CACHE = '${previousCache}'`),
+      { baseUrl, version: 'release one', cachesByName },
+    )
+    await previousWorker.dispatch('install')
+    const oldEntries = cachesByName.get(previousCache)
+    const oldNestedUrl = new URL('assets/app-v1.js', baseUrl).href
+    oldEntries.set(oldNestedUrl, new Response('release one nested asset'))
+
+    const updatedWorker = createServiceWorkerRuntime(source, {
+      baseUrl,
+      version: 'release two',
+      cachesByName,
+    })
+    await updatedWorker.dispatch('install')
+    assert.ok(cachesByName.has(previousCache), `${app} must preserve the active cache during install`)
+    assert.ok(cachesByName.get(previousCache).has(oldNestedUrl), `${app} must retain prior nested assets during install`)
+    assert.equal(
+      await (await cachesByName.get(previousCache).get(new URL('index.html', baseUrl).href).clone()).text(),
+      'release one app shell: ' + new URL('index.html', baseUrl).pathname,
+      `${app} should not overwrite the old app shell during install`,
+    )
+    assert.equal(
+      await (await cachesByName.get(cacheName).get(new URL('index.html', baseUrl).href).clone()).text(),
+      'release two app shell: ' + new URL('index.html', baseUrl).pathname,
+      `${app} should install the new app shell in its release cache`,
+    )
+
+    await updatedWorker.dispatch('activate')
+    assert.ok(!cachesByName.has(previousCache), `${app} should remove the prior cache after activation`)
+    assert.ok(![...cachesByName.values()].some(entries => entries.has(oldNestedUrl)), `${app} should remove stale nested assets`)
+
+    const newNestedUrl = new URL('assets/app-v2.js', baseUrl).href
+    const onlineRequest = { method: 'GET', mode: 'no-cors', url: newNestedUrl }
+    const onlineResponse = await updatedWorker.dispatch('fetch', onlineRequest)
+    assert.equal(await onlineResponse.text(), `release two nested asset: ${new URL(newNestedUrl).pathname}`)
+    await new Promise(resolve => setImmediate(resolve))
+
+    const offlineWorker = createServiceWorkerRuntime(source, {
+      baseUrl,
+      version: 'release two',
+      cachesByName,
+      offline: true,
+    })
+    const offlineResponse = await offlineWorker.dispatch('fetch', onlineRequest)
+    assert.equal(await offlineResponse.text(), `release two nested asset: ${new URL(newNestedUrl).pathname}`)
   }
 })
 
