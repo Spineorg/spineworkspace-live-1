@@ -29,6 +29,10 @@ The current Replit setup uses `.replit` with its Node 22 module and pnpm 9.15.9 
 
 This document describes the repository as it exists at the knowledge commit. It is not a production health claim, a customer-count claim, or a statement that every deployment target is currently live.
 
+### Decisions update — 2026-12-13
+
+The [runtime, topology and authority decisions](decisions/2026-12-13-runtime-topology.md) supersede the statements below where they conflict: GitHub is the only release authority; the target application set is Marketing, Platform and Docs; Workbench is packaged as a portable surface rather than a fourth application; Neon Postgres is the fortress database and Cloudflare the operational layer; Clerk provides One Auth; Founder Ops is journey 01.
+
 ### Local working-tree update — integration-led Platform Services, 2026-12-11
 
 The marketing application now leads with connecting the applications customers already use and turning their signals into source-linked, meaningful KPIs. Customers are not required to adopt another product destination: the same Platform context and KPI definitions can serve Human Workbench, customer-owned frontends through APIs, SDKs, and events, approved AI hosts through authenticated MCP, and headless workflows.
