@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildAtlasDocuments, loadAtlasContent, loadRegister } from './atlas.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const output = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'generated', 'docs.json')
@@ -9,7 +10,9 @@ function titleOf(markdown, fallback) {
   return markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || fallback
 }
 
-const documents = []
+// The atlas comes first: its overview is the Docs landing page. Its repository
+// facts are recomputed from the tree being built.
+const documents = buildAtlasDocuments({ root, content: loadAtlasContent(root), register: loadRegister(root) })
 const adrDirectory = join(root, 'docs', 'canonical', 'adr')
 for (const file of readdirSync(adrDirectory).filter(name => name.endsWith('.md')).sort()) {
   const body = readFileSync(join(adrDirectory, file), 'utf8')
