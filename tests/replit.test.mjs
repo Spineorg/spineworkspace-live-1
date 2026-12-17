@@ -16,7 +16,7 @@ const marketingReact = marketingRequire('react')
 const { renderToStaticMarkup } = marketingRequire('react-dom/server')
 const { MemoryRouter } = marketingRequire('react-router')
 const reactPlugin = marketingRequire('@vitejs/plugin-react')
-const { createServer } = marketingRequire('vite')
+const { createServer, preview } = marketingRequire('vite')
 const bindingPath = join(root, 'apps/platform/contracts/marketplace-bindings')
 const sha256 = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
 const readSnapshot = (directory, filename) => JSON.parse(readFileSync(join(directory, filename), 'utf8'))
@@ -173,6 +173,123 @@ test('Marketing shows unavailable Platform and Workspace cards without links', a
       assert.doesNotMatch(html, /<a\b[^>]*class="app-entry-card/)
       assert.doesNotMatch(html, /class="app-entry-action"/)
     }, { renderReact: true })
+  }
+})
+
+test('production builds keep nested assets and direct routes under each preview prefix', { timeout: 300_000 }, async () => {
+  const build = spawnSync('npx', [
+    '--yes',
+    '--package=node@22',
+    '--package=pnpm@9.15.9',
+    '-c',
+    'PLATFORM_DEV_BASE=/__preview/platform/ pnpm --filter @spineworkspace/platform build && WORKSPACE_DEV_BASE=/__preview/workspace/ pnpm --filter @spineworkspace/workbench-ui build',
+  ], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 240_000,
+    maxBuffer: 10 * 1024 * 1024,
+  })
+  assert.equal(build.status, 0, `Production builds failed:\n${build.stdout}\n${build.stderr}`)
+
+  const servers = []
+  try {
+    for (const [app, basePath, baseVariable, title, deepRoute, configFile] of [
+      ['Platform', '/__preview/platform/', 'PLATFORM_DEV_BASE', 'Spine Intelligence Platform', '#/platform/module-index', 'apps/platform/vite.config.cjs'],
+      ['Workspace', '/__preview/workspace/', 'WORKSPACE_DEV_BASE', 'Spine Workspace', '#/customer-zero', 'packages/workbench-ui/vite.config.ts'],
+    ]) {
+      const previousBase = process.env[baseVariable]
+      process.env[baseVariable] = basePath
+      let server
+      try {
+        server = await preview({
+          root: join(root, app === 'Platform' ? 'apps/platform' : 'packages/workbench-ui'),
+          configFile: join(root, configFile),
+          preview: { host: '127.0.0.1', port: 0, strictPort: true },
+        })
+      } finally {
+        if (previousBase === undefined) delete process.env[baseVariable]
+        else process.env[baseVariable] = previousBase
+      }
+      servers.push(server)
+
+      const address = server.httpServer.address()
+      assert.ok(address && typeof address === 'object', `${app} production preview should listen on an assigned port`)
+      const origin = `http://127.0.0.1:${address.port}`
+      const appUrl = new URL(basePath, origin)
+      const page = await fetch(appUrl)
+      assert.equal(page.status, 200, `${app} production page returned ${page.status}`)
+      assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} page should be HTML`)
+      const html = await page.text()
+      assert.match(html, new RegExp(`<title>${title}</title>`), `${app} production document should retain its title`)
+
+      const references = [...html.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="([^"]+)"[^>]*>/gi)]
+        .map((match) => match[1])
+      assert.ok(references.some((reference) => reference.endsWith('.js')), `${app} should emit a JavaScript entry asset`)
+      assert.ok(references.some((reference) => reference.endsWith('.css')), `${app} should emit a stylesheet`)
+      assert.ok(references.some((reference) => reference.includes('icons/icon-192.png')), `${app} should emit its nested icon`)
+
+      const stylesheets = []
+      let manifest
+      for (const reference of references) {
+        const assetUrl = new URL(reference, appUrl)
+        assert.ok(assetUrl.pathname.startsWith(basePath), `${app} asset ${reference} should stay beneath ${basePath}`)
+        const asset = await fetch(assetUrl)
+        assert.equal(asset.status, 200, `${app} asset ${assetUrl.pathname} returned ${asset.status}`)
+        const contentType = asset.headers.get('content-type') ?? ''
+        assert.doesNotMatch(contentType, /text\/html/i, `${app} asset ${assetUrl.pathname} should not fall back to HTML`)
+        if (assetUrl.pathname.endsWith('.js')) assert.match(contentType, /javascript/i, `${app} entry asset should remain JavaScript`)
+        if (assetUrl.pathname.endsWith('.css')) {
+          assert.match(contentType, /text\/css/i, `${app} stylesheet should remain CSS`)
+          stylesheets.push({ response: asset, url: assetUrl })
+        }
+        if (assetUrl.pathname.endsWith('.webmanifest')) manifest = await asset.json()
+      }
+
+      assert.ok(manifest, `${app} should expose its production web manifest`)
+      const manifestUrl = new URL('manifest.webmanifest', appUrl)
+      const startUrl = new URL(manifest.start_url, manifestUrl)
+      assert.ok(startUrl.pathname.startsWith(basePath), `${app} manifest start URL should stay beneath ${basePath}`)
+      const manifestStartPage = await fetch(startUrl)
+      assert.equal(manifestStartPage.status, 200, `${app} manifest start URL returned ${manifestStartPage.status}`)
+      assert.match(manifestStartPage.headers.get('content-type') ?? '', /text\/html/i, `${app} manifest start URL should return the app document`)
+      assert.match(await manifestStartPage.text(), new RegExp(`<title>${title}</title>`), `${app} manifest start URL should load its app`)
+
+      for (const reference of manifest.icons.map((icon) => icon.src)) {
+        const assetUrl = new URL(reference, manifestUrl)
+        assert.ok(assetUrl.pathname.startsWith(basePath), `${app} manifest resource ${reference} should stay beneath ${basePath}`)
+        const asset = await fetch(assetUrl)
+        assert.equal(asset.status, 200, `${app} manifest resource ${assetUrl.pathname} returned ${asset.status}`)
+        assert.doesNotMatch(asset.headers.get('content-type') ?? '', /text\/html/i, `${app} manifest resource ${assetUrl.pathname} should not fall back to HTML`)
+      }
+
+      const serviceWorkerUrl = new URL('sw.js', appUrl)
+      assert.ok(serviceWorkerUrl.pathname.startsWith(basePath), `${app} service worker should stay beneath ${basePath}`)
+      const serviceWorker = await fetch(serviceWorkerUrl)
+      assert.equal(serviceWorker.status, 200, `${app} service worker returned ${serviceWorker.status}`)
+      assert.match(serviceWorker.headers.get('content-type') ?? '', /javascript/i, `${app} service worker should remain JavaScript`)
+
+      for (const { response, url } of stylesheets) {
+        const css = await response.text()
+        const nestedAssets = [...css.matchAll(/url\((?:"|')?([^)"']+)(?:"|')?\)/g)]
+          .map((match) => match[1])
+          .filter((reference) => !/^(?:data:|https?:)/i.test(reference))
+        assert.ok(nestedAssets.length > 0, `${app} stylesheet should include nested assets`)
+        for (const reference of nestedAssets) {
+          const assetUrl = new URL(reference, url)
+          assert.ok(assetUrl.pathname.startsWith(basePath), `${app} nested asset ${reference} should stay beneath ${basePath}`)
+          const asset = await fetch(assetUrl)
+          assert.equal(asset.status, 200, `${app} nested asset ${assetUrl.pathname} returned ${asset.status}`)
+          assert.doesNotMatch(asset.headers.get('content-type') ?? '', /text\/html/i, `${app} nested asset ${assetUrl.pathname} should not fall back to HTML`)
+        }
+      }
+
+      const refreshedPage = await fetch(new URL(`${basePath}${deepRoute}`, origin))
+      assert.equal(refreshedPage.status, 200, `${app} direct route refresh returned ${refreshedPage.status}`)
+      assert.match(refreshedPage.headers.get('content-type') ?? '', /text\/html/i, `${app} direct route refresh should return HTML`)
+      assert.match(await refreshedPage.text(), new RegExp(`<title>${title}</title>`), `${app} direct route refresh should return its app document`)
+    }
+  } finally {
+    await Promise.all(servers.map((server) => server.close()))
   }
 })
 
