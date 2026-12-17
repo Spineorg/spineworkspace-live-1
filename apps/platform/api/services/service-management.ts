@@ -46,7 +46,7 @@ const applicationManifests: Record<string, ServiceManifest> = {
   platform: { name: "platform", owner: "Platform Experience", contract: "platform-api.v1", version: "workspace", entry: "apps/platform/api/boot.ts", health: "/health", readiness: "/health/ready" },
   marketing: { name: "marketing", owner: "Product Experience", contract: "static-web.v1", version: "workspace", entry: "apps/marketing", health: "/", readiness: "/" },
   workbench: { name: "workbench", owner: "Product Experience", contract: "workbench-projection.v1", version: "workspace", entry: "packages/workbench-ui", health: "/", readiness: "/" },
-  "service-management": { name: "service-management", owner: "Platform Operations", contract: "service-management-control-plane.v1", version: "workspace", entry: "apps/service-management/api/boot.ts", health: "/health", readiness: "/health/ready" },
+  "service-management": { name: "service-management", owner: "Platform Operations", contract: "service-management-api.v1", version: "workspace", entry: "apps/service-management", health: "/", readiness: "/" },
   database: { name: "database", owner: "Data Platform", contract: "mysql.v8.4", version: "8.4", entry: "infra/docker/docker-compose.prod.yml" },
 };
 

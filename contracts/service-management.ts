@@ -18,7 +18,7 @@ export type ServiceBlueprint = {
   version: string
   health: string | null
   readiness: string | null
-  source: 'service_manifest' | 'application_manifest' | 'deployment_manifest'
+  source: 'service_manifest' | 'application_manifest' | 'deployment_manifest' | 'wrangler_manifest'
   dependencies: ServiceDependency[]
 }
 
@@ -41,10 +41,17 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     dependencies: [{ serviceId: 'platform', relationship: 'context', detail: 'Organization memory and Customer Zero projections' }],
   },
   'service-management': {
-    kind: 'application', layer: 'Experience', description: 'Standalone Service Management control plane for inventory, runners, Cloudflare plans, and model delegation.', packageName: 'spine-service-management', port: 3000,
-    contract: 'service-management-control-plane.v1', version: 'workspace', health: '/health', readiness: '/health/ready', source: 'application_manifest',
+    kind: 'application', layer: 'Experience', description: 'Standalone 10-screen Service Management control-plane UI published on Cloudflare Pages.', packageName: '@spineworkspace/service-management-app', port: 3010,
+    contract: 'service-management-api.v1', version: 'workspace', health: '/', readiness: '/', source: 'application_manifest',
     dependencies: [
+      { serviceId: 'service-management-api', relationship: 'runtime', detail: '16-route Service Management Worker API (service-management-api.v1)' },
       { serviceId: 'platform', relationship: 'runtime', detail: 'Shared Platform operational and governance contracts' },
+    ],
+  },
+  'service-management-api': {
+    kind: 'microservice', layer: 'Infrastructure', description: 'Service Management control-plane API Worker on Hyperdrive and Infisical (service-management-api.v1).', packageName: '@spineworkspace/service-management-api', port: 8787,
+    contract: 'service-management-api.v1', version: '0.1.0', health: '/health', readiness: '/health/ready', source: 'service_manifest',
+    dependencies: [
       { serviceId: 'gateway', relationship: 'runtime', detail: 'SPINE_GATEWAY_URL observation target' },
     ],
   },

@@ -1,12 +1,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import devServer from "@hono/vite-dev-server";
+import path from "node:path";
 
 export default defineConfig({
-  plugins: [
-    react(),
-    devServer({ entry: "api/boot.ts", exclude: [/^\/(?!api\/).*$/] }),
-  ],
-  server: { host: "0.0.0.0", port: 3000, allowedHosts: ["3000.proxy.internal"] },
-  build: { outDir: "dist/public" },
+  plugins: [react()],
+  resolve: { alias: { "@contracts": path.resolve(__dirname, "../../contracts") } },
+  server: { port: 3010 },
+  preview: { port: 3010 },
+  build: { outDir: "dist" },
 });
