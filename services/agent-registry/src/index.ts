@@ -15,6 +15,11 @@ import {
   parseSpineAgentContract,
   type SpineAgentContract,
 } from "../../../packages/types/src/agent-contract";
+import {
+  agentRegistry as canonicalAgentRegistry,
+  publicToolNames as canonicalPublicToolNames,
+  type AgentDefinition,
+} from "../../../packages/agents/src/registry";
 
 interface Env {
   DB: D1Database;
@@ -56,7 +61,7 @@ function seedContract(
       tenantId === "default" ? `agent:${agent.agent_id}` : `agent:${tenantId}:${agent.agent_id}`,
     risk_policy: "governed-execution",
     lifecycle_status: "active",
-    policy_version: "2026-11-13",
+    policy_version: "2026-12-17",
   };
 }
 
@@ -89,132 +94,34 @@ function mapAgentType(type: string): string {
   return type; // e.g. system, external
 }
 
-// ─── Default Agents ────────────────────────────────────────────────────────
+function familyToAgentType(family: AgentDefinition["family"]): Agent["agent_type"] {
+  if (family === "coordinator") return "twin";
+  if (family === "domain") return "cognition";
+  return "governance";
+}
 
-const DEFAULT_AGENTS: Omit<Agent, "id" | "tenant_id" | "created_at" | "updated_at">[] = [
-  {
-    agent_id: "triage-bot",
-    agent_type: "triage",
-    name: "Triage Bot",
-    description: "External AI gateway. Sole writer to org_memory. Manages API keys.",
+// ─── Canonical Agents (sourced from packages/agents/src/registry.ts) ───────
+
+const DEFAULT_AGENTS: Omit<Agent, "id" | "tenant_id" | "created_at" | "updated_at">[] =
+  canonicalAgentRegistry.map((agent) => ({
+    agent_id: agent.id,
+    agent_type: familyToAgentType(agent.family),
+    name: agent.name,
+    description: `Canonical ${agent.family} agent (${agent.autonomy}..${agent.maxAutonomy}) bound to ${agent.skills.length} skills and ${agent.allowedTools.length} ratified MCP tools.`,
     status: "active",
-    capabilities: [
-      "read_org_memory",
-      "write_org_memory",
-      "classify_content",
-      "manage_api_keys",
-      "enforce_governance",
-    ],
+    capabilities: [...agent.allowedTools],
     config: {
-      auto_approve_threshold: 0.85,
-      classification_model: "gemini-pro",
-      max_requests_per_minute: 100,
+      family: agent.family,
+      autonomy: agent.autonomy,
+      maxAutonomy: agent.maxAutonomy,
+      routes: [...agent.routes],
+      operations: [...agent.operations],
+      skills: [...agent.skills],
+      selfApprovalBlocked: true,
+      canonicalSource: "packages/agents/src/registry.ts",
     },
     last_heartbeat: new Date().toISOString(),
-  },
-  {
-    agent_id: "twin",
-    agent_type: "twin",
-    name: "Twin",
-    description: "AI reasoning engine. Generates proposals, insights, and recommendations.",
-    status: "active",
-    capabilities: [
-      "read_org_memory",
-      "read_personal_memory",
-      "read_conversational_memory",
-      "generate_proposals",
-      "generate_insights",
-      "assemble_context",
-    ],
-    config: {
-      model: "mimo-v2.5-pro",
-      max_tokens: 4096,
-      temperature: 0.7,
-    },
-    last_heartbeat: new Date().toISOString(),
-  },
-  {
-    agent_id: "hermes",
-    agent_type: "hermes",
-    name: "Hermes",
-    description: "Skill-based reasoning engine. Orchestrates skills and model routing.",
-    status: "active",
-    capabilities: ["read_org_memory", "skill_reasoning", "model_orchestration", "context_assembly"],
-    config: {
-      skill_registry_size: 148,
-      loaded_skills: 116,
-      model_routing: "adaptive",
-    },
-    last_heartbeat: new Date().toISOString(),
-  },
-  {
-    agent_id: "system",
-    agent_type: "system",
-    name: "System Agent",
-    description: "Internal system agent for automated tasks and maintenance.",
-    status: "active",
-    capabilities: ["read_org_memory", "write_org_memory", "system_maintenance", "health_checks"],
-    config: {
-      heartbeat_interval_ms: 30000,
-      health_check_interval_ms: 60000,
-    },
-    last_heartbeat: new Date().toISOString(),
-  },
-  {
-    agent_id: "context-assembly-agent",
-    agent_type: "cognition",
-    name: "Context Assembly Agent",
-    description:
-      "Compiles cross-tool context from Spine Fabric via local OmniRoute (http://localhost:20128/api/mcp/stream).",
-    status: "active",
-    capabilities: ["read_org_memory", "assemble_context", "omniroute_stream", "entity_signals"],
-    config: {
-      omniroute_mcp_stream: "http://localhost:20128/api/mcp/stream",
-      omniroute_mcp_sse: "http://localhost:20128/api/mcp/sse",
-    },
-    last_heartbeat: new Date().toISOString(),
-  },
-  {
-    agent_id: "code-refactor-agent",
-    agent_type: "system",
-    name: "Code Refactoring Agent",
-    description:
-      "Monorepo code auditing, TypeScript typing, and architectural alignment specialist.",
-    status: "active",
-    capabilities: ["code_audit", "typescript_verification", "architecture_alignment"],
-    config: {
-      target_workspace: ".",
-    },
-    last_heartbeat: new Date().toISOString(),
-  },
-  {
-    agent_id: "governance-audit-agent",
-    agent_type: "governance",
-    name: "Governance Audit Agent",
-    description:
-      "Enforces 25 STOP-SHIP rules, Fortress DB logging, and EU AI Act compliance checks.",
-    status: "active",
-    capabilities: ["enforce_governance", "fortress_audit", "stop_ship_eval"],
-    config: {
-      fail_closed: true,
-      strict_mode: true,
-    },
-    last_heartbeat: new Date().toISOString(),
-  },
-  {
-    agent_id: "pipeline-reconciliation-agent",
-    agent_type: "system",
-    name: "Pipeline Reconciliation Agent",
-    description:
-      "Verifies source system write-backs, provider receipts, and async outbox reconciliation.",
-    status: "active",
-    capabilities: ["outbox_reconciliation", "provider_receipt_verify", "spine_sync"],
-    config: {
-      reconciliation_interval_ms: 10000,
-    },
-    last_heartbeat: new Date().toISOString(),
-  },
-];
+  }));
 
 // ─── Worker ────────────────────────────────────────────────────────────────
 
@@ -236,6 +143,42 @@ export default {
     }
 
     try {
+      // Canonical 12-agent parity endpoints (ADR twin-agent-federation)
+      if (path === "/api/agents/canonical" && request.method === "GET") {
+        return new Response(
+          JSON.stringify({
+            version: "spine-agents-canonical.v1",
+            source: "packages/agents/src/registry.ts",
+            observation: "declared_only",
+            ratifiedPublicToolsCount: canonicalPublicToolNames.length,
+            selfApprovalBlocked: true,
+            totalAgents: canonicalAgentRegistry.length,
+            agents: canonicalAgentRegistry,
+          }),
+          { headers }
+        );
+      }
+
+      if (path.match(/^\/api\/agents\/canonical\/[^/]+$/) && request.method === "GET") {
+        const agentId = path.split("/").pop()!;
+        const agent = canonicalAgentRegistry.find((item) => item.id === agentId);
+        if (!agent) {
+          return new Response(
+            JSON.stringify({ error: "unregistered_agent", agent_id: agentId }),
+            { status: 404, headers }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            version: "spine-agents-canonical.v1",
+            source: "packages/agents/src/registry.ts",
+            selfApprovalBlocked: true,
+            agent,
+          }),
+          { headers }
+        );
+      }
+
       // Route to appropriate handler
       if (path === "/api/agents" && request.method === "GET") {
         return await handleListAgents(request, env, headers);
