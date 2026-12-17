@@ -87,11 +87,15 @@ Recovered on `feat/source-recovery-20261213` from `/Users/nirmal/Github/spinewor
 
 **Three loops.**
 
-1. **Inbound:** identity and tenant scope → discovery → Schema AI alignment → sync/webhooks/change capture → eight-stage normalization → canonical writer → Fabric revision → KPI coverage → authorized projections.
+1. **Inbound:** identity and tenant scope → **host discovery of already-connected tools** → consent and binding by reference → Schema AI alignment → sync/webhooks/change capture → eight-stage normalization → canonical writer → Fabric revision → KPI coverage → authorized projections.
 2. **Outbound:** intent → capability resolution → owning host and binding → frozen plan and hash → human approval → dispatch → independent readback → reconciliation → Bridge capture → refreshed Fabric and views.
 3. **Institutional memory:** observations/decisions/executions → intake → classification → evidence and confidence validation → governed promotion → personal/work/organization/AI boundaries → continuity graph and decay → richer context assembly.
 
+**Agent estate:** Twin is the coordinator, not the whole intelligence layer. Domain agents (Renewal, ChurnShield, SuccessPilot, DealDesk, TemplateForge) carry domain judgment. Specialized and platform agents (Schema AI extraction and mapping, Connector Audit, Evidence, VaultGuard, DataSentinel, ArchitectIQ, Marketplace Onboarding, triage) perform bounded work. The registry caps each at `read`, `propose` or `governed-act`; no agent writes canonical truth or executes without the approval chain.
+
 **Evidence states stay separate:** declared, observed, executed, read back, reconciled. A provider acknowledgement is not reconciliation. A sample screen is not live data.
+
+**Intelligence composition.** Twin is the person's coordinator, not the only agent. Twelve agents are registered in three families: one coordinator (Twin), five domain agents (Renewal, ChurnShield, SuccessPilot, DealDesk, TemplateForge), and six specialized agents (Connector Audit, Evidence, VaultGuard, DataSentinel, ArchitectIQ, Marketplace Onboarding). One registry defines family, autonomy, allowed tools, routes, operations and skills. Autonomy is `read` → `propose` → `governed-act`; no agent approves its own proposal.
 
 **MCP edges:** Spine Network MCP (29 public tools, 5 private continuity operations) and IW Continuity MCP. They expose the runtime; they are not the runtime.
 
@@ -106,8 +110,8 @@ Recovered on `feat/source-recovery-20261213` from `/Users/nirmal/Github/spinewor
 | 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity and Schema AI exist | Host data becomes a validated canonical revision without manual mapping |
 | 5 | Memory fabric: Postgres, D1, R2, DO, KV, Queues, Workflows, Vectorize | D1 continuity and R2 contracts; MySQL frozen; Postgres baseline pending | Record, artifact and memory item persist with exact revision and evidence |
 | 6 | Entity360, KPI dependencies, deterministic evaluation, role projections | Spine-schema evaluators, projection engine, Entity360 contracts | New coverage activates applicable KPIs automatically |
-| 7 | models.dev, agent and skill registries, agent runtime | models.dev, agent registry and agent runtime exist | Authorized delegation returns a real response and scoped run |
-| 8 | Agentic Home surface | Inside Platform; no separate app by decision | Consumes shared registries without duplicating them |
+| 7 | models.dev, agent and skill registries, agent runtime | models.dev, agent registry and agent runtime exist in source | Twin delegates to a domain or specialized agent and the scoped run returns a real response within its autonomy cap |
+| 8 | Agentic Home surface | Inside Platform; no separate application is declared | Consumes shared registries without duplicating them |
 | 9 | Spine Network MCP, continuity edge, cross-host routing, approval and reconciliation | 29 tools and continuity exchange exist | Host A uses Host B's capability without credential transfer, then readback |
 | 10 | Adaptive Workbench, role/domain solutions | `packages/workbench-ui`; Founder Ops first | Same entity and KPI correct for two roles |
 | 11 | Onboarding, billing, entitlements, migrations, observability, RLS, recovery | Billing routes, release gates, freeze policy | Customer Zero completes the full loop before external production |
