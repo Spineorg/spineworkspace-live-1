@@ -8,10 +8,10 @@ This ledger records the consolidation of the Spine Platform and Workbench into o
 
 > **Superseded 2026-12-13:** release authority and runtime allocation are governed by [ADR-2026-12-13-01](canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md). GitHub is the only release authority; the Bitbucket cutover and the standalone Service Management application are retired.
 
-- Target repository: `SpineInnovTech/spineworkspace-live-1`.
-- Original recovery source: `SpineInnovTech/spineworkspace-live`.
+- Target repository: `Spineorg/spineworkspace-live-1`.
+- Original recovery source: `Spineorg/spineworkspace-live`.
 - Product repositories and the platform repository remain separate.
-- The standalone Service Management application remains a separate application and publish target; it is not absorbed into the Platform kernel.
+- Platform owns the Service Management implementation (`apps/platform/src/service-management`) and shows it in the Services module at `#/platform/services`. `packages/service-management-ui` is a portable thin wrapper that keeps its own publish target and Clerk entry, and the control-plane API stays the separate `services/service-management-api` Worker; neither is absorbed into the Platform kernel. The Console's earlier Service Management page, whose panels were ported into these screens, is retired (`tests/consolidation.test.mjs`).
 - No force-push, production deployment, live-provider activation, payment collection, subscription activation, or canonical promotion is authorized by this ledger.
 - Replit state is not merged or reconciled while the Replit connection is unavailable.
 

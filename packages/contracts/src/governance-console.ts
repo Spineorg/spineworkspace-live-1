@@ -1,6 +1,6 @@
 import { parseApprovalOutcome, type ApprovalOutcome } from "./approval-workflow";
 // Bundle only the dependency-free Fabric vocabulary, not its private runtime.
-import { isGovernanceDecisionOutcome, type GovernanceDecisionOutcome } from "../../capability/src/governance-outcomes";
+import { isGovernanceDecisionOutcome, type GovernanceDecisionOutcome } from "@spineworkspace/types/governance-outcomes";
 
 export const GOVERNANCE_CONSOLE_VIEWS = ["activity", "executions", "audit", "traces", "observability", "policies"] as const;
 export type GovernanceConsoleView = typeof GOVERNANCE_CONSOLE_VIEWS[number];

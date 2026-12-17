@@ -1,6 +1,6 @@
 # Repository document to Platform and MCP
 
-This non-production flow reads a committed synthetic document from the authorized `SpineInnovTech/spineworkspace-live-1` checkout. It exercises the actual Platform routes, current-authority dependency, persistent fixture adapter, Node MCP HTTP server, official MCP SDK and first-party Workbench client. A separate headless Chromium test renders the actual Knowledge panel. Identity, approval custody and membership are fixtures; these results do not establish an external identity or live provider connection.
+This non-production flow reads a committed synthetic document from the authorized `Spineorg/spineworkspace-live-1` checkout. It exercises the actual Platform routes, current-authority dependency, persistent fixture adapter, Node MCP HTTP server, official MCP SDK and first-party Workbench client. A separate headless Chromium test renders the actual Knowledge panel. Identity, approval custody and membership are fixtures; these results do not establish an external identity or live provider connection.
 
 ## Source and authority
 

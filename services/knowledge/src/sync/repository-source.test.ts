@@ -74,7 +74,7 @@ describe("local repository knowledge source", () => {
     await expect(createRepositorySource(realConfig)).rejects.toThrow("repository_identity_mismatch");
     await expect(createRepositorySource(config(f.path, sha) as never)).rejects.toThrow("repository_config_invalid");
     await expect(createSyntheticRepositorySource(config(f.path, sha, { expectedHeadSha: "a".repeat(40) }))).rejects.toThrow("repository_head_mismatch");
-    git(f.path, "remote", "set-url", "origin", "https://github.com/SpineInnovTech/spineworkspace-live.git");
+    git(f.path, "remote", "set-url", "origin", "https://github.com/Spineorg/spineworkspace-live.git");
     await expect(createRepositorySource(realConfig)).rejects.toThrow("repository_identity_mismatch");
     await expect(createSyntheticRepositorySource(config(f.path, sha))).rejects.toThrow("repository_identity_mismatch");
   });

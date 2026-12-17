@@ -13,7 +13,7 @@ const baseInput: KimiHostObservationInput = {
   sourceRevision: "blob_test_123",
   planHash: "sha256:placeholder",
   readback: "matched",
-  evidenceRefs: ["https://github.com/SpineInnovTech/spineworkspace-live-1/blob/main/docs/host-tests/kimi-workbench-fixture.md"],
+  evidenceRefs: ["https://github.com/Spineorg/spineworkspace-live-1/blob/main/docs/host-tests/kimi-workbench-fixture.md"],
 };
 
 beforeEach(() => {

@@ -100,7 +100,7 @@ export function createKnowledgeDeliveryRoutes(options: KnowledgeDeliveryRouteOpt
       if (!registration.synchronizerActorIds.includes(github.actorId) || !await options.authorizeActor(registration.source, github.actorId)) return c.json({ error: 'repository_sync_forbidden' }, 403)
       const snapshot = await registration.getSnapshot(request.data.headSha)
       if (snapshot.manifest.repository !== github.repositoryFullName || !['pinned-commit', github.ref].includes(snapshot.manifest.refSelector) ||
-        (snapshot.manifest.mode === 'verified_local_repository' && (github.repositoryId !== 1490594429 || github.repositoryFullName !== 'SpineInnovTech/spineworkspace-live-1'))) return c.json({ error: 'knowledge_webhook_binding_mismatch' }, 403)
+        (snapshot.manifest.mode === 'verified_local_repository' && (github.repositoryId !== 1490594429 || github.repositoryFullName !== 'Spineorg/spineworkspace-live-1'))) return c.json({ error: 'knowledge_webhook_binding_mismatch' }, 403)
       const payload = await prepareKnowledgeDelivery(registration, github.actorId, request.data, snapshot)
       if (!await options.authorizeActor(registration.source, github.actorId)) return c.json({ error: 'repository_sync_forbidden' }, 403)
       const job = await enqueue(payload)

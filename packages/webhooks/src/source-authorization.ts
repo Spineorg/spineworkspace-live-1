@@ -1,0 +1,349 @@
+/**
+ * Source authorization — fail closed.
+ *
+ * The previous behaviour across the estate was "verify the signature if a secret
+ * happens to be configured". That means an unset secret silently turns an
+ * endpoint into an open write door. Here, a source that cannot prove itself is
+ * rejected, and the rejection is recorded without persisting the payload.
+ */
+
+import type {
+  HmacAuthDescriptor,
+  IngressAuthDescriptor,
+  IngressSourceDescriptor,
+  SourceAuthorizationDecision,
+} from "./contracts";
+
+export interface AuthorizeSourceInput {
+  descriptor?: IngressSourceDescriptor;
+  raw_body: string;
+  headers: Record<string, string>;
+  method: string;
+  url: string;
+  environment: string;
+  resolveSecret: (ref: string) => Promise<string | undefined>;
+}
+
+function readHeader(headers: Record<string, string>, name: string): string | undefined {
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) return value;
+  }
+  return undefined;
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
+
+async function hmac(
+  secret: string,
+  payload: string,
+  encoding: "hex" | "base64"
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  const bytes = new Uint8Array(digest);
+  if (encoding === "base64") {
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  }
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function withinTolerance(timestamp: string | undefined, toleranceSeconds: number): boolean {
+  if (!timestamp) return false;
+  const presentedAt = Number(timestamp);
+  if (!Number.isFinite(presentedAt)) return false;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  return Math.abs(nowSeconds - presentedAt) <= toleranceSeconds;
+}
+
+function buildSignedPayload(
+  descriptor: HmacAuthDescriptor,
+  input: AuthorizeSourceInput,
+  timestamp: string | undefined
+): string | null {
+  switch (descriptor.signed_payload) {
+    case "body":
+      return input.raw_body;
+    case "timestamp.body":
+      return timestamp ? `${timestamp}.${input.raw_body}` : null;
+    case "method.url.body.timestamp":
+      return timestamp ? `${input.method}${input.url}${input.raw_body}${timestamp}` : null;
+    default:
+      return null;
+  }
+}
+
+type SchemeResult = { ok: true } | { ok: false; reason: SourceAuthorizationDecision };
+
+async function verifyScheme(
+  auth: IngressAuthDescriptor,
+  input: AuthorizeSourceInput
+): Promise<SchemeResult> {
+  if (auth.mode === "none") {
+    if (auth.allow_unauthenticated !== true) {
+      return {
+        ok: false,
+        reason: {
+          authorized: false,
+          reason_code: "unauthorized_source",
+          reason_detail:
+            "Source declares no credential and has not been explicitly allowed as unauthenticated.",
+        },
+      };
+    }
+    if (input.environment === "production") {
+      return {
+        ok: false,
+        reason: {
+          authorized: false,
+          reason_code: "unauthorized_source",
+          reason_detail: "Unauthenticated sources are never accepted in production.",
+        },
+      };
+    }
+    return { ok: true };
+  }
+
+  const presented = readHeader(input.headers, auth.header);
+  if (!presented) {
+    return {
+      ok: false,
+      reason: {
+        authorized: false,
+        reason_code: "signature_missing",
+        reason_detail: `Missing credential header "${auth.header}".`,
+      },
+    };
+  }
+
+  const secret = await input.resolveSecret(auth.secret_ref);
+  if (!secret) {
+    return {
+      ok: false,
+      reason: {
+        authorized: false,
+        reason_code: "secret_unavailable",
+        reason_detail: `Credential "${auth.secret_ref}" is not configured; the source cannot be verified.`,
+      },
+    };
+  }
+
+  if (auth.mode === "shared_secret") {
+    const provided = presented.replace(/^Bearer\s+/i, "").trim();
+    return timingSafeEqual(provided, secret)
+      ? { ok: true }
+      : {
+          ok: false,
+          reason: {
+            authorized: false,
+            reason_code: "signature_invalid",
+            reason_detail: "Shared secret did not match.",
+          },
+        };
+  }
+
+  if (auth.mode === "stripe_signature") {
+    const parts = presented.split(",");
+    const timestamp = parts.find((part) => part.startsWith("t="))?.slice(2);
+    const signature = parts.find((part) => part.startsWith("v1="))?.slice(3);
+    if (!timestamp || !signature) {
+      return {
+        ok: false,
+        reason: {
+          authorized: false,
+          reason_code: "signature_missing",
+          reason_detail: "Stripe signature header is missing its timestamp or v1 component.",
+        },
+      };
+    }
+    if (!withinTolerance(timestamp, auth.tolerance_seconds ?? 300)) {
+      return {
+        ok: false,
+        reason: {
+          authorized: false,
+          reason_code: "signature_invalid",
+          reason_detail: "Signature timestamp is outside the accepted window.",
+        },
+      };
+    }
+    const expected = await hmac(secret, `${timestamp}.${input.raw_body}`, "hex");
+    return timingSafeEqual(expected, signature.trim().toLowerCase())
+      ? { ok: true }
+      : {
+          ok: false,
+          reason: {
+            authorized: false,
+            reason_code: "signature_invalid",
+            reason_detail: "Signature did not match the request body.",
+          },
+        };
+  }
+
+  if (auth.mode === "slack_signature") {
+    const timestamp = readHeader(input.headers, auth.timestamp_header);
+    if (!timestamp) {
+      return {
+        ok: false,
+        reason: {
+          authorized: false,
+          reason_code: "signature_missing",
+          reason_detail: `Missing timestamp header "${auth.timestamp_header}".`,
+        },
+      };
+    }
+    if (!withinTolerance(timestamp, auth.tolerance_seconds ?? 300)) {
+      return {
+        ok: false,
+        reason: {
+          authorized: false,
+          reason_code: "signature_invalid",
+          reason_detail: "Signature timestamp is outside the accepted window.",
+        },
+      };
+    }
+    const expected = `v0=${await hmac(secret, `v0:${timestamp}:${input.raw_body}`, "hex")}`;
+    return timingSafeEqual(expected, presented.trim())
+      ? { ok: true }
+      : {
+          ok: false,
+          reason: {
+            authorized: false,
+            reason_code: "signature_invalid",
+            reason_detail: "Signature did not match the request body.",
+          },
+        };
+  }
+
+  const timestamp = auth.timestamp_header
+    ? readHeader(input.headers, auth.timestamp_header)
+    : undefined;
+
+  if (auth.signed_payload !== "body" && !timestamp) {
+    return {
+      ok: false,
+      reason: {
+        authorized: false,
+        reason_code: "signature_missing",
+        reason_detail: `Missing timestamp header "${auth.timestamp_header ?? "unknown"}".`,
+      },
+    };
+  }
+
+  if (timestamp && !withinTolerance(timestamp, auth.tolerance_seconds ?? 300)) {
+    return {
+      ok: false,
+      reason: {
+        authorized: false,
+        reason_code: "signature_invalid",
+        reason_detail: "Signature timestamp is outside the accepted window.",
+      },
+    };
+  }
+
+  const signedPayload = buildSignedPayload(auth, input, timestamp);
+  if (signedPayload === null) {
+    return {
+      ok: false,
+      reason: {
+        authorized: false,
+        reason_code: "signature_missing",
+        reason_detail: "Signature could not be reconstructed from the request.",
+      },
+    };
+  }
+
+  const expected = await hmac(secret, signedPayload, auth.encoding);
+  const provided = auth.signature_prefix
+    ? presented.startsWith(auth.signature_prefix)
+      ? presented.slice(auth.signature_prefix.length)
+      : presented
+    : presented;
+
+  const matches =
+    auth.encoding === "hex"
+      ? timingSafeEqual(expected.toLowerCase(), provided.trim().toLowerCase())
+      : timingSafeEqual(expected, provided.trim());
+
+  return matches
+    ? { ok: true }
+    : {
+        ok: false,
+        reason: {
+          authorized: false,
+          reason_code: "signature_invalid",
+          reason_detail: "Signature did not match the request body.",
+        },
+      };
+}
+
+export async function authorizeSource(
+  input: AuthorizeSourceInput
+): Promise<SourceAuthorizationDecision> {
+  const { descriptor } = input;
+
+  if (!descriptor) {
+    return {
+      authorized: false,
+      reason_code: "source_not_registered",
+      reason_detail: "No ingress source descriptor is configured for this provider.",
+    };
+  }
+
+  if (!descriptor.enabled) {
+    return {
+      authorized: false,
+      reason_code: "source_disabled",
+      reason_detail: `Ingress source "${descriptor.provider}" is disabled by configuration.`,
+      descriptor,
+    };
+  }
+
+  const schemes = Array.isArray(descriptor.auth) ? descriptor.auth : [descriptor.auth];
+  if (schemes.length === 0) {
+    return {
+      authorized: false,
+      reason_code: "unauthorized_source",
+      reason_detail: "Source declares no credential scheme.",
+      descriptor,
+    };
+  }
+
+  // Report the most informative failure, not merely the first one. A scheme that
+  // found its header and rejected the signature tells an operator far more than
+  // a different scheme that never saw its header at all.
+  const rank: Record<string, number> = {
+    signature_invalid: 4,
+    secret_unavailable: 3,
+    signature_missing: 2,
+    unauthorized_source: 1,
+  };
+
+  let best: SourceAuthorizationDecision | undefined;
+  for (const scheme of schemes) {
+    const result = await verifyScheme(scheme, input);
+    if (result.ok) return { authorized: true, descriptor };
+    const current = result.reason;
+    if (!best || (rank[current.reason_code ?? ""] ?? 0) > (rank[best.reason_code ?? ""] ?? 0)) {
+      best = current;
+    }
+  }
+
+  return { ...(best as SourceAuthorizationDecision), descriptor };
+}

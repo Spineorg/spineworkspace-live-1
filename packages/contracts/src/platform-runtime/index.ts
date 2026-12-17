@@ -2,7 +2,7 @@
  * Shared Platform Runtime Projection & Marketplace Provenance Contract.
  *
  * Canonical contract shared across:
- * - SpineInnovTech/spineworkspace-live (apps/platform + Gateway)
+ * - Spineorg/spineworkspace-live (apps/platform + Gateway)
  * - SpineInnovTech/SpinePlatform-Figma-Wire (full Platform UI)
  * - NirmalPrinceJ/spine-marketplace (public discovery & distribution companion)
  *

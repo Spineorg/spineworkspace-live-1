@@ -18,7 +18,7 @@ export type ServiceBlueprint = {
   version: string
   health: string | null
   readiness: string | null
-  source: 'service_manifest' | 'application_manifest' | 'deployment_manifest'
+  source: 'service_manifest' | 'application_manifest' | 'deployment_manifest' | 'wrangler_manifest'
   dependencies: ServiceDependency[]
 }
 
@@ -41,7 +41,7 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     dependencies: [{ serviceId: 'platform', relationship: 'context', detail: 'Organization memory and Customer Zero projections' }],
   },
   gateway: {
-    kind: 'microservice', layer: 'Edge', description: 'Gateway proxy and public catalog observation boundary.', packageName: '@spineworkspace/gateway-service', port: 4101,
+    kind: 'microservice', layer: 'Edge', description: 'Gateway proxy and public catalog observation boundary.', packageName: '@spineworkspace/gateway', port: null,
     contract: 'spine-gateway.v1', version: 'manifest', health: '/health', readiness: '/health/ready', source: 'service_manifest', dependencies: [],
   },
   'one-auth': {
@@ -91,6 +91,15 @@ export const serviceBlueprints: Record<string, ServiceBlueprint> = {
     kind: 'infrastructure', layer: 'Infrastructure', description: 'MySQL 8.4 persistence resource used by deployment manifests.', packageName: 'mysql:8.4', port: 3306,
     contract: 'mysql.v8.4', version: '8.4', health: null, readiness: null, source: 'deployment_manifest', dependencies: [],
   },
+  'service-management': {
+    kind: 'application', layer: 'Experience', description: 'Portable Service Management surface built from the Platform implementation; an independent preview with its own Pages target, not a fourth application.', packageName: '@spineworkspace/service-management-ui', port: 3010,
+    contract: 'static-web.v1', version: 'workspace', health: '/', readiness: '/', source: 'application_manifest',
+    dependencies: [{ serviceId: 'service-management-api', relationship: 'runtime', detail: 'VITE_SERVICE_MANAGEMENT_API_URL control-plane API' }],
+  },
+  'service-management-api': {
+    kind: 'microservice', layer: 'Edge', description: 'Service Management control-plane API Worker: services, runners, topology, Cloudflare and models.dev.', packageName: '@spineworkspace/service-management-api', port: 8787,
+    contract: 'service-management-api.v1', version: 'workspace', health: '/health', readiness: '/health/ready', source: 'wrangler_manifest', dependencies: [],
+  },
 }
 
 export type DeploymentRunner = {
@@ -107,6 +116,9 @@ export type DeploymentRunner = {
 
 const deployableServiceIds = ['platform', 'marketing', 'workbench', 'gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
 const microserviceIds = ['gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']
+// The gateway is a Cloudflare Worker (services/gateway/wrangler.toml): no container or App Platform manifest runs it.
+const containerServiceIds = deployableServiceIds.filter((id) => id !== 'gateway')
+const containerMicroserviceIds = microserviceIds.filter((id) => id !== 'gateway')
 const containerBuildableIds = ['spine-guide']
 
 export const deploymentRunners: DeploymentRunner[] = [
@@ -116,9 +128,9 @@ export const deploymentRunners: DeploymentRunner[] = [
     note: 'Package development commands and default ports are declared. Running processes are not inferred. Python services are not started by pnpm.',
   },
   {
-    id: 'docker-compose-prod', label: 'Docker Compose production profile', kind: 'container', environment: 'Production / self-hosted', serviceIds: [...deployableServiceIds, 'database'],
+    id: 'docker-compose-prod', label: 'Docker Compose production profile', kind: 'container', environment: 'Production / self-hosted', serviceIds: [...containerServiceIds, 'database'],
     coverage: 'partial', evidence: 'declared', command: 'docker compose -f infra/docker/docker-compose.prod.yml up --build',
-    note: 'Includes all Node applications, eight microservices, and MySQL. spine-guide is not wired in docker-compose.prod.yml yet. Container health must be observed independently.',
+    note: 'Includes all Node applications, seven microservices, and MySQL. spine-guide is not wired in docker-compose.prod.yml yet. Container health must be observed independently.',
   },
   {
     id: 'replit-autoscale', label: 'Replit autoscale runner', kind: 'cloud_runtime', environment: 'Replit', serviceIds: ['platform'],
@@ -126,12 +138,12 @@ export const deploymentRunners: DeploymentRunner[] = [
     note: 'The current Replit deployment runs the Platform application only. Live synchronization is not observed here.',
   },
   {
-    id: 'aws-ecs-fargate', label: 'AWS ECS Fargate', kind: 'cloud_runtime', environment: 'AWS', serviceIds: microserviceIds,
+    id: 'aws-ecs-fargate', label: 'AWS ECS Fargate', kind: 'cloud_runtime', environment: 'AWS', serviceIds: containerMicroserviceIds,
     coverage: 'partial', evidence: 'declared',
-    note: 'Current Terraform declares eight microservice task definitions. The Platform application task is not included.',
+    note: 'Current Terraform declares seven microservice task definitions. The Platform application task is not included.',
   },
   {
-    id: 'digitalocean-app-platform', label: 'DigitalOcean App Platform', kind: 'cloud_runtime', environment: 'DigitalOcean', serviceIds: deployableServiceIds,
+    id: 'digitalocean-app-platform', label: 'DigitalOcean App Platform', kind: 'cloud_runtime', environment: 'DigitalOcean', serviceIds: containerServiceIds,
     coverage: 'full', evidence: 'declared',
     note: 'Application services and workers are declared; the external database is configured separately. No live runtime state is inferred.',
   },
@@ -144,6 +156,16 @@ export const deploymentRunners: DeploymentRunner[] = [
     id: 'buildx-cloud', label: 'Docker Buildx Cloud', kind: 'build_job', environment: 'Cloud build', serviceIds: [...deployableServiceIds, ...containerBuildableIds],
     coverage: 'full', evidence: 'declared',
     note: 'Build-only runner for declared image builds. spine-guide has a Dockerfile but is not verified in docker-compose.prod.yml. A completed image build does not prove an active service runner.',
+  },
+  {
+    id: 'cloudflare-workers', label: 'Cloudflare Workers', kind: 'cloud_runtime', environment: 'Cloudflare', serviceIds: [],
+    coverage: 'partial', evidence: 'declared', command: 'npx wrangler deploy',
+    note: 'Services with a wrangler.toml or wrangler.jsonc. Service Management fills this list from those files; a deployment is observed only through the Cloudflare inventory.',
+  },
+  {
+    id: 'cloudflare-pages', label: 'Cloudflare Pages', kind: 'cloud_runtime', environment: 'Cloudflare', serviceIds: ['service-management'],
+    coverage: 'partial', evidence: 'declared', command: 'npx wrangler pages deploy packages/service-management-ui/dist --project-name spine-service-management',
+    note: 'Static control-plane screens. A published deployment is observed only through the Cloudflare inventory.',
   },
 ]
 

@@ -138,7 +138,7 @@ async function run() {
   const sqlFailure = (work, errno) => assert.rejects(work, error => Number(error?.errno) === errno)
   try {
     const remote = await command('git', ['remote', 'get-url', 'origin'], { log: false })
-    if (!/[:/]SpineInnovTech\/spineworkspace-live-1(?:\.git)?$/.test(remote.stdout.trim())) throw new Error('unexpected_source_repository')
+    if (!/[:/]Spineorg\/spineworkspace-live-1(?:\.git)?$/.test(remote.stdout.trim())) throw new Error('unexpected_source_repository')
     summary.sourceSha = (await command('git', ['rev-parse', 'HEAD'], { name: 'source-sha' })).stdout.trim()
     summary.dirtyPaths = (await command('git', ['status', '--porcelain'], { name: 'source-worktree' })).stdout.trim().split('\n').filter(Boolean)
     summary.sourceHashes = Object.fromEntries(await Promise.all([...migrations.map(file => `packages/database/migrations/${file}`), 'packages/database/migrations/0009_knowledge.sql', 'packages/database/src/migrate.ts', 'packages/database/src/governed-execution.ts', 'packages/database/src/organization-memory.ts', 'apps/platform/api/governed-receipt-mysql.test.ts', 'tests/governed-receipt-mysql.mjs'].map(async file => [file, hash(await readFile(join(root, file)))])))

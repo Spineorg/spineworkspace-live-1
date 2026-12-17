@@ -19,7 +19,7 @@ type CapabilityPrepareInput = {
 export type CapabilityTransport = {
   prepare: (input: CapabilityPrepareInput) => Promise<{ planHash: string; correlationId?: string }>
   approve: (planHash: string, auditReason: string) => Promise<unknown>
-  read: (entityId: string) => Promise<unknown>
+  read: (entityId: string, bindingId?: string) => Promise<unknown>
 }
 
 function plainRecord(value: unknown): value is Record<string, unknown> {
@@ -88,24 +88,25 @@ class McpGatewayTransport implements CapabilityTransport {
 }
 
 class PreviewTransport implements CapabilityTransport {
-  private state: Record<string, unknown> = { healthScore: 48, renewalRisk: 'high', state: 'active' }
-  private readonly plans = new Map<string, { intent: string; expectedState: Record<string, unknown> }>()
+  private readonly changes = new Map<string, Record<string, unknown>>()
+  private readonly plans = new Map<string, { bindingId: string; intent: string; expectedState: Record<string, unknown> }>()
 
   async prepare(input: CapabilityPrepareInput) {
     const planHash = `sha256:${createHash('sha256').update(JSON.stringify(input)).digest('hex')}`
-    this.plans.set(planHash, { intent: input.intent, expectedState: structuredClone(input.expectedState) })
+    // Preview state is kept per binding so one binding's change never shows up on another's reads.
+    this.plans.set(planHash, { bindingId: input.context?.bindingId ?? '', intent: input.intent, expectedState: structuredClone(input.expectedState) })
     return { planHash, correlationId: `preview_${planHash.slice(7, 15)}` }
   }
 
   async approve(planHash: string) {
     const plan = this.plans.get(planHash)
     if (!plan) throw new Error('plan_not_found')
-    this.state = { ...this.state, ...plan.expectedState }
+    this.changes.set(plan.bindingId, { ...this.changes.get(plan.bindingId), ...plan.expectedState })
     return { state: 'executed_unverified', planHash, dispatched: true, evidence: 'development_sample' }
   }
 
-  async read(entityId: string) {
-    return { state: 'observed', entity: { id: entityId, ...this.state }, evidence: 'development_sample' }
+  async read(entityId: string, bindingId = entityId) {
+    return { state: 'observed', entity: { id: entityId, healthScore: 48, renewalRisk: 'high', state: 'active', ...this.changes.get(bindingId) }, evidence: 'development_sample' }
   }
 }
 

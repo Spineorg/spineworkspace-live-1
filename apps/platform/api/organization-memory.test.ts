@@ -39,7 +39,7 @@ describe('organization living memory projection', () => {
   })
 
   it('keeps Customer Zero isolated from the development organization', async () => {
-    const projection = await getOrganizationMemoryProjection('tenant-customer-zero', 'workspace-customer-zero')
+    const projection = await getOrganizationMemoryProjection('iw-customer-zero', 'workspace-customer-zero')
     expect(projection.profile.organization).toBe('Spine InnovTech Private Limited')
     expect(projection.profile.role).toBe('Founder / Executive')
     expect(projection.revision).toBe(5)

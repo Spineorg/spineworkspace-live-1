@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { assignCustomerZeroObjective, customerZeroDataset, getCustomerZeroActivationProjection, resetCustomerZeroPreview, runCustomerZeroOperation } from './services/customer-zero'
+import { customerZeroProfile, customerZeroTenantId } from '../../../contracts/customer-zero-blueprint'
+import { CUSTOMER_ZERO_TENANT_ID } from '../../../packages/types/src/customer-zero'
 
 beforeEach(() => {
   resetCustomerZeroPreview()
@@ -15,6 +17,11 @@ afterEach(() => {
 })
 
 describe('Customer Zero universal schema and synthetic ecosystem', () => {
+  it('scopes the blueprint to the canonical Customer Zero tenant id', () => {
+    expect(customerZeroTenantId).toBe(CUSTOMER_ZERO_TENANT_ID)
+    expect(customerZeroProfile.tenantId).toBe(CUSTOMER_ZERO_TENANT_ID)
+  })
+
   it('validates exact seed targets and the cross-provider Acme Account 360', () => {
     expect(customerZeroDataset.valid).toBe(true)
     expect(customerZeroDataset.issues).toEqual([])
@@ -31,7 +38,7 @@ describe('Customer Zero universal schema and synthetic ecosystem', () => {
   it('hands over all 18 domains with 108 fixture checks and 18 unobserved live-proof checks', () => {
     const projection = getCustomerZeroActivationProjection()
     expect(projection.profile.organization).toBe('Spine InnovTech Private Limited')
-    expect(projection.profile.tenantId).toBe('tenant-customer-zero')
+    expect(projection.profile.tenantId).toBe(CUSTOMER_ZERO_TENANT_ID)
     expect(projection.baseSchema.families).toHaveLength(19)
     expect(projection.baseSchema.entityCount).toBeGreaterThan(85)
     expect(projection.baseSchema.coverage.entitiesWithFixtures).toBeGreaterThan(35)

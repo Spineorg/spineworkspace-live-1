@@ -19,7 +19,6 @@ import { DocumentationPage } from './flow/DocumentationPage'
 import { MarketplacePage } from './flow/MarketplacePage'
 import { BillingPage } from './flow/BillingPage'
 import { MappingStudioPage } from './flow/MappingStudioPage'
-import { ServiceManagementPage } from './flow/ServiceManagementPage'
 import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
 import { EnvironmentConfigurationPage } from './flow/EnvironmentConfigurationPage'
 import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
@@ -27,6 +26,7 @@ import { ProfileToolkitPage } from './flow/ProfileToolkitPage'
 import { approveExecution, executionReadError, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 const WorkbenchAppLazy = lazy(() => import('./workbench/WorkbenchApp'))
+const ServiceManagementLazy = lazy(() => import('./service-management/PlatformServiceManagement'))
 const CustomerZeroWorkspaceLazy = lazy(() => import('./workbench/CustomerZeroWorkspace'))
 
 function routeFromHash() {
@@ -176,7 +176,7 @@ export default function App() {
       case 'executions': return <ExecutionsPage />
       case 'audit': return <AuditPage />
       case 'observability': return <ObservabilityPage />
-      case 'services': return <ServiceManagementPage />
+      case 'services': return <Suspense fallback={<div className="flow-page">Loading Service Management…</div>}><ServiceManagementLazy /></Suspense>
       case 'architecture-decisions': return <ArchitectureDecisionsPage />
       case 'environment': return <EnvironmentConfigurationPage />
       case 'access': return <AccessPage />
@@ -200,7 +200,7 @@ export default function App() {
       case 'login': return <OneAuthPage />
       case 'accept-invite': return <InvitationPage />
       case 'workspace-handoff': return <WorkspaceHandoffPage />
-      case 'workbench': return <Suspense fallback={<div className="flow-page">Loading Workbench…</div>}><WorkbenchAppLazy /></Suspense>
+      case 'workbench': return <Suspense fallback={<div className="flow-page">Loading Human Workbench…</div>}><WorkbenchAppLazy /></Suspense>
       case 'customer-zero': return <Suspense fallback={<div className="flow-page">Loading Customer Zero…</div>}><CustomerZeroWorkspaceLazy /></Suspense>
       case 'work-dashboard': return <WorkDashboardPage />
       default: return <GenericModulePage routeId={routeId} />

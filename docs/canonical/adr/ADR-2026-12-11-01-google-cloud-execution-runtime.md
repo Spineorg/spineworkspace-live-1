@@ -142,3 +142,7 @@ No Google Cloud resource is applied; no application is built or deployed; no pro
 changed; no database is migrated; no Cloudflare service is shut down; no secret value is copied;
 no production deployment authority is granted to a development agent; and no live E2E or production
 readiness is claimed.
+
+## Amendment, 2026-12-12
+
+Neon Auth is retired. Clerk is the only identity provider, for people and AI hosts alike (founder decision, 12 December 2026), so the "transitional compatibility path" for Neon Auth described above no longer applies.

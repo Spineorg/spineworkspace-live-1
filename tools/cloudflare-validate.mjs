@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = new URL('..', import.meta.url).pathname
-const files = ['infra/cloudflare/wrangler.toml', 'infra/cloudflare/wrangler.sandbox.toml']
+const fileFor = {
+  cloudflare: 'infra/cloudflare/wrangler.toml',
+  'cloudflare-dev': 'infra/cloudflare/wrangler.sandbox.toml',
+}
+const files = fileFor[process.env.DEPLOY_TARGET] ? [fileFor[process.env.DEPLOY_TARGET]] : Object.values(fileFor)
 const required = process.env.RUN_CLOUDFLARE_DEPLOY === '1'
 const placeholders = ['00000000-0000-0000-0000-000000000000', '00000000000000000000000000000000']
 const missing = []

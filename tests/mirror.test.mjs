@@ -35,7 +35,7 @@ function localRepositories(t, cleanup = true) {
 test('mapping refuses default staging, legacy repository, ambiguous scope and private drift', () => {
   const mapping = fixtureMapping(); const d = mapping.destination;
   assert.throws(() => validateMapping(JSON.parse(readFileSync(new URL('../tools/mirror/mapping.example.json', import.meta.url), 'utf8'))), /not_activated/);
-  for (const patch of [{ enabled: false }, { source: { ...mapping.source, fullName: 'SpineInnovTech/spineworkspace-live' } }, { refs: ['refs/tags/v1'] }, { refs: ['refs/heads/../escape'] }, { destination: { ...d, verified: false } }, { destination: { ...d, repository: 'spineworkspace-live' } }, { destination: { ...d, private: false } }, { preSeedRefs: { 'refs/heads/main': 'a'.repeat(40) } }]) assert.throws(() => validateMapping({ ...mapping, ...patch }));
+  for (const patch of [{ enabled: false }, { source: { ...mapping.source, fullName: 'Spineorg/spineworkspace-live' } }, { refs: ['refs/tags/v1'] }, { refs: ['refs/heads/../escape'] }, { destination: { ...d, verified: false } }, { destination: { ...d, repository: 'spineworkspace-live' } }, { destination: { ...d, private: false } }, { preSeedRefs: { 'refs/heads/main': 'a'.repeat(40) } }]) assert.throws(() => validateMapping({ ...mapping, ...patch }));
   const body = { uuid: d.repositoryUuid, full_name: d.fullName, is_private: true, workspace: { uuid: d.workspaceUuid, slug: d.workspace }, project: { uuid: d.projectUuid } };
   assert(verifyDestinationMetadata(mapping, body));
   for (const patch of [{ is_private: false }, { uuid: d.workspaceUuid }, { project: { uuid: d.repositoryUuid } }, { workspace: { uuid: d.projectUuid, slug: d.workspace } }]) assert.throws(() => verifyDestinationMetadata(mapping, { ...body, ...patch }));
@@ -44,7 +44,7 @@ test('mapping refuses default staging, legacy repository, ambiguous scope and pr
 test('webhook authenticates raw bytes and only explicit non-destructive source pushes', () => {
   const fixture = signed(zero, 'a'.repeat(40)); assert.equal(fixture.event().after, 'a'.repeat(40));
   assert.throws(() => verifyPushEvent(Buffer.concat([fixture.raw, Buffer.from(' ')]), fixture.headers, secret, fixtureMapping()), /signature_invalid/);
-  for (const patch of [{ forced: true }, { deleted: true }, { ref: 'refs/tags/v1' }, { ref: 'refs/heads/unreviewed' }, { repository: { id: 1490594429, full_name: 'SpineInnovTech/spineworkspace-live', private: true } }, { repository: { id: 1, full_name: SOURCE.fullName, private: true } }, { after: zero }]) assert.throws(() => signed(zero, 'a'.repeat(40), patch).event());
+  for (const patch of [{ forced: true }, { deleted: true }, { ref: 'refs/tags/v1' }, { ref: 'refs/heads/unreviewed' }, { repository: { id: 1490594429, full_name: 'Spineorg/spineworkspace-live', private: true } }, { repository: { id: 1, full_name: SOURCE.fullName, private: true } }, { after: zero }]) assert.throws(() => signed(zero, 'a'.repeat(40), patch).event());
   assert.throws(() => verifyPushEvent(fixture.raw, { ...fixture.headers, 'x-github-event': 'delete' }, secret, fixtureMapping()));
 });
 

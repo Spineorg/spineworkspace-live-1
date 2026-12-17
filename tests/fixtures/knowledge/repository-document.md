@@ -1,7 +1,7 @@
 # Synthetic Platform knowledge flow
 
 This document is an invented non-production fixture in the authorized
-SpineInnovTech/spineworkspace-live-1 repository. It contains no customer records,
+Spineorg/spineworkspace-live-1 repository. It contains no customer records,
 credentials, provider exports or personal knowledge.
 
 Decision: the Platform and authorized MCP hosts read the same permission-checked

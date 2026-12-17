@@ -2,7 +2,7 @@
 
 ## Document control
 
-- **Repository:** `SpineInnovTech/spineworkspace-live-1`
+- **Repository:** `Spineorg/spineworkspace-live-1`
 - **Knowledge commit:** `72e39a414889a3f49f148b25699103dd309d187e`
 - **Contract family:** `2026-11-28.PLATFORM-RUNTIME.V1`
 - **Product promise:** **Context you own. AI you rent. Approval in between.**
@@ -569,7 +569,7 @@ node tools/deploy.mjs --profile development --target digitalocean-dev
 
 ## 18. Customer Zero and multimodal Spine Fabric
 
-Customer Zero uses the existing `tenant-customer-zero` / `workspace-customer-zero` scope for Spine InnovTech Private Limited. The Founder / Executive role receives all 18 domain registries. Organization profiles and proposed connector events are isolated in the in-memory preview and explicit fixture activation path; shared MySQL and PostgreSQL migrations do not install these synthetic Customer Zero memory events.
+Customer Zero is Spine InnovTech Private Limited as the tenant `iw-customer-zero` (workspace `workspace-customer-zero`) of the one production platform, not a separate application. The Founder / Executive role receives all 18 domain registries. Organization profiles and proposed connector events are isolated in the in-memory preview and explicit fixture activation path; shared MySQL and PostgreSQL migrations do not install these synthetic Customer Zero memory events.
 
 The Universal Base Schema in `contracts/customer-zero-blueprint.ts` contains 19 families. `contracts/customer-zero-fixtures.ts` generates one relationship-validated synthetic organization rather than unrelated screen fixtures. The connector registry and `packages/integrations/src/customer-zero.ts` expose explicit fixture adapters. Their reads return synthetic provenance; their mutation path is proposal-only and never contacts a provider.
 

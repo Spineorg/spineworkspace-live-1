@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { assignTwinObjective, getTwinContext, ingestHostRecord, storeUserContext } from './services/ingestion'
 import { resetGovernedExecutionPreview } from '../../../packages/database/src/governed-execution'
 import { resetOrganizationMemoryPreview } from '../../../packages/database/src/organization-memory'
@@ -17,6 +17,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   delete process.env.GOVERNED_EXECUTION_PREVIEW
   delete process.env.GOVERNED_EXECUTION_PERSISTENCE
   delete process.env.ORGANIZATION_MEMORY_PREVIEW
@@ -49,7 +50,7 @@ describe('host ingestion and normalization', () => {
     await expect(ingestHostRecord(other, { bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' })).rejects.toThrow('binding_not_found')
     await expect(storeUserContext({ ...other, title: 'Cross tenant context', body: 'This must not enter development memory.', actor: 'attacker' })).rejects.toThrow('organization_profile_not_found')
     await expect(getTwinContext(other)).rejects.toThrow('organization_profile_not_found')
-    await expect(assignTwinObjective(other, 'Cross tenant objective', 'attacker')).rejects.toThrow('binding_not_found')
+    await expect(assignTwinObjective({ ...other, actor: 'attacker' }, { objective: 'Cross tenant objective', bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend' })).rejects.toThrow('binding_not_found')
   })
 })
 
@@ -65,7 +66,7 @@ describe('Twin interaction contracts', () => {
     expect(context.context.organization).toBe('Example Technologies')
     expect(context.recommendation.nextAction).toBe('review_pending_proposals')
 
-    const assigned = await assignTwinObjective(scope, 'Suspend the stale production binding', 'preview-user')
+    const assigned = await assignTwinObjective({ ...scope, actor: 'preview-user' }, { objective: 'Suspend the stale production binding', bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend' })
     expect(assigned.state).toBe('approval_required')
     expect(assigned.plan.state).toBe('proposal')
     expect(assigned.dispatched).toBe(false)
@@ -82,5 +83,90 @@ describe('ingestion REST boundary', () => {
     const second = await app.request('/api/ingestion/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bindingId: 'conn_salesforce_revenue', accountId: 'bor_account_0184' }) })
     expect(second.status).toBe(200)
     expect((await second.json() as { state: string }).state).toBe('deduplicated')
+  })
+})
+
+describe('tenant source picker', () => {
+  it('lists only usable bindings, strips custody data and checks the selection again on sync', async () => {
+    const { createGovernedExecutionStore } = await import('../../../packages/database/src/governed-execution')
+    const store = createGovernedExecutionStore()
+    const seed = (await store.listBindings(scope.tenantId, scope.workspaceId))[0]
+    await store.putBinding({ ...seed, id: 'private', subjectType: 'user', subjectId: 'other-person' })
+    await store.putBinding({ ...seed, id: 'revoked', lifecycleStage: 'revoked' })
+    await store.putBinding({ ...seed, id: 'foreign', workspaceId: 'other-space' })
+    await store.putBinding({ ...seed, id: 'wrong-org', subjectId: 'different-org' })
+    await store.putBinding({ ...seed, id: 'mine', subjectType: 'user', subjectId: 'preview-user' })
+    const { default: app } = await import('./boot')
+    const response = await app.request('/api/ingestion/sources?tenantId=other')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    const result = await response.json() as { sources: Array<{ id: string }> }
+    expect(result.sources.map(item => item.id).sort()).toEqual([seed.id, 'mine'].sort())
+    expect(JSON.stringify(result)).not.toMatch(/credentialRef|vault:|subjectId|oauthCustody|other-person/)
+    for (const id of ['private','revoked','foreign','wrong-org']) {
+      const res = await app.request('/api/ingestion/sync', { method: 'POST', headers: { 'content-type':'application/json' }, body: JSON.stringify({ bindingId: id, accountId: 'account-one' }) })
+      expect([403,404]).toContain(res.status)
+    }
+    const original = await ingestHostRecord(scope, { bindingId: seed.id, accountId: 'account-one' })
+    const second = await ingestHostRecord({ ...scope, actor: 'preview-user' }, { bindingId: 'mine', accountId: 'account-one' })
+    expect(second.state).toBe('ingested')
+    expect(second.projection.revision).toBeGreaterThan(original.projection.revision)
+    expect(second.normalized.provenance.connectionId).toBe('mine')
+    expect(second.journal.outboundWriteTriggered).toBe(false)
+  })
+
+  it('requires a selected capability and binding, and refuses to turn arbitrary prose into an action', async () => {
+    const { default: app } = await import('./boot')
+    const objective = 'Review follow-up'
+    const assign = (body: object) => app.request('/api/ingestion/assign', { method: 'POST', headers: { 'content-type':'application/json' }, body: JSON.stringify(body) })
+    expect((await assign({ objective })).status).toBe(400)
+    expect((await assign({ objective, bindingId: 'conn_salesforce_revenue', operation: 'account.health.update' })).status).toBe(400)
+    const result = await assign({ objective: 'Pause this connector during migration', bindingId: 'conn_salesforce_revenue', operation: 'connector.binding.suspend' })
+    expect(result.status).toBe(201)
+    expect(await result.json()).toMatchObject({ dispatched: false, plan: { bindingId: 'conn_salesforce_revenue', payload: { bindingId: 'conn_salesforce_revenue' }, expectedState: { state: 'suspended' } } })
+  })
+})
+
+describe('source evidence and approval', () => {
+  it('refuses mismatched records and accepts a new version of the same account', async () => {
+    const { createCapabilityTransport } = await import('./services/capability-transport')
+    const read = vi.spyOn(createCapabilityTransport(), 'read')
+    const selection = { bindingId: 'conn_salesforce_revenue', accountId: 'chosen-account' }
+    for (const entity of [{ id: 'other' }, { id: selection.accountId, providerId: 'other' }, { id: selection.accountId, connectionId: 'other' }]) {
+      read.mockResolvedValueOnce({ entity })
+      await expect(ingestHostRecord(scope, selection)).rejects.toThrow('host_record_not_matched')
+    }
+    read.mockResolvedValueOnce({ entity: { id: selection.accountId, name: 'A' } })
+    const first = await ingestHostRecord(scope, selection)
+    read.mockResolvedValueOnce({ entity: { name: 'A', id: selection.accountId } })
+    expect((await ingestHostRecord(scope, selection)).state).toBe('deduplicated')
+    read.mockResolvedValueOnce({ entity: { id: selection.accountId, name: 'B' } })
+    const next = await ingestHostRecord(scope, selection)
+    expect(next.state).toBe('ingested')
+    expect(next.projection.revision).toBeGreaterThan(first.projection.revision)
+  })
+
+  it('stops an approval if the selected connection was revoked since review', async () => {
+    const { createGovernedExecutionStore } = await import('../../../packages/database/src/governed-execution')
+    const { approveGovernedAction } = await import('./services/governed-execution')
+    const { createCapabilityTransport } = await import('./services/capability-transport')
+    const dispatch = vi.spyOn(createCapabilityTransport(), 'approve')
+    const store = createGovernedExecutionStore()
+    const seed = (await store.listBindings(scope.tenantId, scope.workspaceId))[0]
+    const actor = 'preview-user'
+    const result = await assignTwinObjective({ ...scope, actor }, { objective: 'Pause this binding', bindingId: seed.id, operation: 'connector.binding.suspend' })
+    await store.putBinding({ ...seed, lifecycleStage: 'revoked' })
+    await expect(approveGovernedAction(scope, result.plan.planHash, 'Reviewed plan', actor)).rejects.toThrow('binding_not_authorized')
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(await store.getReceipt(scope, result.plan.planHash)).toBeFalsy()
+  })
+
+  it('keeps simulated provider changes isolated to the selected connection', async () => {
+    const { createCapabilityTransport } = await import('./services/capability-transport')
+    const transport = createCapabilityTransport()
+    const prepared = await transport.prepare({ capabilityId: 'connector.binding.suspend', intent: 'Pause A', expectedState: { state: 'suspended' }, context: { tenantId: 'tenant-a', workspaceId: 'workspace-a', bindingId: 'binding-a', operation: 'connector.binding.suspend', payload: {} } })
+    await transport.approve(prepared.planHash, 'Reviewed plan')
+    expect(await transport.read('same-account', 'binding-a')).toMatchObject({ entity: { state: 'suspended' } })
+    expect(await transport.read('same-account', 'binding-b')).toMatchObject({ entity: { state: 'active' } })
   })
 })

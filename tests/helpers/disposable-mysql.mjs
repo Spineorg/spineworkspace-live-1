@@ -148,7 +148,7 @@ export async function runDisposableMysqlProof({ sourceFiles, exercise }) {
   }
   try {
     const remote = await command('git', ['remote', 'get-url', 'origin'], { log: false })
-    if (!/[:/]SpineInnovTech\/spineworkspace-live-1(?:\.git)?$/.test(remote.stdout.trim())) throw new Error('unexpected_source_repository')
+    if (!/[:/]Spineorg\/spineworkspace-live-1(?:\.git)?$/.test(remote.stdout.trim())) throw new Error('unexpected_source_repository')
     summary.sourceSha = (await command('git', ['rev-parse', 'HEAD'], { name: 'source-sha' })).stdout.trim()
     summary.dirtyPaths = (await command('git', ['status', '--porcelain'], { name: 'source-worktree' })).stdout.trim().split('\n').filter(Boolean)
     summary.sourceHashes = Object.fromEntries(await Promise.all(sourceFiles.map(async file => [file, sha256(await readFile(join(repositoryRoot, file)))])))

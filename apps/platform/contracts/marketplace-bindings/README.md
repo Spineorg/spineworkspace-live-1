@@ -8,7 +8,7 @@ node apps/platform/scripts/compile-bindings.mjs --check
 
 This read-only command verifies the snapshot; it does **not** fetch or regenerate the external catalog. It checks complete-file hashes, package/index checksums, the declared catalog revision, profile and kind counts, the vendored runtime gate rules, and flags that prohibit installation/execution authority.
 
-`snapshot-lock.json` pins the exact existing Git blobs from `SpineInnovTech/spineworkspace-live-1` commit `ff9f84fefeb09cc0cd1f68551c71a068f6e533a7`. The catalog revision recorded by those projections is `f280b53e8f77b9182da70d585d5a7b2fe9825506`. The lock was calculated from those committed blobs, not produced by the check command. It also pins the independently committed index and vendored runtime rules, so rewriting a profile together with its index checksum does not silently bless a different catalog.
+`snapshot-lock.json` pins the exact existing Git blobs from `Spineorg/spineworkspace-live-1` commit `ff9f84fefeb09cc0cd1f68551c71a068f6e533a7`. The catalog revision recorded by those projections is `f280b53e8f77b9182da70d585d5a7b2fe9825506`. The lock was calculated from those committed blobs, not produced by the check command. It also pins the independently committed index and vendored runtime rules, so rewriting a profile together with its index checksum does not silently bless a different catalog.
 
 These hashes prove preservation of the repository's reviewed snapshot. They do not independently attest the external catalog's history, freshness, or live provider evidence. The successful result explicitly reports `catalogRegenerated: false` and `providerReadback: "not_observed"`. No catalog records were invented or copied from an old environment to establish this check.
 

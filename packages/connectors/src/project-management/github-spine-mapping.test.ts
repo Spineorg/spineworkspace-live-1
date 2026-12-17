@@ -17,7 +17,7 @@ describe("GitHub → Spine canonical mapping", () => {
     const e = mapRepository({
       id: 123,
       name: "spineworkspace-live",
-      full_name: "SpineInnovTech/spineworkspace-live",
+      full_name: "Spineorg/spineworkspace-live",
       language: "TypeScript",
       stargazers_count: 7,
       open_issues_count: 3,

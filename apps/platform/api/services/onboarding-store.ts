@@ -1,5 +1,6 @@
 import { createPool, type Pool, type RowDataPacket } from 'mysql2/promise'
 import type { OnboardingPlan } from '../../contracts/platform'
+import { customerZeroTenantId } from '../../../../contracts/customer-zero-blueprint'
 
 export type TenantWorkspaceScope = { tenantId: string; workspaceId: string }
 
@@ -21,12 +22,13 @@ class MemoryOnboardingStore implements OnboardingStore {
     const tenantKey = normalize(organization)
     const workspaceKey = normalize(workspace)
     if (tenantKey === 'tenant-development' && workspaceKey === 'workspace-development') return { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
-    if (tenantKey === 'tenant-customer-zero' && workspaceKey === 'workspace-customer-zero') return { tenantId: 'tenant-customer-zero', workspaceId: 'workspace-customer-zero' }
+    // Customer Zero is the tenant iw-customer-zero of production; the older 'tenant-customer-zero' key is still accepted as input.
+    if ((tenantKey === customerZeroTenantId || tenantKey === 'tenant-customer-zero') && workspaceKey === 'workspace-customer-zero') return { tenantId: customerZeroTenantId, workspaceId: 'workspace-customer-zero' }
     if (['acme', 'example-technologies', 'example-technologies-private-limited'].includes(tenantKey) && ['revenue', 'workspace-development'].includes(workspaceKey)) {
       return { tenantId: 'tenant-development', workspaceId: 'workspace-development' }
     }
     if (tenantKey === 'spine-innovtech-private-limited' && workspaceKey === 'workspace-customer-zero') {
-      return { tenantId: 'tenant-customer-zero', workspaceId: 'workspace-customer-zero' }
+      return { tenantId: customerZeroTenantId, workspaceId: 'workspace-customer-zero' }
     }
     return {
       tenantId: `tenant-${slug(organization)}`,

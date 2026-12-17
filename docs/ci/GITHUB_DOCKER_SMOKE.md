@@ -2,14 +2,14 @@
 
 # First Docker smoke: isolated GitHub Actions environment
 
-This applies only to `SpineInnovTech/spineworkspace-live-1` (repository ID `1490594429`). The inspected baseline is `b653eb64b51dff1c0d51c1d2ffafe9102bc87573`, the merge of PR #4. GitHub Actions is the only authorized Linux runner lane for this environment. The source/deployment split and consolidated architecture remain unchanged.
+This applies only to `Spineorg/spineworkspace-live-1` (repository ID `1490594429`). The inspected baseline is `b653eb64b51dff1c0d51c1d2ffafe9102bc87573`, the merge of PR #4. GitHub Actions is the only authorized Linux runner lane for this environment. The source/deployment split and consolidated architecture remain unchanged.
 
 ## Current evidence
 
 - **Verified:** a fresh authorized clone and the connected GitHub app agree on main's SHA. Open PRs #1 and #2 are older consolidation/auth branches; they are not the missing CI or lockfile follow-ups and were left alone.
-- **Failed:** the main push run [49021653831](https://github.com/SpineInnovTech/spineworkspace-live-1/actions/runs/49021653831) reports `startup_failure`, with zero jobs and zero artifacts. The connected app gives no underlying startup explanation; billing, permissions, and YAML are not established causes.
+- **Failed:** the main push run [49021653831](https://github.com/Spineorg/spineworkspace-live-1/actions/runs/49021653831) reports `startup_failure`, with zero jobs and zero artifacts. The connected app gives no underlying startup explanation; billing, permissions, and YAML are not established causes.
 - **Blocked:** `ci.yml` contains no Docker job. `deploy-runtime.yml` and `publish-packages.yml` can deploy/publish and must not be used for this smoke, including their dry-run options.
-- **Verified:** `ci/actions-workflows` and `ci/lockfile-maintenance-test` both still point to the baseline. Runs [49021827152](https://github.com/SpineInnovTech/spineworkspace-live-1/actions/runs/49021827152) and [49021838775](https://github.com/SpineInnovTech/spineworkspace-live-1/actions/runs/49021838775) also failed before jobs started. No dedicated lockfile-maintenance PR was found.
+- **Verified:** `ci/actions-workflows` and `ci/lockfile-maintenance-test` both still point to the baseline. Runs [49021827152](https://github.com/Spineorg/spineworkspace-live-1/actions/runs/49021827152) and [49021838775](https://github.com/Spineorg/spineworkspace-live-1/actions/runs/49021838775) also failed before jobs started. No dedicated lockfile-maintenance PR was found.
 - **Failed:** baseline Node 22 / pnpm 9.15.9 frozen install reports `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`. The follow-up refreshes the lockfile and repairs invalid package declarations found during resolution; validation results are recorded separately.
 - **Blocked:** the prior workflow-publication permission limitation is recorded in PR #4. This follow-up does not broaden credentials, change settings, or try to publish workflow files with that connection.
 

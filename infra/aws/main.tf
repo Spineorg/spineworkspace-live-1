@@ -41,7 +41,7 @@ resource "aws_cloudwatch_log_group" "spine" {
   retention_in_days = 30
 }
 resource "aws_ecr_repository" "spine" {
-  for_each = toset(["marketing", "platform", "workbench", "gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
+  for_each = toset(["marketing", "platform", "workbench", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
   name = "spine-${each.key}"
   image_scanning_configuration { scan_on_push = true }
 }
@@ -120,8 +120,10 @@ resource "aws_iam_role" "spine_fabric_task" {
   name = "spine-fabric-task-${var.runtime_profile}"
   assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ecs-tasks.amazonaws.com" }, Action = "sts:AssumeRole" }] })
 }
+# The gateway is a Cloudflare Worker (services/gateway/wrangler.toml), so it has no ECS task. The port lists below
+# keep "gateway" first so the other services stay on ports 4102-4108.
 resource "aws_ecs_task_definition" "spine" {
-  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
+  for_each = toset(["one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
   family = "spine-${each.key}-${var.runtime_profile}"
   requires_compatibilities = ["FARGATE"]
   network_mode = "awsvpc"
@@ -188,7 +190,7 @@ resource "aws_iam_role" "task" {
   assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ecs-tasks.amazonaws.com" }, Action = "sts:AssumeRole" }] })
 }
 resource "aws_ecs_service" "spine" {
-  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
+  for_each = toset(["one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
   name = each.key
   cluster = aws_ecs_cluster.spine.id
   task_definition = each.key
@@ -201,7 +203,7 @@ resource "aws_ecs_service" "spine" {
   }
 }
 resource "aws_service_discovery_service" "spine" {
-  for_each = toset(["gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
+  for_each = toset(["one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway"])
   name = each.key
   dns_config {
     namespace_id = aws_service_discovery_private_dns_namespace.spine.id

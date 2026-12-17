@@ -1,5 +1,18 @@
 import type { OrganizationMemoryProjection } from './organization-memory'
 
+export type WorkbenchSource = {
+  id: string
+  providerId: string
+  owner: 'organization' | 'user'
+  evidence: 'development_sample' | 'registered'
+  operation: 'connector.binding.suspend' | null
+}
+export type TwinAssignment = {
+  objective: string
+  bindingId: string
+  operation: 'connector.binding.suspend'
+}
+
 export type HostRecordInput = {
   bindingId: string
   accountId?: string

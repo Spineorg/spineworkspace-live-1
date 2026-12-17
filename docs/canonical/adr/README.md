@@ -29,3 +29,7 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 - Clerk is the One Auth issuer.
 - Founder Ops is the first journey.
 - The Continuity Bridge is the internal Connect & Sync runtime; the MCP endpoints are edges.
+
+## Open proposals
+
+- [ADR-2026-12-13-06](ADR-2026-12-13-06-customer-success-domain-boundary.md) — one Customer Success domain (`account-success`, with `cs` as an alias). Awaiting the founder's decision.
