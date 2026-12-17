@@ -1,0 +1,616 @@
+# Neon ↔ Cloudflare Tunnel Configuration
+
+## Overview
+
+Secure, encrypted tunnels connect Cloudflare Workers to Neon PostgreSQL databases across all 3 deployment profiles.
+
+---
+
+## Dev Profile Tunnel
+
+### Endpoint Configuration
+
+```yaml
+profile: dev
+endpoint: neon.dev.spineworkspace.internal:5432
+type: tcp
+encryption: TLS 1.2
+auth_method: JWT
+```
+
+### Setup Steps
+
+1. **Create Neon branch for dev**:
+
+```bash
+neon branches create --project-id dev-project --branch dev-branch
+```
+
+2. **Get connection string**:
+
+```bash
+neon connection-string --project-id dev-project --branch dev-branch
+# postgresql://user:pass@neon.dev.spineworkspace.internal/dev_db
+```
+
+3. **Configure in Wrangler**:
+
+```toml
+[env.dev.vars]
+NEON_DATABASE_URL = "postgresql://user:pass@neon.dev.spineworkspace.internal/dev_db"
+NEON_TUNNEL_ENDPOINT = "neon.dev.spineworkspace.internal"
+```
+
+4. **Generate JWT token**:
+
+```bash
+openssl genrsa -out dev_key.pem 2048
+openssl rsa -in dev_key.pem -pubout -out dev_pub.pem
+
+# Create JWT payload
+cat > dev_jwt_payload.json <<EOF
+{
+  "aud": "neon-tunnel-dev",
+  "iss": "spineworkspace-dev",
+  "sub": "dev-worker",
+  "iat": $(date +%s),
+  "exp": $(($(date +%s) + 86400))
+}
+EOF
+
+# Sign JWT (using offline tool or service)
+# Store in: NEON_TUNNEL_AUTH_TOKEN
+```
+
+5. **Test connection from Worker**:
+
+```typescript
+// services/gateway/src/index.ts
+const client = new postgres.Client({
+  connectionString: env.NEON_DATABASE_URL,
+  ssl: {
+    rejectUnauthorized: true,
+    ca: env.NEON_TUNNEL_CERT, // If using mTLS
+  },
+});
+
+await client.connect();
+```
+
+### Monitoring
+
+```bash
+# Check tunnel status
+curl https://neon.dev.spineworkspace.internal/health
+
+# Monitor latency
+neon telemetry --project-id dev-project
+
+# View connection pool
+SELECT count(*) FROM pg_stat_activity;
+```
+
+---
+
+## Customer Zero Profile Tunnel
+
+### Endpoint Configuration
+
+```yaml
+profile: customer-zero
+endpoint: neon.customer-zero.spineworkspace.internal:5432
+type: tcp
+encryption: TLS 1.3
+auth_method: mTLS (certificate pinning)
+certificate_rotation: every 60 days
+backup_certificates: 2
+```
+
+### Setup Steps
+
+1. **Create dedicated Neon project for Customer Zero**:
+
+```bash
+neon projects create --name "SpineWorkspace Customer Zero"
+neon branches create --project-id customer-zero-project --branch production
+```
+
+2. **Get connection string**:
+
+```bash
+neon connection-string \
+  --project-id customer-zero-project \
+  --branch production
+# postgresql://user:pass@neon.customer-zero.spineworkspace.internal/customer_zero_db
+```
+
+3. **Generate mTLS certificates** (Let's Encrypt):
+
+```bash
+# Primary certificate (rotate every 60 days)
+certbot certonly \
+  --standalone \
+  --domain neon.customer-zero.spineworkspace.internal \
+  --email ops@spineworkspace.com
+
+# Private key
+openssl pkcs8 -in /etc/letsencrypt/live/neon.customer-zero.spineworkspace.internal/privkey.pem \
+  -topk8 -nocrypt -out customer_zero_private.key
+
+# Public cert
+cp /etc/letsencrypt/live/neon.customer-zero.spineworkspace.internal/fullchain.pem \
+  customer_zero_cert.pem
+
+# CA bundle
+curl https://letsencrypt.org/certs/isrgrootx1.pem > ca_bundle.pem
+```
+
+4. **Configure in Wrangler**:
+
+```toml
+[env.customer-zero.vars]
+NEON_DATABASE_URL = "postgresql://user:pass@neon.customer-zero.spineworkspace.internal/customer_zero_db"
+NEON_TUNNEL_ENDPOINT = "neon.customer-zero.spineworkspace.internal"
+NEON_TUNNEL_REGIONS = "us-east"
+NEON_CONNECTION_POOL_MIN = "10"
+NEON_CONNECTION_POOL_MAX = "100"
+```
+
+5. **Store certificates in Cloudflare Secrets**:
+
+```bash
+wrangler secret put NEON_TUNNEL_CERT --env customer-zero < customer_zero_cert.pem
+wrangler secret put NEON_TUNNEL_KEY --env customer-zero < customer_zero_private.key
+wrangler secret put NEON_TUNNEL_AUTH_TOKEN --env customer-zero "jwt_token_here"
+```
+
+6. **Enable Connection Pool** (Neon):
+
+```bash
+neon connection-pooling enable \
+  --project-id customer-zero-project \
+  --branch production \
+  --pool-size 25
+```
+
+### Connection Pool Configuration
+
+```sql
+-- pgBouncer pooling on Neon
+SET client_encoding = 'UTF-8';
+
+-- Create pool connection
+SELECT create_pool_connection(
+  'customer_zero_pool',
+  'transaction',
+  25,
+  300
+);
+```
+
+### Monitoring
+
+```bash
+# Check tunnel certificate expiration
+openssl x509 -in customer_zero_cert.pem -noout -dates
+# notBefore=Dec 15 10:00:00 2024 GMT
+# notAfter=Mar 15 10:00:00 2025 GMT
+
+# Monitor connection pool
+SELECT
+  database,
+  user,
+  state,
+  count(*) as connections
+FROM pg_stat_activity
+GROUP BY database, user, state;
+
+# Health check
+curl -X GET https://neon.customer-zero.spineworkspace.internal/health \
+  --cert customer_zero_cert.pem \
+  --key customer_zero_private.key
+```
+
+### Backup Certificate Rotation
+
+```bash
+# Day 1: Create backup cert 1
+certbot certonly \
+  --standalone \
+  --domain neon.customer-zero.spineworkspace.internal-backup-1 \
+  --email ops@spineworkspace.com
+
+# Day 30: Create backup cert 2
+certbot certonly \
+  --standalone \
+  --domain neon.customer-zero.spineworkspace.internal-backup-2 \
+  --email ops@spineworkspace.com
+
+# Day 60: Rotate primary cert
+certbot renew --force-renewal
+
+# Update secrets
+wrangler secret put NEON_TUNNEL_CERT_BACKUP_1 --env customer-zero < backup1_cert.pem
+wrangler secret put NEON_TUNNEL_CERT_BACKUP_2 --env customer-zero < backup2_cert.pem
+```
+
+---
+
+## External Users Profile Tunnel
+
+### Endpoint Configuration
+
+```yaml
+profile: external-users
+endpoints:
+  - us-east.neon.spineworkspace.io:5432
+  - eu-west.neon.spineworkspace.io:5432
+  - ap-south.neon.spineworkspace.io:5432
+type: tcp
+encryption: TLS 1.3 + TLS 1.2 fallback
+auth_method: mTLS with certificate pinning
+certificate_rotation: every 330 days (before expiry)
+backup_certificates: 3
+circuit_breaker:
+  failure_threshold: 50%
+  timeout: 60s
+  half_open_requests: 3
+```
+
+### Setup Steps
+
+1. **Create multi-tenant Neon project**:
+
+```bash
+neon projects create --name "SpineWorkspace External Users"
+neon branches create --project-id external-users-project --branch production
+
+# Enable read replicas for each region
+neon replicas create \
+  --project-id external-users-project \
+  --branch production \
+  --region us-east-1
+
+neon replicas create \
+  --project-id external-users-project \
+  --branch production \
+  --region eu-west-1
+
+neon replicas create \
+  --project-id external-users-project \
+  --branch production \
+  --region ap-south-1
+```
+
+2. **Get connection strings for each region**:
+
+```bash
+# US East
+neon connection-string \
+  --project-id external-users-project \
+  --branch production \
+  --replica us-east
+# postgresql://user:pass@us-east.neon.spineworkspace.io/multi_tenant_db
+
+# EU West
+neon connection-string \
+  --project-id external-users-project \
+  --branch production \
+  --replica eu-west
+# postgresql://user:pass@eu-west.neon.spineworkspace.io/multi_tenant_db
+
+# AP South
+neon connection-string \
+  --project-id external-users-project \
+  --branch production \
+  --replica ap-south
+# postgresql://user:pass@ap-south.neon.spineworkspace.io/multi_tenant_db
+```
+
+3. **Generate DigiCert EV certificates** (1-year validity):
+
+```bash
+# Primary certificate
+certbot certonly \
+  --dns-cloudflare \
+  --dns-cloudflare-credentials ~/.secrets/cloudflare.ini \
+  --domain neon.spineworkspace.io \
+  --domain "*.neon.spineworkspace.io" \
+  --preferred-chain "DigiCert Global Root CA" \
+  --email ops@spineworkspace.com
+
+# Extract keys for each region
+openssl pkcs8 -in /etc/letsencrypt/live/neon.spineworkspace.io/privkey.pem \
+  -topk8 -nocrypt -out external_users_private.key
+
+openssl x509 -in /etc/letsencrypt/live/neon.spineworkspace.io/fullchain.pem \
+  -out external_users_cert.pem
+
+# Create region-specific cert aliases (SANs already included)
+cp external_users_cert.pem us_east_cert.pem
+cp external_users_cert.pem eu_west_cert.pem
+cp external_users_cert.pem ap_south_cert.pem
+```
+
+4. **Configure in Wrangler**:
+
+```toml
+[env.external-users.vars]
+NEON_TUNNEL_ENDPOINT = "neon.spineworkspace.io"
+NEON_TUNNEL_REGIONS = "us-east,eu-west,ap-south"
+NEON_CONNECTION_POOL_MIN = "50"
+NEON_CONNECTION_POOL_MAX = "500"
+NEON_POOL_IDLE_TIMEOUT = "30s"
+NEON_POOL_STATEMENT_CACHE_SIZE = "50"
+NEON_CIRCUIT_BREAKER_ENABLED = "true"
+NEON_CIRCUIT_BREAKER_FAILURE_THRESHOLD = "50"
+NEON_CIRCUIT_BREAKER_TIMEOUT = "60000"
+```
+
+5. **Store certificates in Cloudflare Secrets** (with backup rotation):
+
+```bash
+# Primary
+wrangler secret put NEON_TUNNEL_CERT --env external-users < external_users_cert.pem
+wrangler secret put NEON_TUNNEL_KEY --env external-users < external_users_private.key
+
+# Backup 1 (created day 1)
+wrangler secret put NEON_TUNNEL_CERT_BACKUP_1 --env external-users < backup1_cert.pem
+
+# Backup 2 (created day 180)
+wrangler secret put NEON_TUNNEL_CERT_BACKUP_2 --env external-users < backup2_cert.pem
+
+# Backup 3 (created day 300, before primary expires)
+wrangler secret put NEON_TUNNEL_CERT_BACKUP_3 --env external-users < backup3_cert.pem
+```
+
+6. **Enable advanced pooling**:
+
+```bash
+neon connection-pooling enable \
+  --project-id external-users-project \
+  --branch production \
+  --pool-size 100 \
+  --pool-mode transaction \
+  --idle-timeout 30
+
+# Per-region pooling
+for region in us-east eu-west ap-south; do
+  neon connection-pooling enable \
+    --project-id external-users-project \
+    --replica $region \
+    --pool-size 100 \
+    --pool-mode transaction \
+    --idle-timeout 30
+done
+```
+
+7. **Enable Row-Level Security (RLS)** on all tables:
+
+```sql
+-- Enable RLS on tables
+ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE connectors ENABLE ROW LEVEL SECURITY;
+-- ... etc
+
+-- Create policy for tenant isolation
+CREATE POLICY tenant_isolation_policy ON users
+  USING (tenant_id = current_setting('app.current_tenant_id')::uuid);
+
+CREATE POLICY tenant_isolation_policy ON connectors
+  USING (tenant_id = current_setting('app.current_tenant_id')::uuid);
+
+-- ... etc for all multi-tenant tables
+```
+
+### Connection Pool Configuration
+
+```sql
+-- Configure pgBouncer for multi-region
+SET client_encoding = 'UTF-8';
+
+-- US East
+SELECT create_pool_connection(
+  'us_east_pool',
+  'transaction',
+  100,
+  30
+);
+
+-- EU West
+SELECT create_pool_connection(
+  'eu_west_pool',
+  'transaction',
+  100,
+  30
+);
+
+-- AP South
+SELECT create_pool_connection(
+  'ap_south_pool',
+  'transaction',
+  100,
+  30
+);
+```
+
+### Monitoring
+
+```bash
+# Certificate expiration check (automated weekly)
+for cert in us_east_cert.pem eu_west_cert.pem ap_south_cert.pem; do
+  echo "=== $cert ==="
+  openssl x509 -in $cert -noout -dates -subject
+  # Alert if expires in < 30 days
+done
+
+# Multi-region connection pool status
+for region in us-east eu-west ap-south; do
+  echo "=== $region region ==="
+  curl -X GET "https://$region.neon.spineworkspace.io/health" \
+    --cert external_users_cert.pem \
+    --key external_users_private.key \
+    --insecure  # In prod, verify cert
+done
+
+# Circuit breaker metrics
+SELECT
+  endpoint,
+  failures,
+  successes,
+  failure_rate,
+  circuit_state
+FROM circuit_breaker_metrics
+WHERE profile = 'external-users'
+ORDER BY endpoint;
+
+# Connection pool status per tenant
+SELECT
+  tenant_id,
+  active_connections,
+  idle_connections,
+  total_connections,
+  region
+FROM pg_stat_activity
+GROUP BY tenant_id, region;
+```
+
+### Automatic Certificate Rotation
+
+```bash
+#!/bin/bash
+# certificate-rotation.sh - Run weekly
+
+PROFILE="external-users"
+CERT_EXPIRY_WARNING_DAYS=30
+
+check_certificate_expiry() {
+  local cert_file=$1
+  local expiry_date=$(openssl x509 -in $cert_file -noout -dates | grep notAfter | cut -d= -f2)
+  local expiry_epoch=$(date -d "$expiry_date" +%s)
+  local now_epoch=$(date +%s)
+  local days_until_expiry=$(( ($expiry_epoch - $now_epoch) / 86400 ))
+
+  echo "Certificate expires in: $days_until_expiry days"
+
+  if [ $days_until_expiry -lt $CERT_EXPIRY_WARNING_DAYS ]; then
+    echo "ALERT: Certificate expiring in $days_until_expiry days"
+
+    # Rotate certificates
+    certbot renew --force-renewal \
+      --dns-cloudflare \
+      --domain neon.spineworkspace.io
+
+    # Update backups (shift them)
+    mv backup2_cert.pem backup3_cert.pem
+    mv backup1_cert.pem backup2_cert.pem
+    cp external_users_cert.pem backup1_cert.pem
+
+    # Update secrets
+    wrangler secret put NEON_TUNNEL_CERT --env $PROFILE < external_users_cert.pem
+    wrangler secret put NEON_TUNNEL_CERT_BACKUP_1 --env $PROFILE < backup1_cert.pem
+    wrangler secret put NEON_TUNNEL_CERT_BACKUP_2 --env $PROFILE < backup2_cert.pem
+    wrangler secret put NEON_TUNNEL_CERT_BACKUP_3 --env $PROFILE < backup3_cert.pem
+
+    # Redeploy workers
+    wrangler deploy --env $PROFILE
+
+    echo "Certificate rotation completed"
+  fi
+}
+
+check_certificate_expiry "external_users_cert.pem"
+```
+
+---
+
+## Testing Tunnels
+
+### Test Dev Tunnel
+
+```bash
+# Connect directly
+psql "postgresql://user:pass@neon.dev.spineworkspace.internal/dev_db"
+
+# Test from Worker
+curl -X POST https://api.dev.spineworkspace.internal/test-db \
+  -H "Content-Type: application/json" \
+  -d '{"query": "SELECT 1"}'
+```
+
+### Test Customer Zero Tunnel
+
+```bash
+# Verify certificate
+openssl s_client -connect neon.customer-zero.spineworkspace.internal:5432 \
+  -cert customer_zero_cert.pem \
+  -key customer_zero_private.key \
+  -CAfile ca_bundle.pem
+
+# Test from Worker
+curl -X POST https://api.customer-zero.spineworkspace.com/test-db \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $JWT_TOKEN" \
+  -d '{"query": "SELECT 1"}'
+```
+
+### Test External Users Tunnel (Multi-region)
+
+```bash
+# Test each region
+for region in us-east eu-west ap-south; do
+  echo "Testing $region.neon.spineworkspace.io..."
+
+  curl -X POST "https://api.spineworkspace.com/test-db" \
+    -H "Content-Type: application/json" \
+    -H "X-Region: $region" \
+    -d '{"query": "SELECT 1"}' \
+    --cert external_users_cert.pem \
+    --key external_users_private.key
+done
+```
+
+---
+
+## Troubleshooting
+
+### Certificate Issues
+
+```bash
+# Verify certificate is valid
+openssl x509 -in cert.pem -noout -text
+
+# Check certificate chain
+openssl verify -CAfile ca_bundle.pem cert.pem
+
+# Extract certificate from running connection
+echo | openssl s_client -connect neon.spineworkspace.io:5432 2>/dev/null | openssl x509
+```
+
+### Connection Pool Issues
+
+```bash
+# Check pool statistics
+neon telemetry --project-id external-users-project | grep pool
+
+# Monitor active connections
+SELECT pid, usename, application_name, state, query
+FROM pg_stat_activity
+WHERE state != 'idle'
+LIMIT 10;
+```
+
+### Latency Issues
+
+```bash
+# Measure tunnel latency
+time psql "postgresql://user:pass@neon.spineworkspace.io/multi_tenant_db" \
+  -c "SELECT 1"
+
+# Check network latency
+ping neon.spineworkspace.io
+
+# Trace network path
+traceroute neon.spineworkspace.io
+```

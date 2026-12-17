@@ -1,0 +1,311 @@
+name = "spine-mcp-gateway"
+main = "src/index.ts"
+compatibility_date = "2024-08-06"
+compatibility_flags = ["nodejs_compat"]
+
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+workers_dev = true
+
+# Limits — cpu_ms requires the Workers Paid plan; default limit applies
+# [limits]
+# cpu_ms = 30000
+
+[env.development]
+name = "spine-mcp-gateway-dev"
+workers_dev = true
+vars = { ENVIRONMENT = "development", AI_GATEWAY_ID = "iw-cognition", DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt", JWKS_URL = "https://api.descope.com/P3KImUawqbaEhUX8Ihoep2ojGTNt/.well-known/jwks.json,https://api.stack-auth.com/api/v1/projects/82fc8797-c2a3-4994-9341-07f8caf18cf2/.well-known/jwks.json", NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth" }
+
+# Same active tenant membership projection as Gateway development/test.
+[[env.development.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[env.development.ai]
+binding = "AI"
+
+[[env.development.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+[[env.development.ai_search]]
+binding = "AI_SEARCH"
+instance_name = "spineworkspace-knowledge"
+
+[[env.development.kv_namespaces]]
+binding = "MCP_CACHE"
+id = "c0c59551c40247b0a40b7084cc851c47"
+
+[[env.development.services]]
+binding = "SPINE"
+service = "spineworkspace-live"
+
+[[env.development.services]]
+binding = "CONNECTOR"
+service = "connector"
+
+[[env.development.services]]
+binding = "HERMES"
+service = "spineworkspace-hermes"
+
+[[env.development.services]]
+binding = "GOVERN"
+service = "govern-test"
+
+[env.staging]
+name = "spine-mcp-gateway-staging"
+workers_dev = true
+vars = { ENVIRONMENT = "staging", AI_GATEWAY_ID = "iw-cognition", DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt", JWKS_URL = "https://api.descope.com/P3KImUawqbaEhUX8Ihoep2ojGTNt/.well-known/jwks.json,https://api.stack-auth.com/api/v1/projects/82fc8797-c2a3-4994-9341-07f8caf18cf2/.well-known/jwks.json", TENANT_OVERRIDES = "{\"U3JTnantN8p3F9RWrVP55mp53Alh\":\"iw-customer-zero\",\"founder@spineworkspace.com\":\"iw-customer-zero\"}", INFISICAL_PROJECT_ID = "6b21acb7-79c9-48bf-82e7-bf1a4dc9c031", INFISICAL_ENV = "prod", NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth" }
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.staging.kv_namespaces]]
+binding = "MCP_CACHE"
+id = "efcb226aadaa48a8a9a960a16ba9d834"
+
+[[env.staging.services]]
+binding = "SPINE"
+service = "spineworkspace-spine-test"
+
+[[env.staging.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.staging.services]]
+binding = "HERMES"
+service = "spineworkspace-hermes-test"
+
+[[env.staging.services]]
+binding = "GOVERN"
+service = "govern-test"
+
+[[env.staging.services]]
+binding = "INTELLIGENCE"
+service = "intelligence-test"
+
+# CONTEXT_FETCH → spineworkspace-context-fetch is not yet deployed to this
+# account (Workers Free 100-worker cap). spine_context degrades to the
+# workbench+continuity+signals fan-out until it exists.
+
+[[env.staging.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.staging.services]]
+binding = "CONTINUITY"
+service = "continuity-test"
+
+[[env.staging.services]]
+binding = "TWIN"
+service = "twin-orchestrator-test"
+
+[[env.staging.services]]
+binding = "SIGNALS"
+service = "spineworkspace-signals-test"
+
+[[env.staging.services]]
+binding = "WORKFLOW"
+service = "workflow-test"
+
+[[env.staging.services]]
+binding = "AGENT_REGISTRY"
+service = "spineworkspace-agent-registry-test"
+
+[env.staging.ai]
+binding = "AI"
+
+[[env.staging.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+[[env.staging.ai_search]]
+binding = "AI_SEARCH"
+instance_name = "spineworkspace-knowledge"
+
+[env.production]
+name = "spineworkspace-mcp-gateway"
+workers_dev = true
+# The pool bridge is the public surface for this worker — hosts reach it
+# through gateway.spineworkspace.com or directly for machine principals.
+routes = [{ pattern = "mcp-gateway.spineworkspace.com", custom_domain = true }]
+# Machine principals (Descope inbound-app M2M) carry no tenant claim — map the
+# app's sub to the Customer Zero tenant so reads resolve to real data.
+vars = { ENVIRONMENT = "production", AI_GATEWAY_ID = "iw-cognition", DESCOPE_PROJECT_ID = "P3KImUawqbaEhUX8Ihoep2ojGTNt", JWKS_URL = "https://api.descope.com/P3KImUawqbaEhUX8Ihoep2ojGTNt/.well-known/jwks.json,https://api.stack-auth.com/api/v1/projects/82fc8797-c2a3-4994-9341-07f8caf18cf2/.well-known/jwks.json", TENANT_OVERRIDES = "{\"TPA3JV609rRUhWYrJMEXxyWkWFPMm8\":\"iw-customer-zero\"}", NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth" }
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[env.production.ai]
+binding = "AI"
+
+[[env.production.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+# AI_SEARCH removed: no ai_search instances exist in this account (total_count=0).
+# AI_SEARCH is optional in ToolBindings; live version never had this binding.
+# Restore only when an AutoRAG instance is provisioned and verified.
+
+[[env.production.kv_namespaces]]
+binding = "MCP_CACHE"
+# Verified live namespace: spineworkspace-cache (16c5d...) — replaces deleted a225...
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.production.services]]
+binding = "SPINE"
+# spineworkspace-spine is the live prod spine worker (confirmed in Cloudflare inventory).
+# spineworkspace-spine-prod does not exist; stale comment removed.
+service = "spineworkspace-spine"
+
+[[env.production.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.production.services]]
+binding = "HERMES"
+service = "spineworkspace-hermes"
+
+[[env.production.services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+[[env.production.services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[env.production.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.production.services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[env.production.services]]
+binding = "SIGNALS"
+service = "spineworkspace-signals"
+
+[[env.production.services]]
+binding = "WORKFLOW"
+service = "spineworkspace-workflow"
+
+[env.test]
+name = "spine-mcp-gateway-test"
+workers_dev = true
+vars = { ENVIRONMENT = "test", AI_GATEWAY_ID = "iw-cognition", NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth" }
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.kv_namespaces]]
+binding = "MCP_CACHE"
+id = "efcb226aadaa48a8a9a960a16ba9d834"
+
+[[env.test.services]]
+binding = "SPINE"
+service = "spineworkspace-spine-test"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.test.services]]
+binding = "HERMES"
+service = "spineworkspace-hermes-test"
+
+[[env.test.services]]
+binding = "GOVERN"
+service = "govern-test"
+
+[[env.test.services]]
+binding = "INTELLIGENCE"
+service = "intelligence-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "CONTINUITY"
+service = "continuity-test"
+
+[[env.test.services]]
+binding = "SIGNALS"
+service = "spineworkspace-signals-test"
+
+[[env.test.services]]
+binding = "WORKFLOW"
+service = "workflow-test"
+
+[env.test.ai]
+binding = "AI"
+
+[[env.test.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+[env.prod]
+name = "spineworkspace-mcp-gateway"
+workers_dev = true
+routes = [{ pattern = "mcp-gateway.spineworkspace.com", custom_domain = true }]
+vars = { ENVIRONMENT = "production", AI_GATEWAY_ID = "iw-cognition", TENANT_OVERRIDES = "{\"TPA3JV609rRUhWYrJMEXxyWkWFPMm8\":\"iw-customer-zero\"}", NEON_AUTH_URL = "https://ep-aged-tooth-awmhna1n.neonauth.c-12.us-east-1.aws.neon.tech/neondb/auth" }
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[env.prod.ai]
+binding = "AI"
+
+[[env.prod.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+[[env.prod.kv_namespaces]]
+binding = "MCP_CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.prod.services]]
+binding = "HERMES"
+service = "spineworkspace-hermes"
+
+[[env.prod.services]]
+binding = "GOVERN"
+service = "spineworkspace-govern"
+
+[[env.prod.services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[env.prod.services]]
+binding = "SIGNALS"
+service = "spineworkspace-signals"
+
+[[env.prod.services]]
+binding = "WORKFLOW"
+service = "spineworkspace-workflow"
+

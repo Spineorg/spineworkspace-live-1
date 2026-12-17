@@ -12,7 +12,8 @@ import { integrationManifest } from "./services/integration";
 import { getServiceManagementInventory, probeServices } from "./services/service-management";
 import { executeCloudflareAction, getCloudflareInventory, planCloudflareAction } from "./services/cloudflare";
 import { delegateModelTask, getModelDelegation, getModelDelegationCatalog, listModelDelegations } from "./services/model-delegation";
-import { getArchitectureDecisions } from "./services/architecture-decisions";
+import { getArchitectureDecisions, validateRegisterEvidence } from "./services/architecture-decisions";
+import { getRequirements, validateRequirements } from "./services/requirements";
 import { getEnvironmentConfiguration } from "./services/environment-configuration";
 import { getProfileToolkitProjection } from "./services/profile-toolkit";
 
@@ -91,6 +92,8 @@ export const platformRouter = createRouter({
   }),
   architecture: createRouter({
     decisions: publicQuery.query(() => getArchitectureDecisions()),
+    requirements: publicQuery.query(() => getRequirements()),
+    validate: publicQuery.query(() => ({ decisions: validateRegisterEvidence(), requirements: validateRequirements() })),
   }),
   environment: createRouter({
     configuration: publicQuery.input(z.enum(["development", "customer_zero", "external"]).optional()).query(({ input }) => getEnvironmentConfiguration(input)),

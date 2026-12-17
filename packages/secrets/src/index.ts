@@ -89,3 +89,182 @@ export async function bindRuntimeSecrets(config: SecretClientConfig) {
     evidence: 'configured_not_observed',
   }
 }
+
+/** A Cloudflare Secrets Store binding, or any object that yields a secret on demand. */
+export type SecretStoreBinding = { get(): Promise<string> }
+
+/** Where and as whom to read Infisical. The token may be a plain value or a Secrets Store binding. */
+export type InfisicalAccess = {
+  token: string | SecretStoreBinding | null | undefined
+  projectId: string | null | undefined
+  environment: string
+  siteUrl?: string
+  secretPath?: string
+}
+
+export type SecretRefState = 'present' | 'missing' | 'denied' | 'unreadable' | 'not_checked'
+
+export type SecretRefCheck = {
+  source: 'infisical'
+  connection: 'not_configured' | 'verified' | 'authentication_failed' | 'unavailable'
+  environment: string
+  refs: { name: string; state: SecretRefState }[]
+  checkedAt: string | null
+}
+
+export type SecretRefResolution = {
+  values: Record<string, string>
+  resolved: string[]
+  /** Infisical answered that the secret does not exist. */
+  missing: string[]
+  /** The secret could not be read: no access, an error, or no working token. */
+  unreadable: string[]
+  refused: string[]
+}
+
+/** Raised by a token source whose Infisical login was refused or failed; carries no credential. */
+export class InfisicalLoginError extends Error {
+  constructor(readonly status: number | null) {
+    super(`infisical_login_failed${status ? `_${status}` : ''}`)
+  }
+}
+
+type TokenOutcome = { token: string | null; failure: 'authentication_failed' | 'unavailable' | null }
+
+async function accessToken(access: InfisicalAccess): Promise<TokenOutcome> {
+  const token = access.token
+  if (!token) return { token: null, failure: null }
+  try {
+    const value = typeof token === 'string' ? token : await token.get()
+    return { token: value?.trim() || null, failure: null }
+  } catch (error) {
+    const rejected = error instanceof InfisicalLoginError && (error.status === 400 || error.status === 401 || error.status === 403)
+    return { token: null, failure: rejected ? 'authentication_failed' : 'unavailable' }
+  }
+}
+
+async function readCredential(value: string | SecretStoreBinding | null | undefined): Promise<string | null> {
+  if (!value) return null
+  const text = typeof value === 'string' ? value : await value.get()
+  return text?.trim() || null
+}
+
+/**
+ * A token source for a machine identity using Infisical Universal Auth. It logs in with the client ID and
+ * secret, reuses the access token until a minute before it expires, then logs in again, so the token never
+ * goes stale in a long-lived Worker. It returns an empty token when the credentials are not configured.
+ */
+export function universalAuthToken(
+  credentials: { clientId: string | SecretStoreBinding | null | undefined; clientSecret: string | SecretStoreBinding | null | undefined; siteUrl?: string },
+  fetchImpl: typeof fetch = fetch,
+): SecretStoreBinding {
+  let cached: { token: string; expiresAt: number } | null = null
+  return {
+    async get() {
+      if (cached && Date.now() < cached.expiresAt - 60_000) return cached.token
+      const [clientId, clientSecret] = await Promise.all([readCredential(credentials.clientId), readCredential(credentials.clientSecret)])
+      if (!clientId || !clientSecret) return ''
+      const site = (credentials.siteUrl || 'https://app.infisical.com').replace(/\/$/, '')
+      let response: Response
+      try {
+        response = await fetchImpl(`${site}/api/v1/auth/universal-auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ clientId, clientSecret }),
+          signal: AbortSignal.timeout(10_000),
+        })
+      } catch {
+        throw new InfisicalLoginError(null)
+      }
+      if (!response.ok) { await response.body?.cancel(); throw new InfisicalLoginError(response.status) }
+      const body = await response.json() as { accessToken?: unknown; expiresIn?: unknown }
+      if (typeof body.accessToken !== 'string' || !body.accessToken) throw new InfisicalLoginError(response.status)
+      const lifetime = typeof body.expiresIn === 'number' && body.expiresIn > 0 ? body.expiresIn : 300
+      cached = { token: body.accessToken, expiresAt: Date.now() + lifetime * 1000 }
+      return cached.token
+    },
+  }
+}
+
+function secretUrl(access: InfisicalAccess, name: string, viewSecretValue: boolean): URL {
+  const site = (access.siteUrl || 'https://app.infisical.com').replace(/\/$/, '')
+  const url = new URL(`${site}/api/v4/secrets/${encodeURIComponent(name)}`)
+  url.searchParams.set('projectId', access.projectId ?? '')
+  url.searchParams.set('environment', access.environment)
+  url.searchParams.set('secretPath', access.secretPath || '/')
+  url.searchParams.set('viewSecretValue', String(viewSecretValue))
+  return url
+}
+
+function request(token: string): RequestInit {
+  return { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) }
+}
+
+/**
+ * Checks that each named secret exists, reading it with its value hidden, so no value leaves Infisical.
+ * Without a token or project nothing is requested and every name stays not_checked.
+ */
+export async function checkSecretRefs(access: InfisicalAccess, names: string[], fetchImpl: typeof fetch = fetch): Promise<SecretRefCheck> {
+  const { token, failure } = await accessToken(access)
+  if (failure) {
+    return { source: 'infisical', connection: failure, environment: access.environment, refs: names.map(name => ({ name, state: 'unreadable' as const })), checkedAt: new Date().toISOString() }
+  }
+  if (!token || !access.projectId) {
+    return { source: 'infisical', connection: 'not_configured', environment: access.environment, refs: names.map(name => ({ name, state: 'not_checked' as const })), checkedAt: null }
+  }
+  const results = await Promise.all(names.map(async name => {
+    try {
+      const response = await fetchImpl(secretUrl(access, name, false), request(token))
+      await response.body?.cancel()
+      const state: SecretRefState = response.ok ? 'present' : response.status === 404 ? 'missing' : response.status === 403 ? 'denied' : 'unreadable'
+      return { name, state, status: response.status as number | null }
+    } catch {
+      return { name, state: 'unreadable' as const, status: null }
+    }
+  }))
+  const rejected = results.some(result => result.status === 401)
+  const partial = results.some(result => result.state === 'denied' || result.state === 'unreadable')
+  return {
+    source: 'infisical',
+    connection: rejected ? 'authentication_failed' : partial ? 'unavailable' : 'verified',
+    environment: access.environment,
+    refs: results.map(({ name, state }) => ({ name, state })),
+    checkedAt: new Date().toISOString(),
+  }
+}
+
+/**
+ * Reads the values of declared secrets only. Undeclared names are refused before any request,
+ * and a secret that cannot be read is reported missing rather than guessed.
+ */
+export async function resolveSecretRefs(access: InfisicalAccess, names: string[], declared: ReadonlySet<string>, fetchImpl: typeof fetch = fetch): Promise<SecretRefResolution> {
+  const result: SecretRefResolution = { values: {}, resolved: [], missing: [], unreadable: [], refused: names.filter(name => !declared.has(name)) }
+  const wanted = names.filter(name => declared.has(name))
+  if (!wanted.length) return result
+  const { token, failure } = await accessToken(access)
+  if (failure) {
+    result.unreadable = wanted
+    return result
+  }
+  if (!token || !access.projectId) {
+    result.missing = wanted
+    return result
+  }
+  const values = await Promise.all(wanted.map(async (name): Promise<{ value: string } | 'missing' | 'unreadable'> => {
+    try {
+      const response = await fetchImpl(secretUrl(access, name, true), request(token))
+      if (!response.ok) { await response.body?.cancel(); return response.status === 404 ? 'missing' : 'unreadable' }
+      const body = await response.json() as { secret?: { secretValue?: unknown } }
+      return typeof body.secret?.secretValue === 'string' ? { value: body.secret.secretValue } : 'missing'
+    } catch {
+      return 'unreadable'
+    }
+  }))
+  wanted.forEach((name, index) => {
+    const outcome = values[index]
+    if (outcome === 'missing') result.missing.push(name)
+    else if (outcome === 'unreadable') result.unreadable.push(name)
+    else { result.values[name] = outcome.value; result.resolved.push(name) }
+  })
+  return result
+}

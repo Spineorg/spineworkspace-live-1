@@ -26,7 +26,7 @@ export const moduleRegistry: ModuleDef[] = [
   module('packages', 'Plugins, Skills & Accelerators', 'Connect & Activate', 'connect', 'Versioned assets with connector and host prerequisites.'),
   module('hosts', 'Connected AI Hosts', 'Connect & Activate', 'connect', 'Supported hosts, verified sessions, and separate discovery.'),
   module('integrations', 'Integration Manager', 'Connect & Activate', 'connect', 'Provider connections, OAuth custody, and readback state.'),
-  module('activation', 'Activation Manager', 'Connect & Activate', 'connect', 'Resumable activation with independent readback.'),
+  module('activation', 'Activation Hub', 'Connect & Activate', 'connect', 'Review frozen activation plans and their independent readback evidence.'),
   module('configuration', 'Configuration Manager', 'Connect & Activate', 'connect', 'Compiled configuration, drift, and governed promotion.'),
   module('routes', 'Integration Routes & Mapping', 'Connect & Activate', 'connect', 'Governed routes into Spine Fabric entities.'),
   module('metadata-discovery', 'Metadata Discovery', 'Integration Manager', 'connect', 'Inspect authorized source fields, types, samples, and provider identities.'),
@@ -56,6 +56,7 @@ export const moduleRegistry: ModuleDef[] = [
   module('audit', 'Fortress Audit & Traces', 'Govern & Verify', 'govern', 'Identity, policy, approval, dispatch, readback, and version evidence.'),
   module('observability', 'Observability & Health', 'Govern & Verify', 'govern', 'Gateway telemetry and explicit observation state.'),
   module('services', 'Service Management', 'Operate & Administer', 'operate', 'Declared service contracts and observed runtime evidence.'),
+  module('admin-overview', 'Admin Console', 'Operate & Administer', 'operate', 'Recovered read-only estate overview with service, environment, and Decision Center evidence.'),
   module('estate', 'Estate', 'Operate & Administer', 'operate', 'Resource-class estate with unavailable observations explicit.'),
   module('deployment', 'Deployment & Release', 'Operate & Administer', 'operate', 'Release candidates, plan freeze, and reversible proposals.'),
   module('incidents', 'Incidents & Change', 'Operate & Administer', 'operate', 'Incident evidence and change timelines without assumed causation.'),
@@ -114,12 +115,12 @@ export const nextInJourney = (id: string, direction: 1 | -1 = 1) => {
 }
 
 export const connectorFixtures = [
-  { id: 'salesforce', name: 'Salesforce', category: 'CRM', version: '3.8.2', stage: 'Healthy', description: 'Accounts, contacts, opportunities, and approved write-back capabilities.', routes: ['Spine Connector', 'Managed OAuth'] },
-  { id: 'hubspot', name: 'HubSpot', category: 'Marketing', version: '2.6.0', stage: 'Enabled', description: 'CRM context, engagement history, lists, and lifecycle synchronization.', routes: ['Spine Connector', 'Native MCP'] },
-  { id: 'slack', name: 'Slack', category: 'Collaboration', version: '4.1.1', stage: 'Authorized', description: 'Authorized channel context, decisions, and conversation evidence.', routes: ['Managed OAuth', 'Native MCP'] },
-  { id: 'notion', name: 'Notion', category: 'Knowledge', version: '1.9.4', stage: 'Bound', description: 'Living documents, structured knowledge, and source-page lineage.', routes: ['Spine Connector', 'Managed OAuth'] },
-  { id: 'google-drive', name: 'Google Drive', category: 'Files', version: '2.2.3', stage: 'Installed', description: 'Authorized files, media, and continuously indexed document context.', routes: ['Managed OAuth'] },
-  { id: 'zendesk', name: 'Zendesk', category: 'Support', version: '2.0.8', stage: 'Available', description: 'Cases, service signals, resolution knowledge, and escalation context.', routes: ['Spine Connector', 'Native MCP'] },
+  { id: 'salesforce', name: 'Salesforce', category: 'CRM', version: '3.8.2', description: 'Accounts, contacts, opportunities, and approved write-back capabilities.', routes: ['Spine Connector', 'Managed OAuth'] },
+  { id: 'hubspot', name: 'HubSpot', category: 'Marketing', version: '2.6.0', description: 'CRM context, engagement history, lists, and lifecycle synchronization.', routes: ['Spine Connector', 'Native MCP'] },
+  { id: 'slack', name: 'Slack', category: 'Collaboration', version: '4.1.1', description: 'Authorized channel context, decisions, and conversation evidence.', routes: ['Managed OAuth', 'Native MCP'] },
+  { id: 'notion', name: 'Notion', category: 'Knowledge', version: '1.9.4', description: 'Living documents, structured knowledge, and source-page lineage.', routes: ['Spine Connector', 'Managed OAuth'] },
+  { id: 'google-drive', name: 'Google Drive', category: 'Files', version: '2.2.3', description: 'Authorized files, media, and continuously indexed document context.', routes: ['Managed OAuth'] },
+  { id: 'zendesk', name: 'Zendesk', category: 'Support', version: '2.0.8', description: 'Cases, service signals, resolution knowledge, and escalation context.', routes: ['Spine Connector', 'Native MCP'] },
 ]
 
 export const aiHosts = [

@@ -4,7 +4,7 @@
 **Repository:** `Spineorg/spineworkspace-live-1`, `main` at `d69ba91`.
 **Authority:** [decision register](../../config/architecture/decision-register.json), [ADR-2026-12-13-01](../canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md), [ADR-2026-12-13-02](../canonical/adr/ADR-2026-12-13-02-continuity-bridge-runtime-flow.md), [ADR-2026-12-15-01](../canonical/adr/ADR-2026-12-15-01-marketing-first-three-app-journey.md), [build sequence](BUILD_SEQUENCE.md).
 
-This is the combined view. It merges the approved runtime and topology decisions, the bottom-to-top build order, the Continuity Bridge operating model, the recovery inventory, and the evidence still owed. Where it conflicts with an older document, the decision register wins.
+This is the combined view. It merges the approved runtime and topology decisions, the bottom-to-top build order, the Continuity Bridge operating model, the recovery inventory, and the evidence still owed. The [Customer Zero user journey](USER_JOURNEY.md) tracks the customer steps separately from engineering dependencies. Where sources conflict, the decision register wins.
 
 ## 1. Locked decisions
 
@@ -40,31 +40,62 @@ Assets to recover or reconcile together, not rebuild separately:
 
 | Asset | Source | Status here |
 |---|---|---|
-| Schema AI | `services/schema-ai` | Absent |
-| Webhook ingress | `services/webhook-ingress` | Absent (logic partly in loader/pipeline) |
-| Connector sync | `services/connector-sync` | Absent (logic in connector) |
-| Projection service | `services/projection` | Absent (engine is a package) |
-| Workflow | `services/workflow` | Absent |
-| Signals | `services/signals` | Absent (evaluators in spine-schema) |
-| Billing service | `services/billing` | Absent (route + payment gateway exist) |
-| One Access | `services/one-access` | Absent (gateway verifies; no separate resolver) |
-| Agent registry | `services/agent-registry` | Absent (registry data exists) |
-| Agent runtime | `services/iw-agent-runtime` | Absent (intelligence exists) |
-| Twin orchestrator | `services/twin-orchestrator` | Absent (Twin actions exist) |
-| Docs app | `apps/docs` | Rebuilt independently; reconcile versions |
-| Agentic Home | `apps/agentic-home` | Absent (surface exists inside Platform) |
+| Schema AI | `services/schema-ai` | Recovered (service) |
+| Webhook ingress | `services/webhook-ingress` | Recovered (service) |
+| Connector sync | `services/connector-sync` | Recovered (service) |
+| Projection service | `services/projection` | Recovered (service) |
+| Workflow | `services/workflow` | Recovered (service) |
+| Signals | `services/signals` | Recovered (service) |
+| Billing service | `services/billing` | Recovered (service) |
+| One Access | `services/one-access` | Recovered (service) |
+| Agent registry | `services/agent-registry` | Recovered (service) |
+| Agent runtime | `services/iw-agent-runtime` | Recovered (service) |
+| Twin orchestrator | `services/twin-orchestrator` | Recovered (service) |
+| Docs app | `apps/docs` | Recovered from source; local UI primitives and React 19 |
+| Agentic Home | `apps/agentic-home` | Not recovered as an app; the surface remains inside Platform |
 
 Recovery rule: import behind the Bridge contract with tests, record the source revision, and do not create a second implementation beside an existing one.
+
+### 3.1 Recovery execution record — 13 December 2026
+
+Recovered on `feat/source-recovery-20261213` from `/Users/nirmal/Github/spineworkspace-live` (the source revision is the checked-out tree at recovery time; commit the exact source SHA with the merge).
+
+**Services recovered (26):** `ai-provider-mcp`, `agent-registry`, `billing`, `capability`, `connector-sync`, `context-fetch`, `deployment-mcp`, `dev-mcp`, `folder-watcher`, `huggingface-inference`, `integration-management-mcp`, `iw-agent-runtime`, `marketplace-installation`, `mcp-gateway`, `one-access`, `projection`, `provider-management-mcp`, `schema-ai`, `session-logs`, `signals`, `store`, `task-management`, `telemetry`, `twin-orchestrator`, `webhook-ingress`, `workflow`.
+
+**Packages recovered (29):** `adapters`, `analytics`, `api`, `auth`, `bootstrap`, `context`, `core`, `db`, `discovery-fabric`, `gateway-sdk`, `handoff-adapters`, `hermes-spine-memory`, `host-platform-connector`, `integration-tests`, `intelligence`, `kernel`, `loader`, `mcp-bridge`, `memory`, `operator-auth`, `orchestrator`, `rbac`, `skills`, `spine-entities`, `spine-network`, `spine-schema-generator`, `spineworkspace-mcp-tool-connector`, `tenancy`, `webhooks`.
+
+**Apps:** `apps/docs` recovered from the source Next.js application; its old `@spineworkspace/ui` and `@spineworkspace/design-system` imports were replaced with local primitives and inlined tokens, and React was aligned to 19.
+
+**Renamed in place, not missing:** `services/gateway` (`@spineworkspace/gateway-service`), `services/mcp-connector` (`@spineworkspace/mcp-connector-service`), `services/mcp-pool` (`@spineworkspace/mcp-pool-service`).
+
+**Deliberately not recovered:**
+
+| Source asset | Reason |
+|---|---|
+| `packages/ui`, `packages/design-system`, `auth-connectors-mfe`, `auth-onboarding-mfe`, `knowledge-bank-ui`, `one-access-ui`, `platform-mfe` | Old UI; the Workbench comes from `Kimi_Agent_Spine Workspace (2)/spineworkspace-live-1/apps/workbench` and its `packages/workbench-ui` |
+| `packages/descope-mcp` | Descope is retired; identity is Clerk |
+| `services/workbench` (`workbench-edge`) | Old Workbench BFF/shell |
+| `services/core-engine` | Refusal-only health surface; governance and execution already own the behavior |
+| `services/context` | One-file stub; `packages/context` and `services/continuity` own context |
+| `services/spine` | Monolith routes already split across `services/spine-fabric`, `knowledge`, `memory`, `connector` |
+| `services/admin` | Legacy Neon-direct admin worker; `apps/platform` and `services/tenants` own administration |
+| `services/twin-local` | Local Mac development Twin, not a deployed platform service |
+
+`config/infrastructure/estate.json` now declares all 47 services and 3 applications; `node tools/infra-estate.mjs` passes.
 
 ## 4. Target operating model
 
 **Three loops.**
 
-1. **Inbound:** identity and tenant scope → discovery → Schema AI alignment → sync/webhooks/change capture → eight-stage normalization → canonical writer → Fabric revision → KPI coverage → authorized projections.
+1. **Inbound:** identity and tenant scope → **host discovery of already-connected tools** → consent and binding by reference → Schema AI alignment → sync/webhooks/change capture → eight-stage normalization → canonical writer → Fabric revision → KPI coverage → authorized projections.
 2. **Outbound:** intent → capability resolution → owning host and binding → frozen plan and hash → human approval → dispatch → independent readback → reconciliation → Bridge capture → refreshed Fabric and views.
 3. **Institutional memory:** observations/decisions/executions → intake → classification → evidence and confidence validation → governed promotion → personal/work/organization/AI boundaries → continuity graph and decay → richer context assembly.
 
+**Agent estate:** Twin is the coordinator, not the whole intelligence layer. Domain agents (Renewal, ChurnShield, SuccessPilot, DealDesk, TemplateForge) carry domain judgment. Specialized and platform agents (Schema AI extraction and mapping, Connector Audit, Evidence, VaultGuard, DataSentinel, ArchitectIQ, Marketplace Onboarding, triage) perform bounded work. The registry caps each at `read`, `propose` or `governed-act`; no agent writes canonical truth or executes without the approval chain.
+
 **Evidence states stay separate:** declared, observed, executed, read back, reconciled. A provider acknowledgement is not reconciliation. A sample screen is not live data.
+
+**Intelligence composition.** Twin is the person's coordinator, not the only agent. Twelve agents are registered in three families: one coordinator (Twin), five domain agents (Renewal, ChurnShield, SuccessPilot, DealDesk, TemplateForge), and six specialized agents (Connector Audit, Evidence, VaultGuard, DataSentinel, ArchitectIQ, Marketplace Onboarding). One registry defines family, autonomy, allowed tools, routes, operations and skills. Autonomy is `read` → `propose` → `governed-act`; no agent approves its own proposal.
 
 **MCP edges:** Spine Network MCP (29 public tools, 5 private continuity operations) and IW Continuity MCP. They expose the runtime; they are not the runtime.
 
@@ -74,13 +105,13 @@ Recovery rule: import behind the Bridge contract with tests, record the source r
 |---|---|---|---|
 | 0 | Contracts, Base Spine Schema, envelopes, evidence states, registries | Contracts and schema exist | Two apps cannot describe the same record differently |
 | 1 | One Auth, tenant/workspace/principal, deny-wins policy, service and runner registries | One-auth and Clerk wiring exist | Tenant A cannot reach Tenant B by ID, token, host or projection |
-| 2 | Service Management surface | Platform page only; source console not recovered | Independent preview with real inventory, probes and API readback |
+| 2 | Service Management surface | Platform inventory reads the declared estate and runner bindings | Independent preview with configured probes, operator authority and API readback |
 | 3 | Host connectors, managed providers, capability resolver, connection projections | Connector, marketplace, MCP Pool declaration | Host capability reused without duplicate integration or credential copy |
-| 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity exist; Schema AI absent | Host data becomes a validated canonical revision without manual mapping |
+| 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity and Schema AI exist | Host data becomes a validated canonical revision without manual mapping |
 | 5 | Memory fabric: Postgres, D1, R2, DO, KV, Queues, Workflows, Vectorize | D1 continuity and R2 contracts; MySQL frozen; Postgres baseline pending | Record, artifact and memory item persist with exact revision and evidence |
 | 6 | Entity360, KPI dependencies, deterministic evaluation, role projections | Spine-schema evaluators, projection engine, Entity360 contracts | New coverage activates applicable KPIs automatically |
-| 7 | models.dev, agent and skill registries, agent runtime | models.dev and registry data exist; runtime absent | Authorized delegation returns a real response and scoped run |
-| 8 | Agentic Home surface | Inside Platform; source app absent | Consumes shared registries without duplicating them |
+| 7 | models.dev, agent and skill registries, agent runtime | models.dev, agent registry and agent runtime exist in source | Twin delegates to a domain or specialized agent and the scoped run returns a real response within its autonomy cap |
+| 8 | Agentic Home surface | Inside Platform; no separate application is declared | Consumes shared registries without duplicating them |
 | 9 | Spine Network MCP, continuity edge, cross-host routing, approval and reconciliation | 29 tools and continuity exchange exist | Host A uses Host B's capability without credential transfer, then readback |
 | 10 | Adaptive Workbench, role/domain solutions | `packages/workbench-ui`; Founder Ops first | Same entity and KPI correct for two roles |
 | 11 | Onboarding, billing, entitlements, migrations, observability, RLS, recovery | Billing routes, release gates, freeze policy | Customer Zero completes the full loop before external production |
@@ -136,3 +167,22 @@ These are tracked in the decision register as `pendingEvidence`; removing an ite
 - A changed decision marks the old one `superseded` with a pointer.
 - Every session reads `AGENTS.md`, the register, the ADRs and this plan first.
 - The plan is updated when a workstream closes or a decision changes. It is not rewritten to match a new claim.
+
+## 10. Recovery increment — 2026-12-14
+
+This increment preserves the approved three-application topology and existing runtime decisions. It does not change an accepted decision or mark a pending gate complete.
+
+- Platform Admin is recovered as a read-only Platform surface using the original payload model adapted to `flow/ui.tsx` and existing APIs. No Next.js application or second backend is introduced.
+- The Decision Center gains `config/architecture/requirement-register.json` with 16 linked founder requirements, computed repository evidence validation, and API/UI binding tests.
+- The stale `multimodal-spine-fabric` evidence path now points to `services/spine-fabric/src/index.ts`.
+- Environment and architecture register reads now resolve correctly in the bundled production server as well as source tests.
+- A reviewable lockfile-maintenance workflow is prepared locally; publication requires an authorized Actions/workflow write path.
+
+Recovery evidence and remaining gates:
+
+- [Canonical source inventory](../recovery/SOURCE_INVENTORY.md)
+- [Capability recovery matrix](../recovery/CAPABILITY_RECOVERY_MATRIX.md)
+- [Superseded implementation register](../recovery/SUPERSEDED_IMPLEMENTATIONS.md)
+- [Missing implementation and production-readiness report](../recovery/PRODUCTION_READINESS.md)
+
+Full build, root regression, production API checks, and desktop/mobile browser checks pass in this increment. Production activation and every item in section 8 remain subject to their own evidence.

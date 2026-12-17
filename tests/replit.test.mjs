@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
 import { validateReplitConfig } from '../tools/replit-config.mjs'
 import { checkBindings } from '../apps/platform/scripts/compile-bindings.mjs'
 
@@ -32,6 +33,85 @@ function updateTestPin(directory, ...filenames) {
   const lock = readSnapshot(directory, 'snapshot-lock.json')
   for (const filename of filenames) lock.files[filename] = sha256(readFileSync(join(directory, filename)))
   writeSnapshot(directory, 'snapshot-lock.json', lock)
+}
+function createServiceWorkerRuntime(source, { baseUrl, version, cachesByName, offline = false }) {
+  const handlers = new Map()
+  const workerUrl = new URL('sw.js', baseUrl)
+  const resolveKey = request => new URL(typeof request === 'string' ? request : request.url, workerUrl).href
+  const responseFor = async request => {
+    if (offline) throw new Error('Network unavailable')
+    const url = new URL(resolveKey(request))
+    const file = url.pathname.endsWith('/index.html') || url.pathname.endsWith('/') ? 'app shell' :
+      url.pathname.endsWith('/manifest.webmanifest') ? 'manifest' :
+      url.pathname.includes('/icons/') ? 'icon' :
+      url.pathname.includes('/assets/') ? 'nested asset' : 'resource'
+    return new Response(`${version} ${file}: ${url.pathname}`, { status: 200 })
+  }
+  const cacheStorage = {
+    async open(name) {
+      if (!cachesByName.has(name)) cachesByName.set(name, new Map())
+      const entries = cachesByName.get(name)
+      return {
+        async addAll(requests) {
+          for (const request of requests) {
+            const response = await responseFor(request)
+            if (!response.ok) throw new Error(`Unable to precache ${request}`)
+            entries.set(resolveKey(request), response.clone())
+          }
+        },
+        async put(request, response) {
+          entries.set(resolveKey(request), response.clone())
+        },
+        async match(request) {
+          return entries.get(resolveKey(request))?.clone()
+        },
+      }
+    },
+    async keys() {
+      return [...cachesByName.keys()]
+    },
+    async delete(name) {
+      return cachesByName.delete(name)
+    },
+    async match(request) {
+      const key = resolveKey(request)
+      for (const entries of cachesByName.values()) {
+        if (entries.has(key)) return entries.get(key).clone()
+      }
+      return undefined
+    },
+  }
+  const self = {
+    location: workerUrl,
+    registration: { scope: baseUrl },
+    clients: { claim: async () => {} },
+    addEventListener(type, handler) {
+      handlers.set(type, handler)
+    },
+    skipWaiting: async () => {},
+  }
+  runInNewContext(source, {
+    self,
+    caches: cacheStorage,
+    fetch: responseFor,
+    URL,
+  })
+  return {
+    async dispatch(type, request) {
+      let pending
+      const event = {
+        request,
+        waitUntil(promise) {
+          pending = promise
+        },
+        respondWith(promise) {
+          pending = promise
+        },
+      }
+      handlers.get(type)(event)
+      return pending
+    },
+  }
 }
 async function withProductionAppLinks({ platformUrl, workspaceUrl }, verify, { renderReact = false } = {}) {
   const env = {
@@ -140,12 +220,26 @@ test('Marketing production links fail closed for missing, malformed, and non-HTT
   }
 })
 
-test('Marketing shows unavailable Platform and Workspace cards without links', async () => {
-  for (const invalidUrl of [undefined, 'not a URL']) {
+test('Marketing keeps unavailable app choices readable at mobile widths', async () => {
+  const stylesheet = read('apps/marketing/src/index.css')
+  const mobileRules = stylesheet.match(/@media \(max-width: 599px\) \{([\s\S]*?)\n\}/)?.[1] || ''
+  assert.match(mobileRules, /\.app-entry-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/)
+  assert.match(mobileRules, /\.app-entry-card\s*\{\s*min-height:\s*0;\s*padding:\s*18px;/)
+  assert.match(stylesheet, /\.app-entry-card\.is-unavailable\s*\{\s*cursor:\s*not-allowed;\s*\}/)
+  assert.doesNotMatch(stylesheet.match(/\.app-entry-card\.is-unavailable\s*\{([^}]*)\}/)?.[1] || '', /opacity:/)
+  assert.match(stylesheet, /\.app-entry-unavailable\s*\{[\s\S]*?font-size:\s*0\.8125rem;[\s\S]*?font-weight:\s*600;/)
+
+  const destinations = [
+    [undefined, undefined],
+    ['not a URL', 'not a URL'],
+    [undefined, 'https://workspace.example.test/'],
+    ['https://platform.example.test/', 'not a URL'],
+  ]
+  for (const [platformUrl, workspaceUrl] of destinations) {
     await withProductionAppLinks({
-      platformUrl: invalidUrl,
-      workspaceUrl: invalidUrl,
-    }, async (_getProductAppHref, server) => {
+      platformUrl,
+      workspaceUrl,
+    }, async (getProductAppHref, server) => {
       const { default: Home } = await server.ssrLoadModule('/src/pages/Home.tsx')
       const html = renderToStaticMarkup(
         marketingReact.createElement(
@@ -159,20 +253,32 @@ test('Marketing shows unavailable Platform and Workspace cards without links', a
         ['workspace', 'VITE_WORKSPACE_APP_URL'],
         ['platform', 'VITE_PLATFORM_APP_URL'],
       ]) {
-        assert.match(
-          html,
-          new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" aria-disabled="true">`),
-          `${app} should render as a disabled non-link card`,
-        )
-        assert.match(
-          html,
-          new RegExp(`Configure ${setting} with the production app URL to enable this link\\.`),
-          `${app} should explain which production setting is missing or invalid`,
-        )
+        const title = app === 'workspace' ? 'Open Workspace' : 'Configure Platform'
+        assert.match(html, new RegExp(`<h3 id="app-entry-${app}-title">${title}</h3>`), `${app} title should remain visible`)
+        if (getProductAppHref(app) === null) {
+          assert.match(
+            html,
+            new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" role="group" aria-disabled="true" aria-labelledby="app-entry-${app}-title" aria-describedby="app-entry-${app}-unavailable">`),
+            `${app} should expose a labeled, disabled group without link semantics`,
+          )
+          assert.match(
+            html,
+            new RegExp(`<span id="app-entry-${app}-unavailable" class="app-entry-unavailable">Configure ${setting} with the production app URL to enable this link\\.</span>`),
+            `${app} should associate a visible explanation of the missing or invalid production setting`,
+          )
+        } else {
+          assert.match(
+            html,
+            new RegExp(`<a class="app-entry-card app-entry-card-${app}" href="https:`),
+            `${app} should remain available when its sibling destination is unavailable`,
+          )
+        }
       }
 
-      assert.doesNotMatch(html, /<a\b[^>]*class="app-entry-card/)
-      assert.doesNotMatch(html, /class="app-entry-action"/)
+      if (getProductAppHref('platform') === null && getProductAppHref('workspace') === null) {
+        assert.doesNotMatch(html, /<a\b[^>]*class="app-entry-card/)
+        assert.doesNotMatch(html, /class="app-entry-action"/)
+      }
     }, { renderReact: true })
   }
 })
@@ -294,6 +400,70 @@ test('production builds keep nested assets and direct routes under each preview 
   }
 })
 
+test('Platform and Workspace service worker releases replace app caches after activation', async () => {
+  for (const [app, workerPath, basePath, expectedCache, previousCache] of [
+    ['Platform', 'apps/platform/public/sw.js', '/platform/', 'spine-platform-v2', 'spine-flow-v1'],
+    ['Workspace', 'packages/workbench-ui/public/sw.js', '/workspace/', 'spine-workbench-v2', 'spine-workbench-v1'],
+  ]) {
+    const source = read(workerPath)
+    const cachePrefix = source.match(/const CACHE_PREFIX = '([^']+)'/)?.[1]
+    const cacheVersion = source.match(/const CACHE = `\$\{CACHE_PREFIX\}(v\d+)`/)?.[1]
+    assert.ok(cachePrefix && cacheVersion, `${app} should declare a prefixed release cache`)
+    const cacheName = `${cachePrefix}${cacheVersion}`
+    assert.equal(cacheName, expectedCache, `${app} should use a new release cache namespace`)
+    assert.match(cacheName, /-v\d+$/, `${app} cache names should make release changes explicit`)
+
+    const baseUrl = `https://installed.example.test${basePath}`
+    const cachesByName = new Map()
+    const previousWorker = createServiceWorkerRuntime(
+      source.replace(/const CACHE = .+/, `const CACHE = '${previousCache}'`),
+      { baseUrl, version: 'release one', cachesByName },
+    )
+    await previousWorker.dispatch('install')
+    const oldEntries = cachesByName.get(previousCache)
+    const oldNestedUrl = new URL('assets/app-v1.js', baseUrl).href
+    oldEntries.set(oldNestedUrl, new Response('release one nested asset'))
+
+    const updatedWorker = createServiceWorkerRuntime(source, {
+      baseUrl,
+      version: 'release two',
+      cachesByName,
+    })
+    await updatedWorker.dispatch('install')
+    assert.ok(cachesByName.has(previousCache), `${app} must preserve the active cache during install`)
+    assert.ok(cachesByName.get(previousCache).has(oldNestedUrl), `${app} must retain prior nested assets during install`)
+    assert.equal(
+      await (await cachesByName.get(previousCache).get(new URL('index.html', baseUrl).href).clone()).text(),
+      'release one app shell: ' + new URL('index.html', baseUrl).pathname,
+      `${app} should not overwrite the old app shell during install`,
+    )
+    assert.equal(
+      await (await cachesByName.get(cacheName).get(new URL('index.html', baseUrl).href).clone()).text(),
+      'release two app shell: ' + new URL('index.html', baseUrl).pathname,
+      `${app} should install the new app shell in its release cache`,
+    )
+
+    await updatedWorker.dispatch('activate')
+    assert.ok(!cachesByName.has(previousCache), `${app} should remove the prior cache after activation`)
+    assert.ok(![...cachesByName.values()].some(entries => entries.has(oldNestedUrl)), `${app} should remove stale nested assets`)
+
+    const newNestedUrl = new URL('assets/app-v2.js', baseUrl).href
+    const onlineRequest = { method: 'GET', mode: 'no-cors', url: newNestedUrl }
+    const onlineResponse = await updatedWorker.dispatch('fetch', onlineRequest)
+    assert.equal(await onlineResponse.text(), `release two nested asset: ${new URL(newNestedUrl).pathname}`)
+    await new Promise(resolve => setImmediate(resolve))
+
+    const offlineWorker = createServiceWorkerRuntime(source, {
+      baseUrl,
+      version: 'release two',
+      cachesByName,
+      offline: true,
+    })
+    const offlineResponse = await offlineWorker.dispatch('fetch', onlineRequest)
+    assert.equal(await offlineResponse.text(), `release two nested asset: ${new URL(newNestedUrl).pathname}`)
+  }
+})
+
 const configuredPreviewOrigin = process.env.SPINE_PREVIEW_ORIGIN?.trim().replace(/\/+$/, '')
 const previewOrigin = configuredPreviewOrigin || 'http://127.0.0.1:3000'
 async function openViteWebSocket(socketUrl, protocol, description) {
@@ -334,7 +504,7 @@ async function openViteWebSocket(socketUrl, protocol, description) {
   return socket
 }
 
-async function assertViteHotUpdate(basePath, cssPath, get) {
+async function openViteHmrSocket(basePath, get) {
   const client = await get(`${basePath}@vite/client`)
   const source = await client.text()
   const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
@@ -342,17 +512,57 @@ async function assertViteHotUpdate(basePath, cssPath, get) {
   const socketUrl = new URL(basePath, previewOrigin)
   socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
   socketUrl.searchParams.set('token', JSON.parse(tokenMatch[1]))
-  const socket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} Vite HMR`)
-  const sourceFile = join(root, cssPath)
-  const originalSource = readFileSync(sourceFile, 'utf8')
-  const probe = `\n/* replit-hmr-probe:${process.pid}:${Date.now()} */\n`
+  return openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} Vite HMR`)
+}
+
+function waitForViteCssUpdate(socket, basePath) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      socket.removeEventListener('message', onMessage)
+      reject(new Error(`${basePath} did not deliver a Vite CSS hot-update message`))
+    }, 8_000)
+    const onMessage = event => {
+      let payload
+      try {
+        payload = JSON.parse(event.data)
+      } catch {
+        return
+      }
+      if (payload.type !== 'update') return
+      const changedModule = payload.updates?.find(item => item.path?.includes('index.css'))
+      if (!changedModule) return
+      clearTimeout(timeout)
+      socket.removeEventListener('message', onMessage)
+      resolve(changedModule)
+    }
+    socket.addEventListener('message', onMessage)
+  })
+}
+
+async function assertViteHotUpdateIsolation(get) {
+  const apps = [
+    { name: 'Platform', basePath: '/__preview/platform/', cssPath: 'apps/platform/src/index.css' },
+    { name: 'Workspace', basePath: '/__preview/workspace/', cssPath: 'packages/workbench-ui/src/index.css' },
+  ]
+  const originalSources = new Map(apps.map(app => {
+    const sourceFile = join(root, app.cssPath)
+    return [sourceFile, readFileSync(sourceFile, 'utf8')]
+  }))
+  const sockets = []
+  const modifiedSources = new Set()
+
   try {
-    const update = new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        socket.close()
-        reject(new Error(`${basePath} did not deliver a Vite CSS hot-update message`))
-      }, 8_000)
-      socket.addEventListener('message', event => {
+    for (const app of apps) {
+      sockets.push(await openViteHmrSocket(app.basePath, get))
+    }
+
+    for (let index = 0; index < apps.length; index += 1) {
+      const app = apps[index]
+      const otherApp = apps[1 - index]
+      const sourceFile = join(root, app.cssPath)
+      const originalSource = originalSources.get(sourceFile)
+      let crossAppUpdate = null
+      const observeOtherSocket = event => {
         let payload
         try {
           payload = JSON.parse(event.data)
@@ -360,20 +570,35 @@ async function assertViteHotUpdate(basePath, cssPath, get) {
           return
         }
         if (payload.type !== 'update') return
-        const changedModule = payload.updates?.find(item => item.path?.includes('index.css'))
-        if (!changedModule) return
-        clearTimeout(timeout)
-        resolve(changedModule)
-      })
-    })
+        crossAppUpdate ??= payload.updates?.find(item => item.path?.includes('index.css')) ?? null
+      }
+      sockets[1 - index].addEventListener('message', observeOtherSocket)
 
-    writeFileSync(sourceFile, `${originalSource}${probe}`)
-    const changedModule = await update
-    assert.ok(['css-update', 'js-update'].includes(changedModule.type), `${basePath} should report a Vite module update`)
-    assert.ok(changedModule.path.includes('index.css'), `${basePath} should identify the changed CSS module`)
+      try {
+        const update = waitForViteCssUpdate(sockets[index], app.basePath)
+        modifiedSources.add(sourceFile)
+        writeFileSync(sourceFile, `${originalSource}\n/* replit-hmr-probe:${process.pid}:${Date.now()} */\n`)
+        const changedModule = await update
+        assert.ok(['css-update', 'js-update'].includes(changedModule.type), `${app.name} should report a Vite module update`)
+        assert.ok(changedModule.path.includes('index.css'), `${app.name} should identify the changed CSS module`)
+
+        // Keep both channels open briefly after the expected update so a
+        // simultaneous cross-app notification cannot pass unnoticed.
+        await new Promise(resolve => setTimeout(resolve, 1_000))
+        assert.equal(
+          crossAppUpdate,
+          null,
+          `${app.name} CSS edit must not send a hot update to ${otherApp.name}`,
+        )
+      } finally {
+        sockets[1 - index].removeEventListener('message', observeOtherSocket)
+      }
+    }
   } finally {
-    writeFileSync(sourceFile, originalSource)
-    socket.close()
+    for (const sourceFile of modifiedSources) {
+      writeFileSync(sourceFile, originalSources.get(sourceFile))
+    }
+    for (const socket of sockets) socket.close()
   }
 }
 
@@ -418,7 +643,41 @@ async function assertViteWebSocketReconnect(basePath, get) {
   reconnectedSocket.close()
 }
 
-test('single-origin preview proxies preserve both app pages, hot updates, and HMR recovery', { timeout: 35_000 }, async (t) => {
+async function assertViteHmrHandshake(basePath, get, previousToken) {
+  const client = await get(`${basePath}@vite/client`)
+  const source = await client.text()
+  const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(tokenMatch, `${basePath} should expose a Vite HMR handshake token after restart`)
+  const token = JSON.parse(tokenMatch[1])
+  if (previousToken !== undefined) {
+    assert.notEqual(token, previousToken, `${basePath} should issue a new Vite HMR token after restart`)
+  }
+
+  const socketUrl = new URL(basePath, previewOrigin)
+  socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  socketUrl.searchParams.set('token', token)
+  const socket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} post-restart Vite HMR`)
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`${basePath} Vite HMR server did not confirm its post-restart connection`)), 5_000)
+      socket.addEventListener('message', event => {
+        let payload
+        try {
+          payload = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (payload.type !== 'connected') return
+        clearTimeout(timeout)
+        resolve()
+      })
+    })
+  } finally {
+    socket.close()
+  }
+}
+
+test('single-origin preview proxies preserve both app pages, isolate hot updates, and recover HMR', { timeout: 35_000 }, async (t) => {
   let initialPlatformPage
   try {
     initialPlatformPage = await fetch(new URL('/__preview/platform/', `${previewOrigin}/`))
@@ -459,11 +718,6 @@ test('single-origin preview proxies preserve both app pages, hot updates, and HM
     assert.match(await module.text(), /\/src\/|from\s+["']/, `${app} module should contain transformed source`)
     const css = await get(`${basePath}src/index.css`)
     assert.match(css.headers.get('content-type') ?? '', /javascript/i, `${app} stylesheet should be served as Vite's transformed CSS module`)
-    await assertViteHotUpdate(
-      basePath,
-      app === 'Platform' ? 'apps/platform/src/index.css' : 'packages/workbench-ui/src/index.css',
-      get,
-    )
     await assertViteWebSocketReconnect(basePath, get)
 
     const deepLink = `${basePath}${deepRoute}`
@@ -480,9 +734,71 @@ test('single-origin preview proxies preserve both app pages, hot updates, and HM
     assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
   }
 
+  await assertViteHotUpdateIsolation(get)
+
   const health = await get('/__preview/platform/api/health')
   assert.match(health.headers.get('content-type') ?? '', /application\/json/i)
   assert.equal((await health.json()).service, 'platform')
+})
+
+test('both preview prefixes recover with fresh HMR handshakes after a full server restart', { timeout: 60_000 }, async (t) => {
+  const previousTokens = process.env.SPINE_PRE_RESTART_HMR_TOKENS
+    ? JSON.parse(process.env.SPINE_PRE_RESTART_HMR_TOKENS)
+    : {}
+  const apps = [
+    ['Platform', '/__preview/platform/', 'Spine Intelligence Platform'],
+    ['Workspace', '/__preview/workspace/', 'Spine Workspace'],
+  ]
+  const get = async (path) => {
+    const response = await fetch(new URL(path, `${previewOrigin}/`))
+    assert.equal(response.status, 200, `${path} returned ${response.status} after the server restart`)
+    return response
+  }
+
+  // The workflow supervisor reports readiness when Marketing is listening.
+  // Give the two proxied Vite servers time to finish starting as well.
+  const deadline = Date.now() + 20_000
+  let lastError
+  while (Date.now() < deadline) {
+    try {
+      await Promise.all(apps.map(([, basePath]) => get(basePath)))
+      lastError = undefined
+      break
+    } catch (error) {
+      lastError = error
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+  }
+  if (lastError) {
+    if (!configuredPreviewOrigin && lastError.cause?.code === 'ECONNREFUSED') {
+      return t.skip('Restart the configured preview workflow or set SPINE_PREVIEW_ORIGIN to run post-restart checks')
+    }
+    throw lastError
+  }
+
+  for (const [app, basePath, title] of apps) {
+    const page = await get(basePath)
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} should return its page after restart`)
+    const html = await page.text()
+    assert.match(html, new RegExp(`<title>${title}</title>`), `${app} should return the correct page after restart`)
+
+    const stylesheet = await get(`${basePath}src/index.css?direct`)
+    const stylesheetContentType = stylesheet.headers.get('content-type') ?? ''
+    assert.match(stylesheetContentType, /text\/css/i, `${app} stylesheet should be served as CSS after restart`)
+    assert.doesNotMatch(stylesheetContentType, /text\/html/i, `${app} stylesheet should not fall back to HTML after restart`)
+
+    const iconHref = html.match(/<link\b[^>]*href="([^"]*icons\/icon-192\.png)"[^>]*>/)?.[1]
+    assert.ok(iconHref, `${app} document should expose its nested icon after restart`)
+    const iconUrl = new URL(iconHref, page.url)
+    assert.ok(iconUrl.pathname.startsWith(`${basePath}icons/`), `${app} nested icon should resolve beneath its preview prefix`)
+    const icon = await get(iconUrl.pathname)
+    const iconContentType = icon.headers.get('content-type') ?? ''
+    assert.match(iconContentType, /image\/png/i, `${app} nested icon should be served as PNG after restart`)
+    assert.doesNotMatch(iconContentType, /text\/html/i, `${app} nested icon should not fall back to HTML after restart`)
+    assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+
+    await assertViteHmrHandshake(basePath, get, previousTokens[basePath])
+  }
 })
 
 test('Replit documentation and project Skill cover the living-memory workflow', () => {
@@ -512,8 +828,8 @@ function runReplitDeployCheck(overrides = {}) {
 
 test('Replit deployment check validates destinations embedded in the Marketing build', async t => {
   const destinations = {
-    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console',
-    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home',
+    VITE_PLATFORM_APP_URL: 'https://apps.release.example.test/platform?mode=release#workspace',
+    VITE_WORKSPACE_APP_URL: 'https://apps.release.example.test/workspace?from=marketing#overview',
   }
   const previousEnv = Object.fromEntries(Object.keys(destinations).map(key => [key, process.env[key]]))
   const directory = mkdtempSync(join(tmpdir(), 'spine-marketing-build-'))
@@ -545,6 +861,21 @@ test('Replit deployment check validates destinations embedded in the Marketing b
   assert.equal(evidence.deploymentComplete, false)
   assert.equal(evidence.reconciled, false)
 
+  const additionalAsset = join(marketingDistPath, 'additional-links.svg')
+  for (const credentialedUrl of [
+    'https://user:password@hidden.example.test/path',
+    'https://user@hidden.example.test/path',
+    'https://:password@hidden.example.test/path',
+  ]) {
+    writeFileSync(additionalAsset, `<svg><a href=${JSON.stringify(credentialedUrl)} /></svg>\n`)
+    assert.throws(
+      () => checkReplitDeployment({ rootPath, env: destinations, marketingDistPath }),
+      /Marketing production assets must not contain HTTPS URLs with credentials/,
+    )
+  }
+  writeFileSync(additionalAsset, '<svg><a href="https://docs.example.test/guide" /></svg>\n')
+  assert.doesNotThrow(() => checkReplitDeployment({ rootPath, env: destinations, marketingDistPath }))
+
   assert.throws(
     () => checkReplitDeployment({
       rootPath,
@@ -552,6 +883,44 @@ test('Replit deployment check validates destinations embedded in the Marketing b
       marketingDistPath,
     }),
     /Marketing production assets do not contain the release destination for VITE_WORKSPACE_APP_URL/,
+  )
+
+  for (const [key, value] of [
+    ['VITE_PLATFORM_APP_URL', 'https://user:password@platform.release.example.test/'],
+    ['VITE_WORKSPACE_APP_URL', 'https://user@workspace.release.example.test/'],
+  ]) {
+    assert.throws(
+      () => checkReplitDeployment({
+        rootPath,
+        env: { ...destinations, [key]: value },
+        marketingDistPath,
+      }),
+      new RegExp(`Production app destination must not include URL credentials: ${key}`),
+    )
+  }
+
+  assert.throws(
+    () => checkReplitDeployment({
+      rootPath,
+      env: {
+        ...destinations,
+        VITE_WORKSPACE_APP_URL: destinations.VITE_PLATFORM_APP_URL,
+      },
+      marketingDistPath,
+    }),
+    /Platform and Workspace production destinations must be different URLs.*VITE_PLATFORM_APP_URL and VITE_WORKSPACE_APP_URL resolve to the same destination/,
+  )
+
+  assert.throws(
+    () => checkReplitDeployment({
+      rootPath,
+      env: {
+        VITE_PLATFORM_APP_URL: 'https://apps.release.example.test',
+        VITE_WORKSPACE_APP_URL: 'https://apps.release.example.test/',
+      },
+      marketingDistPath,
+    }),
+    /resolve to the same destination/,
   )
 })
 

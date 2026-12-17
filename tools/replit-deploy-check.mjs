@@ -7,7 +7,7 @@ const root = new URL('..', import.meta.url).pathname
 const required = ['.replit', 'replit.md', '.agents/skills/spine-workspace/SKILL.md', 'packages/database/migrations/0003_living_memory.sql', 'packages/database/migrations/0003_living_memory_pg.sql', 'packages/database/migrations/0004_governed_execution.sql', 'packages/database/migrations/0004_governed_execution_pg.sql', 'packages/database/migrations/replit/meta/_journal.json']
 
 const productionDestinationKeys = ['VITE_PLATFORM_APP_URL', 'VITE_WORKSPACE_APP_URL']
-const textAssetExtensions = new Set(['.css', '.html', '.js', '.json', '.mjs'])
+const textAssetExtensions = new Set(['.css', '.html', '.js', '.json', '.map', '.mjs', '.svg', '.txt', '.webmanifest', '.xml'])
 
 function textAssetsIn(directory) {
   const assets = []
@@ -21,12 +21,27 @@ function textAssetsIn(directory) {
   return assets
 }
 
+function hasCredentialedHttpsUrl(content) {
+  for (const match of content.matchAll(/https:\/\/[^\s"'`<>\\]+/gi)) {
+    try {
+      const url = new URL(match[0])
+      if (url.protocol === 'https:' && (url.username || url.password)) return true
+    } catch {
+      // Ignore malformed URL-like text; the destination checks validate configured URLs.
+    }
+  }
+  return false
+}
+
 export function validateMarketingBuild(marketingDistPath, destinations) {
   if (!existsSync(marketingDistPath)) throw new Error(`Marketing production bundle is missing: ${marketingDistPath}`)
 
   const assets = textAssetsIn(marketingDistPath)
   if (!assets.some(asset => extname(asset.path) === '.js')) {
     throw new Error(`Marketing production bundle has no JavaScript assets: ${marketingDistPath}`)
+  }
+  if (assets.some(asset => hasCredentialedHttpsUrl(asset.content))) {
+    throw new Error('Marketing production assets must not contain HTTPS URLs with credentials')
   }
 
   for (const key of productionDestinationKeys) {
@@ -52,6 +67,7 @@ export function runReplitDeployCheck({
   }
   const { externalPorts } = validateReplitConfig(readFromRoot('.replit'))
   const destinations = {}
+  const normalizedDestinations = {}
 
   for (const key of productionDestinationKeys) {
     const value = env[key]?.trim()
@@ -63,7 +79,18 @@ export function runReplitDeployCheck({
       throw new Error(`Production app destination must be a valid HTTPS URL: ${key}`)
     }
     if (url.protocol !== 'https:') throw new Error(`Production app destination must be a valid HTTPS URL: ${key}`)
+    if (url.username || url.password) {
+      throw new Error(`Production app destination must not include URL credentials: ${key}`)
+    }
     destinations[key] = value
+    normalizedDestinations[key] = url.href
+  }
+
+  if (normalizedDestinations.VITE_PLATFORM_APP_URL === normalizedDestinations.VITE_WORKSPACE_APP_URL) {
+    throw new Error(
+      'Platform and Workspace production destinations must be different URLs: ' +
+      'VITE_PLATFORM_APP_URL and VITE_WORKSPACE_APP_URL resolve to the same destination.',
+    )
   }
 
   if (!existsSync(join(rootPath, 'apps/platform/dist/public/index.html'))) {

@@ -131,7 +131,7 @@ test('all four Develop and Consume modules are registered with real screens', ()
     assert(existsSync(join(root, `apps/platform/src/flow/${page}`)), `${page} is missing`)
   }
   const count = (registry.match(/module\('/g) || []).length
-  assert.equal(count, 76)
+  assert.equal(count, 77)
   assert(registry.includes("if (flow === 'develop') return ['sdk-manager', 'schema-registry', 'entity360', 'documentation']"))
 })
 
@@ -209,4 +209,11 @@ test('category-driven Mapping Studio stays headless and agent compatible', () =>
   assert(boot.includes('"/api/v1/mapping-studio"'))
   assert(manifest.includes('platformCreateRequire'), 'Platform production bundle must avoid duplicate createRequire declarations')
   assert.equal(publicTools.length, 29, 'Mapping Studio must not break the ratified public MCP contract')
+})
+
+test('preview starts from the bundled production entry', () => {
+  const pkg = read('package.json')
+  assert.equal(pkg.scripts.dev, 'NODE_ENV=production node dist/boot.js')
+  assert.equal(pkg.scripts.start, 'NODE_ENV=production node dist/boot.js')
+  assert.equal(pkg.scripts['dev:all'], 'npx --yes pnpm@9.15.9 -r --parallel dev')
 })

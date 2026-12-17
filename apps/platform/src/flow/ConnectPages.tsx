@@ -1,17 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowRight, Check, CloudDownload, Plus, RefreshCw, Rocket, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Plus, RefreshCw, Rocket, ShieldCheck } from 'lucide-react'
 import { trpc } from '../providers/trpc'
 import { profileLabels, type RuntimeProfile } from '../../contracts/platform'
 import { useFlow } from './context'
 import { aiHosts, connectorFixtures } from './data'
 import { readOnboardingInput } from './business'
 import { BrandLogo } from './BrandLogo'
-import { Button, DataTable, DefinitionList, Evidence, Field, Metric, Modal, Notice, PageHeader, Panel, Pill, SearchField, Tabs } from './ui'
+import { Button, DataTable, DefinitionList, Evidence, Field, Metric, Modal, Notice, PageHeader, Panel, Pill, SearchField, ServiceReadNotice, Tabs } from './ui'
 import { copyText, downloadText } from './utils'
 import { authorizeConnection } from './execution'
 
 export function HomePage() {
-  const { navigate, connections, proposals, gatewayObservation, setGatewayObservation } = useFlow()
+  const { navigate, connections, connectionRead, connectionEvidence, proposals, proposalRead, gatewayObservation, setGatewayObservation } = useFlow()
   const business = readOnboardingInput()
   const gateway = trpc.platform.marketplace.gateway.useQuery()
   useEffect(() => { if (gateway.data) setGatewayObservation(gateway.data) }, [gateway.data, setGatewayObservation])
@@ -23,17 +23,22 @@ export function HomePage() {
     ['Govern & Verify', 'Human-approved outcome', 'Approval → Execution → Readback → Audit', 'approvals'],
     ['Operate & Administer', 'Platform operations', 'Access → Applications → Usage', 'access'],
   ]
-  return <div className="flow-page"><PageHeader eyebrow="Acme / Revenue / Production" title="Your next verified action" description="Follow one continuous flow from workspace setup to a reconciled outcome. Every screen preserves the scope and evidence already established." actions={<><Button onClick={() => navigate('module-index')}>Module Index</Button><Button variant="primary" onClick={() => navigate('onboarding')}><Rocket size={15} />Start Onboarding</Button></>} />
-    <Notice title="Current readiness: runtime evidence required">The marketplace and identity metadata can be observed independently. No listing is currently installable for Development, Customer Zero, or External Customer.</Notice>
-    <div className="business-context-strip"><div><span>{business.businessModel === 'product' ? 'Product-based · SaaS' : business.businessModel === 'service' ? 'Service-based' : 'Hybrid operating model'}</span><strong>{business.organization}</strong><small>{business.industry} · {business.role}</small></div><div className="business-kpis">{business.objectives.map(item => <span key={item.id}><strong>{item.target}</strong><small>{item.label}</small></span>)}</div></div>
-    <div className="metric-grid"><Metric label="Connection Records" value={String(connections.length)} note="Sample registry" source="Integration registry" onClick={() => navigate('integrations')} /><Metric label="Discoverable Bindings" value="1,083" note="Development projection" source="Pinned marketplace revision" onClick={() => navigate('bindings')} /><Metric label="Installable Now" value="0" note="Across every runtime profile" source="Current live evidence" onClick={() => navigate('bindings')} /><Metric label="Pending Approvals" value={String(pending)} note="Human decision required" source="Proposal registry" onClick={() => navigate('approvals')} /></div>
+  return <div className="flow-page"><PageHeader eyebrow="Overview" title="Platform Overview" description="Inspect integrations, readiness and the evidence behind your next action." actions={<><Button onClick={() => navigate('module-index')}>Module Index</Button><Button variant="primary" onClick={() => navigate('onboarding')}><Rocket size={15} />Start Onboarding</Button></>} />
+    <Notice title="Check readiness before activation">Marketplace visibility, a provider binding, and permission to execute are separate states.</Notice>
+    <div className="business-context-strip"><div><span>Local onboarding draft · {business.businessModel}</span><strong>{business.organization}</strong><small>{business.industry} · {business.role}</small></div><div className="business-kpis">{business.objectives.map(item => <span key={item.id}><strong>{item.target}</strong><small>{item.label} target</small></span>)}</div></div>
+    <div className="metric-grid">
+      <Metric label="Connection records" value={connectionRead.state === 'ready' ? String(connections.length) : '—'} note={connectionRead.state === 'ready' ? connectionEvidence === 'development_sample' ? 'Development preview' : 'Scope-checked records' : connectionRead.state} source="Binding registry" onClick={() => navigate('integrations')} />
+      <Metric label="Catalog apps" value={String(gatewayObservation?.counts?.apps ?? '—')} note="Independent public observation" source="Gateway" onClick={() => navigate('connectors')} />
+      <Metric label="Runtime binding" value="Check access" note="Resolve against the current principal" source="One Auth" onClick={() => navigate('bindings')} />
+      <Metric label="Pending approvals" value={proposalRead.state === 'ready' ? String(pending) : '—'} note={proposalRead.state === 'ready' ? 'Human decision required' : proposalRead.state} source="Proposal registry" onClick={() => navigate('approvals')} />
+    </div>
     <Panel title="Guided workflows" meta="The shell follows your evidence, not a flat feature list"><div className="journey-cards">{flows.map(([title, subtitle, detail, route], index) => <button key={title} onClick={() => navigate(route)}><span className="journey-number">{index + 1}</span><div><h2>{title}</h2><strong>{subtitle}</strong><p>{detail}</p></div><ArrowRight size={16} /></button>)}</div></Panel>
-    <div className="home-grid"><Panel title="Continue the current flow" meta="Connect & Activate · Step 1 of 4"><div className="next-step-card"><span>01</span><div><h3>Discover the right connector</h3><p>Inspect routes, lifecycle, and evidence before creating a provider connection. Catalogue visibility never grants execution.</p><Button variant="primary" onClick={() => navigate('connectors')}>Open Connector Marketplace<ArrowRight size={14} /></Button></div></div></Panel><Panel title="Live Gateway observation" meta="Independent public evidence · not a tenant connection" state={gatewayObservation?.state === 'observed' ? 'observed' : 'unavailable'}><DefinitionList items={[["HTTP status", gatewayObservation?.status ?? 'Not observed'], ['Catalog apps', String(gatewayObservation?.counts?.apps ?? 'Not observed')], ['Available routes', String(gatewayObservation?.counts?.available ?? 'Not observed')], ['AI hosts', String(gatewayObservation?.counts?.aiHosts ?? 'Not observed')], ['Observed at', gatewayObservation?.observedAt ?? 'Not observed']]} /><Button onClick={() => { void gateway.refetch() }}><RefreshCw size={14} />Refresh observation</Button></Panel></div>
+    <div className="home-grid"><Panel title="Continue the current flow" meta="Connect & Activate · Step 1 of 4"><div className="next-step-card"><span>01</span><div><h3>Discover the right connector</h3><p>Inspect requirements and evidence before creating a provider connection.</p><Button onClick={() => navigate('connectors')}>Open Connector Marketplace<ArrowRight size={14} /></Button></div></div></Panel><Panel title="Public Gateway observation" meta="Independent public evidence · not a tenant connection" state={gatewayObservation?.state === 'observed' ? 'observed' : 'unavailable'}><DefinitionList items={[["HTTP status", gatewayObservation?.status ?? 'Not observed'], ['Catalog apps', String(gatewayObservation?.counts?.apps ?? 'Not observed')], ['Available routes', String(gatewayObservation?.counts?.available ?? 'Not observed')], ['AI hosts', String(gatewayObservation?.counts?.aiHosts ?? 'Not observed')], ['Observed at', gatewayObservation?.observedAt ?? 'Not observed']]} /><Button onClick={() => { void gateway.refetch() }}><RefreshCw size={14} />Refresh observation</Button></Panel></div>
   </div>
 }
 
 export function ConnectorsPage() {
-  const { navigate, notify, connections, setSelectedConnectionId, setGatewayObservation } = useFlow()
+  const { navigate, connections, setSelectedConnectionId, setGatewayObservation } = useFlow()
   const gateway = trpc.platform.marketplace.gateway.useQuery()
   useEffect(() => { if (gateway.data) setGatewayObservation(gateway.data) }, [gateway.data, setGatewayObservation])
   const [query, setQuery] = useState('')
@@ -43,65 +48,119 @@ export function ConnectorsPage() {
   const current = connectorFixtures.find(item => item.id === selected)
   const connect = (id: string) => {
     const fixture = connectorFixtures.find(item => item.id === id)!
-    const existing = connections.find(item => item.provider === fixture.name)
-    setSelectedConnectionId(existing?.id ?? `new:${fixture.name}`)
+    const existing = connections.find(item => item.provider === fixture.id)
+    setSelectedConnectionId(existing?.id ?? `new:${fixture.id}`)
     setSelected(null)
     navigate('integrations')
   }
-  return <div className="flow-page"><PageHeader eyebrow="Connect & Activate · Step 1 of 4" title="Discover the right connector" description="Choose by provider, route, and lifecycle. Installation, health, authorization, and execution remain separate gates." actions={<Button onClick={() => { notify('Sample catalogue refreshed locally · no remote sync claimed') }}><RefreshCw size={15} />Sync Catalog</Button>} />
-    <div className="catalog-source"><span><strong>spine-marketplace</strong> · {gateway.data?.state === 'observed' ? `${gateway.data.counts?.apps} Gateway apps · ${gateway.data.counts?.available} available` : 'Compiled snapshot'}</span><Evidence state={gateway.data?.state === 'observed' ? 'observed' : 'sample'}>{gateway.data?.state === 'observed' ? 'Gateway observed' : 'Sample data'}</Evidence></div>
+  return <div className="flow-page"><PageHeader eyebrow="Connect & Activate · Step 1 of 4" title="Connector Marketplace" description="Inspect provider requirements before connecting a tool. Catalog entries never grant tenant access." actions={<Button variant="primary" disabled={gateway.isFetching} onClick={() => void gateway.refetch()}><RefreshCw size={15} />Refresh Gateway observation</Button>} />
+    <div className="catalog-source">
+      <span><strong>Connector cards</strong> · Curated sample registry</span><Evidence />
+      <span><strong>Public Gateway</strong> · {gateway.isFetching ? 'Loading' : gateway.data?.state === 'observed' ? `Observed ${gateway.data.observedAt}` : 'Not observed'}</span>
+    </div>
     <Notice title="Catalog visibility never implies execution permission">A listing can be visible while remaining uninstalled, unauthorized, and non-executable. Review the lifecycle before continuing.</Notice>
     <div className="catalog-toolbar"><SearchField value={query} onChange={setQuery} placeholder="Search connector catalogue" /><select value={category} onChange={event => setCategory(event.target.value)} aria-label="Connector category"><option>All categories</option>{[...new Set(connectorFixtures.map(item => item.category))].map(item => <option key={item}>{item}</option>)}</select></div>
-    <div className="connector-grid">{filtered.map(item => <article className="connector-card" key={item.id}><button className="connector-main" onClick={() => setSelected(item.id)}><div className="provider-heading"><BrandLogo id={item.id} name={item.name} /><div><h2>{item.name}</h2><p>{item.category} · v{item.version}</p></div><ArrowRight size={15} /></div><p>{item.description}</p><div className="route-chips">{item.routes.map(route => <span key={route}>{route}</span>)}</div></button><footer><Pill>{item.stage}</Pill><Button size="sm" onClick={() => connect(item.id)}>{connections.some(connection => connection.provider === item.name) ? 'Inspect connection' : 'Create connection'}<ArrowRight size={13} /></Button></footer></article>)}</div>
-    {current && <Modal title={current.name} description={`${current.category} connector · v${current.version}`} onClose={() => setSelected(null)} drawer footer={<><Button onClick={() => setSelected(null)}>Close</Button><Button variant="primary" onClick={() => connect(current.id)}>Continue to Integration Manager<ArrowRight size={14} /></Button></>}><div className="drawer-brand"><BrandLogo id={current.id} name={current.name} size="lg" /></div><DefinitionList items={[["Package", <code>connector.{current.id}@{current.version}</code>], ['Provenance', 'Curated sample registry'], ['Current lifecycle', <Pill>{current.stage}</Pill>], ['Routes', current.routes.join(' · ')], ['Execution', <Pill>Not granted</Pill>]]} /><Notice>Continue to create or inspect the connection. This action grants no provider scope.</Notice></Modal>}
+    <div className="connector-grid">{filtered.map(item => <article className="connector-card" key={item.id}><button className="connector-main" onClick={() => setSelected(item.id)} aria-label={`Inspect ${item.name} requirements`}><div className="provider-heading"><BrandLogo id={item.id} name={item.name} /><div><h2>{item.name}</h2><p>{item.category} · v{item.version}</p></div><ArrowRight size={15} /></div><p>{item.description}</p><div className="route-chips">{item.routes.map(route => <span key={route}>{route}</span>)}</div></button><footer><Pill>Sample listing</Pill></footer></article>)}</div>
+    {filtered.length === 0 && <div className="inline-empty">No catalog entries match the filters.</div>}
+    {current && <Modal title={`${current.name} requirements`} description={`${current.category} connector · sample v${current.version}`} onClose={() => setSelected(null)} drawer footer={<Button variant="primary" onClick={() => connect(current.id)}>Open Integration Manager<ArrowRight size={14} /></Button>}>
+      <div className="drawer-brand"><BrandLogo id={current.id} name={current.name} size="lg" /></div>
+      <DefinitionList items={[
+        ['Package', <code>connector.{current.id}@{current.version}</code>],
+        ['Source', 'Curated sample registry'], ['Declared routes', current.routes.join(' · ')],
+        ['Provider scopes', 'Not reported'], ['Tenant consent', 'Check the binding and authorization evidence in Integration Manager'],
+        ['Tool access', 'Not granted by this listing'],
+      ]} />
+    </Modal>}
   </div>
 }
 
 export function IntegrationsPage() {
-  const { connections, setConnections, selectedConnectionId, setSelectedConnectionId, navigate, notify, createProposal } = useFlow()
-  const [addOpen, setAddOpen] = useState(selectedConnectionId.startsWith('new:'))
-  const [provider, setProvider] = useState(selectedConnectionId.startsWith('new:') ? selectedConnectionId.slice(4) : 'Salesforce')
-  const selected = connections.find(item => item.id === selectedConnectionId) || connections[0]
+  const { connections, connectionRead, connectionEvidence, scope, setConnections, selectedConnectionId, setSelectedConnectionId, navigate, notify, createProposal } = useFlow()
+  const [addOpen, setAddOpen] = useState(false)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [provider, setProvider] = useState(selectedConnectionId.startsWith('new:') ? selectedConnectionId.slice(4) : 'salesforce')
+  const selected = connections.find(item => item.id === selectedConnectionId)
+  const preview = connectionEvidence === 'development_sample'
   const add = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!preview || !scope || saving) return
     const data = new FormData(event.currentTarget)
-    const scope = String(data.get('scope')) as 'Organization' | 'Workspace' | 'User'
+    const subjectType = data.get('subject') === 'User' ? 'user' : 'organization'
+    setSaving(true)
     try {
       const connection = await authorizeConnection({
-        providerId: provider.toLowerCase().replaceAll(' ', '-') as 'salesforce' | 'hubspot' | 'slack' | 'notion' | 'google-drive' | 'zendesk',
-        subjectType: scope === 'User' ? 'user' : 'organization',
-        subjectId: scope === 'User' ? 'nirmal' : 'tenant-development',
+        providerId: provider as Parameters<typeof authorizeConnection>[0]['providerId'],
+        subjectType,
+        subjectId: subjectType === 'user' ? 'preview-user' : scope.tenantId,
         oauthCustody: String(data.get('custody')) as 'Spine Broker' | 'AI Host',
       })
       setConnections(current => [...current.filter(item => item.id !== connection.id), connection])
       setSelectedConnectionId(connection.id)
       setAddOpen(false)
-      notify('Tenant-owned development binding persisted · provider OAuth was not contacted')
+      notify('Development binding saved. Provider OAuth was not contacted.')
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Binding authorization failed')
+    } finally {
+      setSaving(false)
     }
   }
-  return <div className="flow-page"><PageHeader eyebrow="Connect & Activate · Step 2 of 4" title="Establish the provider connection" description="Inspect ownership, effective scope, OAuth custody, and readback state before activation." actions={<><Button onClick={() => notify('No estate endpoint configured · sample state retained')}><RefreshCw size={15} />Refresh Estate</Button><Button variant="primary" onClick={() => setAddOpen(true)}><Plus size={15} />Add Connection</Button></>} />
-    <Notice>A connection record is not a granted OAuth session. Continue to Activation Manager for scope verification and independent readback.</Notice>
-    <Panel title="Provider connections" meta={`${connections.length} sample connection records`}><DataTable headers={['Connection', 'Scope', 'OAuth custody', 'Readback', 'Health', 'Next']} rows={connections.map(item => [<span className="primary-cell primary-cell-brand"><BrandLogo id={item.provider} size="sm" /><span><strong>{item.name}</strong><code>{item.id}</code></span></span>, item.scope, item.custody, <Pill>{item.readback}</Pill>, <Pill>{item.health}</Pill>, <Button size="sm" onClick={() => { setSelectedConnectionId(item.id); navigate('activation') }}>Activate</Button>])} onRow={index => setSelectedConnectionId(connections[index].id)} /></Panel>
-    {selected && <div className="two-column-grid"><Panel title="Selected provider inspector" meta={`${selected.name} · ${selected.id}`}><div className="selected-provider-title"><BrandLogo id={selected.provider} size="lg" /><div><h3>{selected.provider}</h3><p>{selected.scope} scope · {selected.custody}</p></div><Pill>{selected.health}</Pill></div><DefinitionList items={[["Readback", <Pill>{selected.readback}</Pill>], ['Granted scopes', <span className="scope-inline"><code>api_read_only</code><code>refresh_token</code></span>], ['Missing scope', <code className="missing-scope">bulk_api_full · MISSING</code>], ['Synced entities', '128 sample accounts · 402 sample contacts']]} /><Notice tone="warning">Suspension or revocation changes dependent MCP and agent access and requires a governed proposal.</Notice><div className="button-row"><Button onClick={() => notify('Readback queued in local preview · no provider request sent')}><RefreshCw size={14} />Re-verify</Button><Button variant="danger" onClick={() => createProposal({ title: `Suspend ${selected.name}`, risk: 'High', capability: 'connector.connection.suspend', summary: `Suspend ${selected.id}. Dependent capabilities lose runtime eligibility only after approved execution and readback.` })}>Propose suspension</Button></div></Panel><Panel title="Correct next step" meta="Activation Manager"><div className="next-step-card"><span>03</span><div><h3>Verify activation independently</h3><p>Separate provider authorization, scope grants, readback, bindings, and context sync.</p><Button variant="primary" onClick={() => navigate('activation')}>Continue to Activation<ArrowRight size={14} /></Button></div></div></Panel></div>}
-    {addOpen && <Modal title="Add provider connection" description="Persist a tenant-owned development binding. Provider OAuth is not contacted in this preview." onClose={() => setAddOpen(false)} footer={<><Button onClick={() => setAddOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="add-connection">Authorize development binding</Button></>}><form id="add-connection" className="form-stack" onSubmit={add}><Field label="Provider"><select value={provider} onChange={event => setProvider(event.target.value)}>{connectorFixtures.map(item => <option key={item.id}>{item.name}</option>)}</select></Field><Field label="Connection name"><input name="name" defaultValue={`${provider} · Revenue`} required /></Field><div className="form-two"><Field label="Scope"><select name="scope"><option>Workspace</option><option>Organization</option><option>User</option></select></Field><Field label="OAuth custody"><select name="custody"><option>Spine Broker</option><option>AI Host</option></select></Field></div><Notice>This record starts as discovered, not granted. It is not healthy or authorized.</Notice></form></Modal>}
+  return <div className="flow-page">
+    <PageHeader eyebrow="Connect & Activate · Step 2 of 4" title="Integration Manager" description="Inspect connection ownership, consent evidence and provider readback before validating configuration." actions={<>
+      <Button onClick={() => navigate('metadata-discovery')}>Discovery & mapping<ArrowRight size={14} /></Button>
+      <Button variant="primary" onClick={() => navigate('activation')}>Open Activation Hub<ArrowRight size={14} /></Button>
+    </>} />
+    <Notice>A binding record alone does not establish granted OAuth scopes or provider health.</Notice>
+    <Panel title="Provider bindings" meta={connectionRead.state === 'ready' ? `Binding registry · retrieved ${new Date(connectionRead.fetchedAt).toLocaleString()}` : 'Binding registry'} state={connectionRead.state === 'ready' ? preview ? 'sample' : 'observed' : 'unavailable'} actions={preview && scope && <Button size="sm" onClick={() => setAddOpen(true)}><Plus size={15} />Add preview binding</Button>}>
+      <ServiceReadNotice source="Binding registry" read={connectionRead} />
+      {connectionRead.state === 'ready' && (connections.length > 0
+        ? <DataTable label="Provider bindings" headers={['Connection', 'Subject', 'OAuth custody', 'Readback', 'Lifecycle']} rows={connections.map(item => [
+          <span className="primary-cell primary-cell-brand"><BrandLogo id={item.provider} size="sm" /><span><strong>{item.name}</strong><code>{item.id}</code></span></span>,
+          item.scope, item.custody, <Pill>{item.readback}</Pill>, <Pill>{item.health}</Pill>,
+        ])} onRow={index => { setSelectedConnectionId(connections[index].id); setDetailOpen(true) }} />
+        : <div className="inline-empty">No provider bindings in the current workspace.</div>)}
+    </Panel>
+    {selected && detailOpen && <Modal title={selected.name} description={`${selected.tenantId} / ${selected.workspaceId}`} onClose={() => setDetailOpen(false)} drawer footer={
+      <Button variant="danger" onClick={() => void createProposal({
+        bindingId: selected.id, title: `Suspend ${selected.name}`, risk: 'High',
+        capability: 'connector.connection.suspend', summary: `Suspend binding ${selected.id}, subject to approval and independent readback.`,
+      })}>Propose suspension</Button>
+    }>
+      <DefinitionList items={[
+        ['Binding', <code>{selected.id}</code>], ['Subject', selected.scope], ['Transport', selected.transport],
+        ['OAuth custody', selected.custody], ['Granted scopes', 'Not reported by the binding registry'],
+        ['Lifecycle', <Pill>{selected.health}</Pill>], ['Readback', <Pill>{selected.readback}</Pill>],
+      ]} />
+      <Button onClick={() => navigate('metadata-discovery')}>Open discovery & mapping<ArrowRight size={14} /></Button>
+    </Modal>}
+    {addOpen && preview && <Modal title="Add preview binding" description="Save a development binding for the current workspace. This does not contact provider OAuth." onClose={() => setAddOpen(false)} footer={<Button variant="primary" type="submit" form="add-connection" disabled={saving}>{saving ? 'Saving…' : 'Save preview binding'}</Button>}>
+      <form id="add-connection" className="form-stack" onSubmit={add}>
+        <Field label="Provider"><select value={provider} onChange={event => setProvider(event.target.value)}>{connectorFixtures.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+        <Field label="Subject"><select name="subject"><option>Organization</option><option>User</option></select></Field>
+        <Field label="OAuth custody"><select name="custody"><option>Spine Broker</option><option>AI Host</option></select></Field>
+      </form>
+    </Modal>}
   </div>
 }
 
 export function ActivationPage() {
-  const { connections, selectedConnectionId, activationStep, setActivationStep, navigate, notify, createProposal } = useFlow()
-  const [working, setWorking] = useState(false)
-  const selected = connections.find(item => item.id === selectedConnectionId) || connections[0]
-  const steps = ['Provider Authorized', 'Scopes Granted', 'Readback Verified', 'Spine Bindings Mapped', 'Live Context Sync']
-  const resume = () => {
-    if (working || activationStep >= 5) return
-    setWorking(true)
-    window.setTimeout(() => { setActivationStep(current => Math.min(current + 1, 5)); setWorking(false); notify('Sample activation advanced · no external sync occurred') }, 600)
-  }
-  return <div className="flow-page"><PageHeader eyebrow="Connect & Activate · Step 3 of 4" title="Verify activation independently" description="Provider authorization, scope verification, readback, binding, and context sync are separate checkpoints." actions={<><Button onClick={() => { downloadText('activation.sample.json', JSON.stringify({ sample: true, connection: selected.id, completed: activationStep }, null, 2)) }}><CloudDownload size={15} />Export Config</Button><Button variant="primary" onClick={() => navigate('bindings')}>Continue to Runtime Bindings<ArrowRight size={15} /></Button></>} />
-    <Panel title={`${selected.provider} → Spine Fabric Activation`} meta={`${selected.id} · ${activationStep}/5 sample steps complete`} actions={<Pill>{activationStep >= 5 ? 'Sample complete' : 'Activation incomplete'}</Pill>}><div className="activation-summary"><div><span className="provider-inline"><BrandLogo id={selected.provider} size="sm" /><span>Sample activation progress</span></span><strong>{activationStep} of 5 steps complete</strong></div><div className="button-row"><Button onClick={resume} disabled={working || activationStep >= 5}><RefreshCw size={14} />{working ? 'Verifying sample…' : 'Resume Activation'}</Button><Button variant="danger" onClick={() => createProposal({ title: `Rollback ${selected.provider} activation`, risk: 'High', capability: 'activation.rollback', summary: `Return ${selected.id} to the last verified checkpoint after approval and readback.` })}>Propose Rollback</Button></div></div><div className="activation-stepper">{steps.map((step, index) => <div key={step} className={index < activationStep ? 'done' : index === activationStep ? 'active' : ''}><span>{index < activationStep ? <Check size={13} /> : index + 1}</span><p>{step}</p>{index < steps.length - 1 && <i />}</div>)}</div></Panel>
-    <div className="two-column-grid"><Panel title={activationStep === 2 ? 'Readback Verification' : 'Activation Evidence'} meta="Pending or failed readback is not activation success"><DefinitionList items={[["Last readback", activationStep > 2 ? 'Sample · just now' : 'Not observed'], ['Endpoint discovery', <Pill>{activationStep > 2 ? 'Verified sample' : 'Pending'}</Pill>], ['Sample packet', activationStep > 2 ? '12 sample records matched' : 'Awaiting independent readback'], ['Target', 'Spine Fabric · Accounts & Contacts'], ['Correlation ID', <code>corr_act_8f2a</code>]]} /><div className="scope-checklist"><div><Check size={14} /><code>api_read_only</code><Pill>Verified sample</Pill></div><div><Check size={14} /><code>refresh_token</code><Pill>Verified sample</Pill></div><div className="missing"><span>×</span><code>bulk_api_full</code><Pill>Missing</Pill></div></div></Panel><Panel title="Correct next step" meta="Resolve compile-time and runtime bindings"><div className="next-step-card"><span>04</span><div><h3>Resolve profile and runtime evidence</h3><p>Compare Development, Customer Zero, and External Customer requirements against the current listing evidence.</p><Button variant="primary" onClick={() => navigate('bindings')}>Open Profile & Runtime Bindings<ArrowRight size={14} /></Button></div></div></Panel></div>
+  const { proposals, proposalRead, executions, receiptRead, navigate, setSelectedProposalId } = useFlow()
+  const plans = proposals.filter(plan => plan.operation === 'connector.binding.activate')
+  const receipts = new Map(executions.map(receipt => [receipt.planHash, receipt]))
+  return <div className="flow-page">
+    <PageHeader eyebrow="Connect & Activate · Step 3 of 4" title="Activation Hub" description="Review frozen activation plans and follow their execution and readback." actions={<Button variant="primary" onClick={() => navigate('mcp-marketplace')}>Open published registry<ArrowRight size={14} /></Button>} />
+    <Notice title="Activation requires a frozen plan">Choose a published listing with a workspace binding, then review the exact scope and expected result before approval.</Notice>
+    <Panel title="Activation plans" meta="Governed plans and execution receipts" state={proposalRead.state === 'ready' ? 'observed' : 'unavailable'}>
+      <ServiceReadNotice source="Activation plans" read={proposalRead} />
+      {proposalRead.state === 'ready' && (plans.length > 0
+        ? <DataTable label="Frozen activation plans" headers={['Plan', 'Decision', 'Execution', 'Plan hash']} rows={plans.map(plan => [
+          plan.title, <Pill>{plan.status}</Pill>,
+          receipts.get(plan.planHash)?.stage ?? (receiptRead.state === 'ready' ? 'No receipt' : `Receipts: ${receiptRead.state}`),
+          <code>{plan.planHash}</code>,
+        ])} onRow={index => { setSelectedProposalId(plans[index].id); navigate('approvals') }} />
+        : <div className="inline-empty">No activation plans recorded in the current workspace.</div>)}
+    </Panel>
+    <Button onClick={() => navigate('executions')}>Open execution receipts<ArrowRight size={14} /></Button>
   </div>
 }
 
