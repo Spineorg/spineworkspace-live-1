@@ -12,6 +12,10 @@ import { checkBindings } from '../apps/platform/scripts/compile-bindings.mjs'
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
 const marketingRequire = createRequire(join(root, 'apps/marketing/package.json'))
+const marketingReact = marketingRequire('react')
+const { renderToStaticMarkup } = marketingRequire('react-dom/server')
+const { MemoryRouter } = marketingRequire('react-router')
+const reactPlugin = marketingRequire('@vitejs/plugin-react')
 const { createServer } = marketingRequire('vite')
 const bindingPath = join(root, 'apps/platform/contracts/marketplace-bindings')
 const sha256 = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
@@ -28,7 +32,7 @@ function updateTestPin(directory, ...filenames) {
   for (const filename of filenames) lock.files[filename] = sha256(readFileSync(join(directory, filename)))
   writeSnapshot(directory, 'snapshot-lock.json', lock)
 }
-async function withProductionAppLinks({ platformUrl, workspaceUrl }, verify) {
+async function withProductionAppLinks({ platformUrl, workspaceUrl }, verify, { renderReact = false } = {}) {
   const env = {
     VITE_PLATFORM_APP_URL: platformUrl,
     VITE_WORKSPACE_APP_URL: workspaceUrl,
@@ -42,15 +46,17 @@ async function withProductionAppLinks({ platformUrl, workspaceUrl }, verify) {
       else process.env[key] = value
     }
     server = await createServer({
-      configFile: join(root, 'apps/marketing/vite.config.ts'),
+      configFile: renderReact ? false : join(root, 'apps/marketing/vite.config.ts'),
+      ...(renderReact ? { plugins: [reactPlugin()] } : {}),
       root: join(root, 'apps/marketing'),
       envDir,
       server: { middlewareMode: true },
       appType: 'custom',
       define: { 'import.meta.env.DEV': 'false' },
+      ...(renderReact ? { optimizeDeps: { noDiscovery: true, include: [] } } : {}),
     })
     const { getProductAppHref } = await server.ssrLoadModule('/src/data/app-entry-links.ts')
-    verify(getProductAppHref)
+    await verify(getProductAppHref, server)
   } finally {
     if (server) await server.close()
     rmSync(envDir, { recursive: true, force: true })
@@ -130,6 +136,43 @@ test('Marketing production links fail closed for missing, malformed, and non-HTT
         assert.equal(getProductAppHref(app), null, `${app} should reject ${label}`)
       })
     }
+  }
+})
+
+test('Marketing shows unavailable Platform and Workspace cards without links', async () => {
+  for (const invalidUrl of [undefined, 'not a URL']) {
+    await withProductionAppLinks({
+      platformUrl: invalidUrl,
+      workspaceUrl: invalidUrl,
+    }, async (_getProductAppHref, server) => {
+      const { default: Home } = await server.ssrLoadModule('/src/pages/Home.tsx')
+      const html = renderToStaticMarkup(
+        marketingReact.createElement(
+          MemoryRouter,
+          null,
+          marketingReact.createElement(Home),
+        ),
+      )
+
+      for (const [app, setting] of [
+        ['workspace', 'VITE_WORKSPACE_APP_URL'],
+        ['platform', 'VITE_PLATFORM_APP_URL'],
+      ]) {
+        assert.match(
+          html,
+          new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" aria-disabled="true">`),
+          `${app} should render as a disabled non-link card`,
+        )
+        assert.match(
+          html,
+          new RegExp(`Configure ${setting} with the production app URL to enable this link\\.`),
+          `${app} should explain which production setting is missing or invalid`,
+        )
+      }
+
+      assert.doesNotMatch(html, /<a\b[^>]*class="app-entry-card/)
+      assert.doesNotMatch(html, /class="app-entry-action"/)
+    }, { renderReact: true })
   }
 })
 

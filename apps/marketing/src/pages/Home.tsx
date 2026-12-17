@@ -77,7 +77,7 @@ export default function Home() {
                       <h3>{entry.title}</h3>
                       <p>{entry.description}</p>
                       {!entry.href && (
-                        <span className="app-entry-unavailable">Set {entry.missingSetting} to enable this link outside development.</span>
+                        <span className="app-entry-unavailable">Configure {entry.missingSetting} with the production app URL to enable this link.</span>
                       )}
                     </div>
                     {entry.href && (
