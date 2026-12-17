@@ -20,6 +20,7 @@ import { mappingStudioRoutes } from "./routes/mapping-studio";
 import { profileToolkitRoutes } from "./routes/profile-toolkit";
 import { knowledgeReadRoutes } from "./routes/knowledge-read";
 import { repositorySyncRoutes } from "./routes/repository-sync";
+import { createSchemaContextRoutes, type SchemaContextOptions } from "./routes/schema-context";
 import { createRateLimit } from "./lib/rate-limit";
 import { workbenchCors } from "./lib/workbench-cors";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
@@ -30,6 +31,7 @@ export { createPlatformKnowledgeAuthority } from "./services/knowledge-authority
 export type PlatformAppOptions = {
   knowledge?: Pick<KnowledgeRuntime, 'routes' | 'status'>
   executionAuthority?: Parameters<typeof createGovernedExecutionRoutes>[0]
+  schemaContext?: SchemaContextOptions
 }
 
 // The same application factory serves production boot and isolated integration.
@@ -141,6 +143,7 @@ app.route("/api/marketplace-onboarding", marketplaceOnboardingRoutes);
 app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
 app.route("/api/v1/mapping-studio", mappingStudioRoutes);
+app.route("/api/v1", createSchemaContextRoutes(options.schemaContext, options.executionAuthority?.membership));
 app.route("/api/profile-toolkit", profileToolkitRoutes);
 if (options.knowledge) app.route("/", options.knowledge.routes);
 else {
