@@ -21,6 +21,12 @@
 
 Statements in this document that describe Google Cloud as primary or Bitbucket as the release authority are historical records superseded by that ADR.
 
+### Customer app topology amendment — 15 December 2026
+
+[ADR-2026-12-15-01](canonical/adr/ADR-2026-12-15-01-marketing-first-three-app-journey.md) supersedes the 13 December application-topology clauses without changing their runtime, identity, data, or release decisions. The customer product apps are Marketing, Platform, and Workspace. Marketing starts the journey and routes users to Workspace or organization administrators, integration experts, and founders to Platform. Docs remains a separate supporting site. The Workspace UI currently runs from the portable Workbench package. Production app URLs and the Workspace host remain unconfirmed.
+
+The current Replit setup uses `.replit` with its Node 22 module and pnpm 9.15.9 boot command; this checkout has no `replit.nix`. Development preview serves Marketing on port 3000 and proxies same-origin paths to the separate Platform and Workspace servers on internal ports 3001 and 3002. The production run command remains Platform. Earlier port and Nix-file descriptions below reflect the older repository snapshot.
+
 This document describes the repository as it exists at the knowledge commit. It is not a production health claim, a customer-count claim, or a statement that every deployment target is currently live.
 
 ### Local working-tree update — integration-led Platform Services, 2026-12-11

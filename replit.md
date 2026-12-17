@@ -1,14 +1,15 @@
 # SpineWorkspace on Replit
 
-> Last updated: 2026-12-11 · Runtime: Node.js 22 + pnpm 9 · Database adapters: MySQL and Replit PostgreSQL
+> Last updated: 2026-12-15 · Runtime: Node.js 22 + pnpm 9.15.9 · Database adapters: MySQL and PostgreSQL
 
 ## Project context
 
-This repository contains three independent applications and their services:
+This repository contains three customer product apps and their services:
 
 - `apps/marketing` — public Marketing application.
 - `apps/platform` — Platform Console and API, including organization living memory and Schema Registry.
-- `packages/workbench-ui` — portable role-aware Workbench consuming the Platform projection.
+- `packages/workbench-ui` — the separately served Workspace frontend, using the portable role-aware Workbench implementation and consuming the Platform projection.
+- `apps/docs` — the separate supporting documentation site; it is not one of the three customer product apps.
 
 Spine is living memory: an organization profile plus append-only connector events. Each connector proposal, authorization, or readback receives a new revision. Workbench reads the resulting projection rather than maintaining a second organization database.
 
@@ -33,7 +34,7 @@ Spine is living memory: an organization profile plus append-only connector event
 1. Open **Repositories** in Replit and connect GitHub.
 2. Select `Spineorg/spineworkspace-live-1`, then **Use in chat**.
 3. Ask Replit to run the repository and show a preview. Do not paste credentials into the prompt; use the secure secrets flow.
-4. In the Project Editor, enable **Show hidden files** to see `.replit`, `replit.nix`, and `.replitignore`.
+4. In the Project Editor, enable **Show hidden files** to see `.replit` and `.replitignore`.
 
 The checked-in setup provides:
 
@@ -54,11 +55,11 @@ Expected: `state: configuration_validated`, one external port, and `deploymentCo
 
 | Destination | Port | Purpose |
 |---|---:|---|
-| Platform | 3000 → 80 | Main Replit Preview and the only published external port |
-| Workbench | 3001 | Development-only Workbench preview |
-| Marketing | 3002 | Development-only Marketing preview |
+| Marketing | 3000 → 80 | Main Replit development preview entry; the only external preview port |
+| Platform | 3001 | Development-only server, reached through `/__preview/platform/` |
+| Workspace | 3002 | Development-only server, reached through `/__preview/workspace/` |
 
-Autoscale and Reserved VM support only one published external port. Do not add public `externalPort` entries for Workbench, Marketing, or internal microservices in this project.
+The Replit workflow runs the three frontends separately. Marketing proxies the two internal app paths through the single preview port, so Platform and Workspace do not need public port mappings. The production deployment command remains Platform on its existing port; do not change that command as part of development setup. Autoscale and Reserved VM support only one published external port. Do not add public `externalPort` entries for Platform, Workspace, or internal microservices in this project.
 
 ## 3. Configure secrets
 
@@ -75,6 +76,7 @@ Use **Tools → Secrets** for development. Use **Publishing → Adjust settings 
 | `APP_ID` / `APP_SECRET` | Backend JWT infrastructure | Keep values server-side |
 | `PLATFORM_PROVISIONING_URL` | Real tenant provisioning | No provisioning claim without readback |
 | `VITE_PLATFORM_API_URL` | Workbench deployment | Platform origin only, no credentials |
+| `VITE_PLATFORM_APP_URL` / `VITE_WORKSPACE_APP_URL` | Marketing links outside development | Public app URLs, not credentials; configure only after the release host is confirmed |
 | `SPINE_GATEWAY_URL` | MCP tool invocation | HTTPS Gateway endpoint for authorized provider operations |
 | `GOVERNED_EXECUTION_PERSISTENCE` | Execution store selection | `auto`, `memory`, or `postgres`; production requires a durable store |
 | `PLATFORM_EXECUTION_URL` | Execution service proxy | HTTPS Platform origin used by the standalone execution service |
@@ -145,7 +147,7 @@ Expected initial development values:
 - Three seeded connectors, including one `HubSpot` proposal
 - Business objectives for retention, utilization, and delivery milestones
 
-Open Workbench on port 3001 and verify:
+Open Workspace at `/__preview/workspace/` in the Marketing preview and verify:
 
 - Organization, tenant/workspace IDs, and objectives match the projection.
 - Role-authorized domains match the existing role-to-domain registry.
@@ -213,7 +215,7 @@ Use **Git → Connect to repository** and authorize the Git Provider App. Do not
 
 ### Publish fails because multiple ports are exposed
 
-Keep only `localPort = 3000` with `externalPort = 80` for Platform. Workbench and Marketing must remain development-only destinations in this project.
+Keep only `localPort = 3000` with `externalPort = 80` for the Marketing development preview. Platform and Workspace remain development-only destinations behind the same-origin proxy.
 
 ### `Replit migration journal not found`
 

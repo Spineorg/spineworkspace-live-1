@@ -5,11 +5,19 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { validateReplitConfig } from '../tools/replit-config.mjs'
 import { checkBindings } from '../apps/platform/scripts/compile-bindings.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
+const marketingRequire = createRequire(join(root, 'apps/marketing/package.json'))
+const marketingReact = marketingRequire('react')
+const { renderToStaticMarkup } = marketingRequire('react-dom/server')
+const { MemoryRouter } = marketingRequire('react-router')
+const reactPlugin = marketingRequire('@vitejs/plugin-react').default
+const { build, createServer, preview } = marketingRequire('vite')
+const { runReplitDeployCheck: checkReplitDeployment } = await import('../tools/replit-deploy-check.mjs')
 const bindingPath = join(root, 'apps/platform/contracts/marketplace-bindings')
 const sha256 = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
 const readSnapshot = (directory, filename) => JSON.parse(readFileSync(join(directory, filename), 'utf8'))
@@ -25,6 +33,40 @@ function updateTestPin(directory, ...filenames) {
   for (const filename of filenames) lock.files[filename] = sha256(readFileSync(join(directory, filename)))
   writeSnapshot(directory, 'snapshot-lock.json', lock)
 }
+async function withProductionAppLinks({ platformUrl, workspaceUrl }, verify, { renderReact = false } = {}) {
+  const env = {
+    VITE_PLATFORM_APP_URL: platformUrl,
+    VITE_WORKSPACE_APP_URL: workspaceUrl,
+  }
+  const previousEnv = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  const envDir = mkdtempSync(join(tmpdir(), 'spine-app-link-env-'))
+  let server
+  try {
+    for (const [key, value] of Object.entries(env)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    server = await createServer({
+      configFile: renderReact ? false : join(root, 'apps/marketing/vite.config.ts'),
+      ...(renderReact ? { plugins: [reactPlugin()] } : {}),
+      root: join(root, 'apps/marketing'),
+      envDir,
+      server: { middlewareMode: true },
+      appType: 'custom',
+      define: { 'import.meta.env.DEV': 'false' },
+      ...(renderReact ? { optimizeDeps: { noDiscovery: true, include: [] } } : {}),
+    })
+    const { getProductAppHref } = await server.ssrLoadModule('/src/data/app-entry-links.ts')
+    await verify(getProductAppHref, server)
+  } finally {
+    if (server) await server.close()
+    rmSync(envDir, { recursive: true, force: true })
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+}
 
 test('Replit configuration rejects HTML responses before deployment preflight', () => {
   const config = read('.replit')
@@ -37,6 +79,7 @@ test('Replit configuration rejects HTML responses before deployment preflight', 
 test('Replit configuration has one public port and governed migrations', () => {
   const config = read('.replit')
   assert.equal((config.match(/externalPort\s*=/g) || []).length, 1)
+  assert.deepEqual([...config.matchAll(/^\s*localPort\s*=\s*(\d+)\s*$/gm)].map((match) => Number(match[1])), [3000, 3001, 3002])
   assert(config.includes('localPort = 3000\nexternalPort = 80'))
   assert(config.includes('localPort = 3001'))
   assert(config.includes('localPort = 3002'))
@@ -45,24 +88,482 @@ test('Replit configuration has one public port and governed migrations', () => {
   assert(!read('.replitignore').includes('.env.example'))
 })
 
+test('Marketing generates same-origin development destinations for Platform and Workspace', async (t) => {
+  const previousWindow = globalThis.window
+  globalThis.window = { location: { origin: 'https://marketing.example.test' } }
+  const server = await createServer({
+    configFile: join(root, 'apps/marketing/vite.config.ts'),
+    root: join(root, 'apps/marketing'),
+    server: { middlewareMode: true },
+    appType: 'custom',
+  })
+  t.after(async () => {
+    await server.close()
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  })
+
+  const { getProductAppHref } = await server.ssrLoadModule('/src/data/app-entry-links.ts')
+  assert.equal(getProductAppHref('platform'), 'https://marketing.example.test/__preview/platform/#/login')
+  assert.equal(getProductAppHref('workspace'), 'https://marketing.example.test/__preview/workspace/')
+})
+
+test('Marketing production links preserve valid HTTPS URLs and Platform login', async () => {
+  await withProductionAppLinks({
+    platformUrl: 'https://platform.example.test/console#/workspace',
+    workspaceUrl: 'https://workspace.example.test/home?from=marketing#overview',
+  }, getProductAppHref => {
+    assert.equal(getProductAppHref('platform'), 'https://platform.example.test/console#/workspace')
+    assert.equal(getProductAppHref('workspace'), 'https://workspace.example.test/home?from=marketing#overview')
+  })
+
+  await withProductionAppLinks({
+    platformUrl: 'https://platform.example.test/console',
+    workspaceUrl: 'https://workspace.example.test/',
+  }, getProductAppHref => {
+    assert.equal(getProductAppHref('platform'), 'https://platform.example.test/console#/login')
+  })
+})
+
+test('Marketing production links fail closed for missing, malformed, and non-HTTPS URLs', async () => {
+  for (const app of ['platform', 'workspace']) {
+    for (const invalidUrl of [undefined, '', 'not a URL', 'http://insecure.example.test/']) {
+      const urls = {
+        platformUrl: app === 'platform' ? invalidUrl : 'https://platform.example.test/',
+        workspaceUrl: app === 'workspace' ? invalidUrl : 'https://workspace.example.test/',
+      }
+      await withProductionAppLinks(urls, getProductAppHref => {
+        const label = invalidUrl === undefined ? 'a missing URL' : JSON.stringify(invalidUrl)
+        assert.equal(getProductAppHref(app), null, `${app} should reject ${label}`)
+      })
+    }
+  }
+})
+
+test('Marketing shows unavailable Platform and Workspace cards without links', async () => {
+  for (const invalidUrl of [undefined, 'not a URL']) {
+    await withProductionAppLinks({
+      platformUrl: invalidUrl,
+      workspaceUrl: invalidUrl,
+    }, async (_getProductAppHref, server) => {
+      const { default: Home } = await server.ssrLoadModule('/src/pages/Home.tsx')
+      const html = renderToStaticMarkup(
+        marketingReact.createElement(
+          MemoryRouter,
+          null,
+          marketingReact.createElement(Home),
+        ),
+      )
+
+      for (const [app, setting] of [
+        ['workspace', 'VITE_WORKSPACE_APP_URL'],
+        ['platform', 'VITE_PLATFORM_APP_URL'],
+      ]) {
+        assert.match(
+          html,
+          new RegExp(`<div class="app-entry-card is-unavailable app-entry-card-${app}" aria-disabled="true">`),
+          `${app} should render as a disabled non-link card`,
+        )
+        assert.match(
+          html,
+          new RegExp(`Configure ${setting} with the production app URL to enable this link\\.`),
+          `${app} should explain which production setting is missing or invalid`,
+        )
+      }
+
+      assert.doesNotMatch(html, /<a\b[^>]*class="app-entry-card/)
+      assert.doesNotMatch(html, /class="app-entry-action"/)
+    }, { renderReact: true })
+  }
+})
+
+test('production builds keep nested assets and direct routes under each preview prefix', { timeout: 300_000 }, async () => {
+  const build = spawnSync('npx', [
+    '--yes',
+    '--package=node@22',
+    '--package=pnpm@9.15.9',
+    '-c',
+    'PLATFORM_DEV_BASE=/__preview/platform/ pnpm --filter @spineworkspace/platform build && WORKSPACE_DEV_BASE=/__preview/workspace/ pnpm --filter @spineworkspace/workbench-ui build',
+  ], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 240_000,
+    maxBuffer: 10 * 1024 * 1024,
+  })
+  assert.equal(build.status, 0, `Production builds failed:\n${build.stdout}\n${build.stderr}`)
+
+  const servers = []
+  try {
+    for (const [app, basePath, baseVariable, title, deepRoute, configFile] of [
+      ['Platform', '/__preview/platform/', 'PLATFORM_DEV_BASE', 'Spine Intelligence Platform', '#/platform/module-index', 'apps/platform/vite.config.cjs'],
+      ['Workspace', '/__preview/workspace/', 'WORKSPACE_DEV_BASE', 'Spine Workspace', '#/customer-zero', 'packages/workbench-ui/vite.config.ts'],
+    ]) {
+      const previousBase = process.env[baseVariable]
+      process.env[baseVariable] = basePath
+      let server
+      try {
+        server = await preview({
+          root: join(root, app === 'Platform' ? 'apps/platform' : 'packages/workbench-ui'),
+          configFile: join(root, configFile),
+          preview: { host: '127.0.0.1', port: 0, strictPort: true },
+        })
+      } finally {
+        if (previousBase === undefined) delete process.env[baseVariable]
+        else process.env[baseVariable] = previousBase
+      }
+      servers.push(server)
+
+      const address = server.httpServer.address()
+      assert.ok(address && typeof address === 'object', `${app} production preview should listen on an assigned port`)
+      const origin = `http://127.0.0.1:${address.port}`
+      const appUrl = new URL(basePath, origin)
+      const page = await fetch(appUrl)
+      assert.equal(page.status, 200, `${app} production page returned ${page.status}`)
+      assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} page should be HTML`)
+      const html = await page.text()
+      assert.match(html, new RegExp(`<title>${title}</title>`), `${app} production document should retain its title`)
+
+      const references = [...html.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)="([^"]+)"[^>]*>/gi)]
+        .map((match) => match[1])
+      assert.ok(references.some((reference) => reference.endsWith('.js')), `${app} should emit a JavaScript entry asset`)
+      assert.ok(references.some((reference) => reference.endsWith('.css')), `${app} should emit a stylesheet`)
+      assert.ok(references.some((reference) => reference.includes('icons/icon-192.png')), `${app} should emit its nested icon`)
+
+      const stylesheets = []
+      let manifest
+      for (const reference of references) {
+        const assetUrl = new URL(reference, appUrl)
+        assert.ok(assetUrl.pathname.startsWith(basePath), `${app} asset ${reference} should stay beneath ${basePath}`)
+        const asset = await fetch(assetUrl)
+        assert.equal(asset.status, 200, `${app} asset ${assetUrl.pathname} returned ${asset.status}`)
+        const contentType = asset.headers.get('content-type') ?? ''
+        assert.doesNotMatch(contentType, /text\/html/i, `${app} asset ${assetUrl.pathname} should not fall back to HTML`)
+        if (assetUrl.pathname.endsWith('.js')) assert.match(contentType, /javascript/i, `${app} entry asset should remain JavaScript`)
+        if (assetUrl.pathname.endsWith('.css')) {
+          assert.match(contentType, /text\/css/i, `${app} stylesheet should remain CSS`)
+          stylesheets.push({ response: asset, url: assetUrl })
+        }
+        if (assetUrl.pathname.endsWith('.webmanifest')) manifest = await asset.json()
+      }
+
+      assert.ok(manifest, `${app} should expose its production web manifest`)
+      const manifestUrl = new URL('manifest.webmanifest', appUrl)
+      const startUrl = new URL(manifest.start_url, manifestUrl)
+      assert.ok(startUrl.pathname.startsWith(basePath), `${app} manifest start URL should stay beneath ${basePath}`)
+      const manifestStartPage = await fetch(startUrl)
+      assert.equal(manifestStartPage.status, 200, `${app} manifest start URL returned ${manifestStartPage.status}`)
+      assert.match(manifestStartPage.headers.get('content-type') ?? '', /text\/html/i, `${app} manifest start URL should return the app document`)
+      assert.match(await manifestStartPage.text(), new RegExp(`<title>${title}</title>`), `${app} manifest start URL should load its app`)
+
+      for (const reference of manifest.icons.map((icon) => icon.src)) {
+        const assetUrl = new URL(reference, manifestUrl)
+        assert.ok(assetUrl.pathname.startsWith(basePath), `${app} manifest resource ${reference} should stay beneath ${basePath}`)
+        const asset = await fetch(assetUrl)
+        assert.equal(asset.status, 200, `${app} manifest resource ${assetUrl.pathname} returned ${asset.status}`)
+        assert.doesNotMatch(asset.headers.get('content-type') ?? '', /text\/html/i, `${app} manifest resource ${assetUrl.pathname} should not fall back to HTML`)
+      }
+
+      const serviceWorkerUrl = new URL('sw.js', appUrl)
+      assert.ok(serviceWorkerUrl.pathname.startsWith(basePath), `${app} service worker should stay beneath ${basePath}`)
+      const serviceWorker = await fetch(serviceWorkerUrl)
+      assert.equal(serviceWorker.status, 200, `${app} service worker returned ${serviceWorker.status}`)
+      assert.match(serviceWorker.headers.get('content-type') ?? '', /javascript/i, `${app} service worker should remain JavaScript`)
+
+      for (const { response, url } of stylesheets) {
+        const css = await response.text()
+        const nestedAssets = [...css.matchAll(/url\((?:"|')?([^)"']+)(?:"|')?\)/g)]
+          .map((match) => match[1])
+          .filter((reference) => !/^(?:data:|https?:)/i.test(reference))
+        assert.ok(nestedAssets.length > 0, `${app} stylesheet should include nested assets`)
+        for (const reference of nestedAssets) {
+          const assetUrl = new URL(reference, url)
+          assert.ok(assetUrl.pathname.startsWith(basePath), `${app} nested asset ${reference} should stay beneath ${basePath}`)
+          const asset = await fetch(assetUrl)
+          assert.equal(asset.status, 200, `${app} nested asset ${assetUrl.pathname} returned ${asset.status}`)
+          assert.doesNotMatch(asset.headers.get('content-type') ?? '', /text\/html/i, `${app} nested asset ${assetUrl.pathname} should not fall back to HTML`)
+        }
+      }
+
+      const refreshedPage = await fetch(new URL(`${basePath}${deepRoute}`, origin))
+      assert.equal(refreshedPage.status, 200, `${app} direct route refresh returned ${refreshedPage.status}`)
+      assert.match(refreshedPage.headers.get('content-type') ?? '', /text\/html/i, `${app} direct route refresh should return HTML`)
+      assert.match(await refreshedPage.text(), new RegExp(`<title>${title}</title>`), `${app} direct route refresh should return its app document`)
+    }
+  } finally {
+    await Promise.all(servers.map((server) => server.close()))
+  }
+})
+
+const configuredPreviewOrigin = process.env.SPINE_PREVIEW_ORIGIN?.trim().replace(/\/+$/, '')
+const previewOrigin = configuredPreviewOrigin || 'http://127.0.0.1:3000'
+async function openViteWebSocket(socketUrl, protocol, description) {
+  const socket = new WebSocket(socketUrl, protocol)
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      socket.close()
+      reject(new Error(`${description} WebSocket handshake timed out`))
+    }, 5_000)
+    const cleanup = () => {
+      clearTimeout(timeout)
+      socket.removeEventListener('open', onOpen)
+      socket.removeEventListener('error', onError)
+      socket.removeEventListener('close', onClose)
+    }
+    const onOpen = () => {
+      cleanup()
+      try {
+        assert.equal(socket.protocol, protocol, `${description} should complete the ${protocol} protocol handshake`)
+        resolve()
+      } catch (error) {
+        socket.close()
+        reject(error)
+      }
+    }
+    const onError = () => {
+      cleanup()
+      reject(new Error(`${description} WebSocket handshake failed`))
+    }
+    const onClose = () => {
+      cleanup()
+      reject(new Error(`${description} WebSocket closed before connecting`))
+    }
+    socket.addEventListener('open', onOpen, { once: true })
+    socket.addEventListener('error', onError, { once: true })
+    socket.addEventListener('close', onClose, { once: true })
+  })
+  return socket
+}
+
+async function assertViteHotUpdate(basePath, cssPath, get) {
+  const client = await get(`${basePath}@vite/client`)
+  const source = await client.text()
+  const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(tokenMatch, `${basePath} should expose the Vite HMR handshake token`)
+  const socketUrl = new URL(basePath, previewOrigin)
+  socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  socketUrl.searchParams.set('token', JSON.parse(tokenMatch[1]))
+  const socket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} Vite HMR`)
+  const sourceFile = join(root, cssPath)
+  const originalSource = readFileSync(sourceFile, 'utf8')
+  const probe = `\n/* replit-hmr-probe:${process.pid}:${Date.now()} */\n`
+  try {
+    const update = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        socket.close()
+        reject(new Error(`${basePath} did not deliver a Vite CSS hot-update message`))
+      }, 8_000)
+      socket.addEventListener('message', event => {
+        let payload
+        try {
+          payload = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (payload.type !== 'update') return
+        const changedModule = payload.updates?.find(item => item.path?.includes('index.css'))
+        if (!changedModule) return
+        clearTimeout(timeout)
+        resolve(changedModule)
+      })
+    })
+
+    writeFileSync(sourceFile, `${originalSource}${probe}`)
+    const changedModule = await update
+    assert.ok(['css-update', 'js-update'].includes(changedModule.type), `${basePath} should report a Vite module update`)
+    assert.ok(changedModule.path.includes('index.css'), `${basePath} should identify the changed CSS module`)
+  } finally {
+    writeFileSync(sourceFile, originalSource)
+    socket.close()
+  }
+}
+
+async function assertViteWebSocketReconnect(basePath, get) {
+  const client = await get(`${basePath}@vite/client`)
+  const source = await client.text()
+  assert.match(source, /\[vite\] connecting/, `${basePath} should serve the Vite HMR client`)
+  const tokenMatch = source.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(tokenMatch, `${basePath} should expose the Vite HMR handshake token`)
+  const token = JSON.parse(tokenMatch[1])
+  const socketUrl = new URL(basePath, previewOrigin)
+  socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  socketUrl.searchParams.set('token', token)
+
+  const initialSocket = await openViteWebSocket(socketUrl, 'vite-hmr', `${basePath} initial Vite HMR`)
+  const interrupted = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(`${basePath} interrupted Vite HMR socket did not close`)), 5_000)
+    initialSocket.addEventListener('close', event => {
+      clearTimeout(timeout)
+      resolve(event)
+    }, { once: true })
+  })
+  initialSocket.close()
+  await interrupted
+
+  // Vite's client probes this protocol after a disconnect, then reloads the page
+  // once the server is reachable again.
+  const pingUrl = new URL(socketUrl)
+  pingUrl.search = ''
+  const pingSocket = await openViteWebSocket(pingUrl, 'vite-ping', `${basePath} Vite restart probe`)
+  pingSocket.close()
+
+  await get(basePath)
+  const reloadedClient = await get(`${basePath}@vite/client`)
+  const reloadedSource = await reloadedClient.text()
+  const reloadedTokenMatch = reloadedSource.match(/\bconst wsToken = ("(?:\\.|[^"])*")/)
+  assert.ok(reloadedTokenMatch, `${basePath} should expose a Vite HMR token after reload`)
+  const reloadedSocketUrl = new URL(basePath, previewOrigin)
+  reloadedSocketUrl.protocol = reloadedSocketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+  reloadedSocketUrl.searchParams.set('token', JSON.parse(reloadedTokenMatch[1]))
+  const reconnectedSocket = await openViteWebSocket(reloadedSocketUrl, 'vite-hmr', `${basePath} reconnected Vite HMR`)
+  reconnectedSocket.close()
+}
+
+test('single-origin preview proxies preserve both app pages, hot updates, and HMR recovery', { timeout: 35_000 }, async (t) => {
+  let initialPlatformPage
+  try {
+    initialPlatformPage = await fetch(new URL('/__preview/platform/', `${previewOrigin}/`))
+  } catch (error) {
+    if (!configuredPreviewOrigin && error.cause?.code === 'ECONNREFUSED') {
+      return t.skip('Start the configured preview workflow or set SPINE_PREVIEW_ORIGIN to run live proxy checks')
+    }
+    throw error
+  }
+  assert.equal(initialPlatformPage.status, 200, `Platform page returned ${initialPlatformPage.status}`)
+
+  const get = async (path) => {
+    const response = await fetch(new URL(path, `${previewOrigin}/`))
+    assert.equal(response.status, 200, `${path} returned ${response.status}`)
+    return response
+  }
+
+  for (const [app, basePath, title, deepRoute] of [
+    ['Platform', '/__preview/platform/', 'Spine Intelligence Platform', '#/platform/module-index'],
+    ['Workspace', '/__preview/workspace/', 'Spine Workspace', '#/customer-zero'],
+  ]) {
+    const routeSource = app === 'Platform'
+      ? read('apps/platform/src/App.tsx')
+      : read('apps/platform/src/workbench/WorkbenchApp.tsx')
+    assert.ok(routeSource.includes(deepRoute), `${app} should restore its client-side deep route after refresh`)
+
+    const page = app === 'Platform' ? initialPlatformPage : await get(basePath)
+    assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} page should remain HTML`)
+    const html = await page.text()
+    assert.match(html, new RegExp(`<title>${title}</title>`), `${app} page title should survive the proxy`)
+    const modulePath = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)]
+      .map((match) => match[1])
+      .find((src) => src.includes('/src/main.tsx'))
+    assert.ok(modulePath, `${app} page should expose its Vite entry module`)
+    assert.ok(modulePath.startsWith(basePath), `${app} module should use its same-origin preview base`)
+    const module = await get(modulePath)
+    assert.match(module.headers.get('content-type') ?? '', /javascript/i, `${app} module should remain JavaScript`)
+    assert.match(await module.text(), /\/src\/|from\s+["']/, `${app} module should contain transformed source`)
+    const css = await get(`${basePath}src/index.css`)
+    assert.match(css.headers.get('content-type') ?? '', /javascript/i, `${app} stylesheet should be served as Vite's transformed CSS module`)
+    await assertViteHotUpdate(
+      basePath,
+      app === 'Platform' ? 'apps/platform/src/index.css' : 'packages/workbench-ui/src/index.css',
+      get,
+    )
+    await assertViteWebSocketReconnect(basePath, get)
+
+    const deepLink = `${basePath}${deepRoute}`
+    const refreshedPage = await get(deepLink)
+    assert.match(refreshedPage.headers.get('content-type') ?? '', /text\/html/i, `${app} deep link should refresh to HTML`)
+    assert.match(await refreshedPage.text(), new RegExp(`<title>${title}</title>`), `${app} deep link should retain the app document`)
+
+    const iconHref = html.match(/<link\b[^>]*href="([^"]*icons\/icon-192\.png)"[^>]*>/)?.[1]
+    assert.ok(iconHref, `${app} document should expose its nested icon asset`)
+    const iconUrl = new URL(iconHref, page.url)
+    assert.ok(iconUrl.pathname.startsWith(`${basePath}icons/`), `${app} icon should resolve beneath its preview prefix`)
+    const icon = await get(iconUrl.pathname)
+    assert.match(icon.headers.get('content-type') ?? '', /image\/png/i, `${app} nested icon should remain an image`)
+    assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+  }
+
+  const health = await get('/__preview/platform/api/health')
+  assert.match(health.headers.get('content-type') ?? '', /application\/json/i)
+  assert.equal((await health.json()).service, 'platform')
+})
+
 test('Replit documentation and project Skill cover the living-memory workflow', () => {
-  for (const path of ['replit.md', '.agents/skills/spine-workspace/SKILL.md', 'replit.nix']) assert(existsSync(join(root, path)))
+  for (const path of ['.replit', 'replit.md', '.agents/skills/spine-workspace/SKILL.md']) assert(existsSync(join(root, path)))
   const guide = read('replit.md')
   for (const setting of ['VITE_CLERK_PUBLISHABLE_KEY', 'DATABASE_URL', 'ONE_AUTH_JWKS_URL', 'ORGANIZATION_MEMORY_PREVIEW', 'WORKBENCH_ORIGINS']) assert(guide.includes(setting))
+  assert.match(read('.replit'), /^modules = \[.*"nodejs-22"/m)
+  assert(read('.replit').includes('corepack prepare pnpm@9.15.9'))
   assert(guide.includes('Development and production databases'))
   const skill = read('.agents/skills/spine-workspace/SKILL.md')
   assert(skill.includes('connector.proposed'))
   assert(skill.includes('Workbench displays the new connector'))
 })
 
-test('Replit deployment check validates the prepared bundle without publishing', () => {
-  const result = spawnSync(process.execPath, ['tools/replit-deploy-check.mjs'], { cwd: root, encoding: 'utf8' })
-  assert.equal(result.status, 0, result.stderr)
-  const evidence = JSON.parse(result.stdout)
+function runReplitDeployCheck(overrides = {}) {
+  return spawnSync(process.execPath, ['tools/replit-deploy-check.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      VITE_PLATFORM_APP_URL: 'https://platform.example.test/',
+      VITE_WORKSPACE_APP_URL: 'https://workspace.example.test/',
+      ...overrides,
+    },
+  })
+}
+
+test('Replit deployment check validates destinations embedded in the Marketing build', async t => {
+  const destinations = {
+    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console',
+    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home',
+  }
+  const previousEnv = Object.fromEntries(Object.keys(destinations).map(key => [key, process.env[key]]))
+  const directory = mkdtempSync(join(tmpdir(), 'spine-marketing-build-'))
+  const envDir = join(directory, 'env')
+  const marketingDistPath = join(directory, 'dist')
+  const rootPath = join(root)
+  t.after(() => {
+    rmSync(directory, { recursive: true, force: true })
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  for (const [key, value] of Object.entries(destinations)) process.env[key] = value
+  await build({
+    configFile: false,
+    root: join(root, 'apps/marketing'),
+    envDir,
+    plugins: [reactPlugin()],
+    resolve: { alias: { '@': join(root, 'apps/marketing/src') } },
+    publicDir: false,
+    logLevel: 'silent',
+    build: { outDir: marketingDistPath, emptyOutDir: true },
+  })
+
+  const evidence = checkReplitDeployment({ rootPath, env: destinations, marketingDistPath })
   assert.equal(evidence.state, 'configuration_validated')
   assert.equal(evidence.externalPorts, 1)
   assert.equal(evidence.deploymentComplete, false)
   assert.equal(evidence.reconciled, false)
+
+  assert.throws(
+    () => checkReplitDeployment({
+      rootPath,
+      env: { ...destinations, VITE_WORKSPACE_APP_URL: 'https://workspace.other-release.example.test/' },
+      marketingDistPath,
+    }),
+    /Marketing production assets do not contain the release destination for VITE_WORKSPACE_APP_URL/,
+  )
+})
+
+test('Replit deployment check rejects missing, malformed, and non-HTTPS production destinations', () => {
+  for (const key of ['VITE_PLATFORM_APP_URL', 'VITE_WORKSPACE_APP_URL']) {
+    for (const value of [undefined, '', 'not a URL', 'http://insecure.example.test/']) {
+      const result = runReplitDeployCheck({ [key]: value })
+      assert.notEqual(result.status, 0, `${key} should reject ${JSON.stringify(value)}`)
+      assert.match(result.stderr, new RegExp(key))
+      assert.match(result.stderr, value === undefined || value === '' ? /Missing production app destination/ : /valid HTTPS URL/)
+    }
+  }
 })
 
 test('living-memory schema and Workbench client use one projection contract', () => {

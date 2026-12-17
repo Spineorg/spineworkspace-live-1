@@ -29,6 +29,7 @@ describe('Platform security boundaries', () => {
     expect(workbenchOrigins({ NODE_ENV: 'production' })).toEqual([])
     expect(workbenchOrigins({ NODE_ENV: 'test', REPLIT_DEPLOYMENT: '1' })).toEqual([])
     expect(workbenchOrigins({ NODE_ENV: 'test' })).toContain('http://localhost:3001')
+    expect(workbenchOrigins({ NODE_ENV: 'test' })).toContain('http://localhost:3002')
     expect(workbenchOrigins({ NODE_ENV: 'production', WORKBENCH_ORIGINS: 'https://workbench.example.test' })).toEqual(['https://workbench.example.test'])
   })
 

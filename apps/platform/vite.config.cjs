@@ -4,6 +4,7 @@ const react = require("@vitejs/plugin-react").default;
 const vite = require("vite");
 
 module.exports = vite.defineConfig({
+  base: process.env.PLATFORM_DEV_BASE || "/",
   plugins: [
     {
       name: "kimi-preview-host",
@@ -17,7 +18,8 @@ module.exports = vite.defineConfig({
     react(),
   ],
   server: {
-    port: 3000,
+    port: 3001,
+    allowedHosts: true,
   },
   ssr: {
     external: ["@spineworkspace/database", "mysql2", "postgres"],

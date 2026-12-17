@@ -1,5 +1,5 @@
 entrypoint = "apps/platform/src/main.tsx"
-modules = ["nodejs-22"]
+modules = ["nodejs-22", "python-base-3.13"]
 hidden = [".git", "node_modules", "dist"]
 onBoot = "corepack enable && corepack prepare pnpm@9.15.9 --activate && pnpm install --ignore-scripts"
 run = "pnpm dev"
@@ -20,9 +20,32 @@ replitManagedMigrations = false
 localPort = 3000
 externalPort = 80
 
-# Development-only destinations. Autoscale publishes only the Platform port above.
 [[ports]]
 localPort = 3001
 
 [[ports]]
 localPort = 3002
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Spine Platform"
+
+[[workflows.workflow]]
+name = "Spine Platform"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx --yes --package=node@22 --package=pnpm@9.15.9 -c 'node --version && pnpm --version && (pnpm --filter @spineworkspace/marketing dev & WORKBENCH_ORIGINS=\"${REPLIT_DEV_DOMAIN:+https://${REPLIT_DEV_DOMAIN}},http://localhost:3002,http://127.0.0.1:3002\" PLATFORM_DEV_BASE=/__preview/platform/ pnpm --filter @spineworkspace/platform dev & WORKSPACE_DEV_BASE=/__preview/workspace/ pnpm --filter @spineworkspace/workbench-ui dev & wait)'"
+waitForPort = 3000

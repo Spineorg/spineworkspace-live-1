@@ -23,7 +23,7 @@ A phase starts only when the previous phase's proof passes. An interface existin
 | **10. Workbench and solutions** | Adaptive Workbench, Account Success, Business Ops, Personal Ops, role/domain projections | The same canonical entity and KPI appear correctly for two different roles |
 | **11. Commercial and production readiness** | Onboarding, billing, entitlements, migrations, observability, RLS, security, recovery, release gates | Customer Zero completes the full operating loop before external production activation |
 
-Service Management and Agentic Home are distinct product surfaces. The three deployable applications remain Marketing, Platform and Docs; Workbench is the portable package (ADR-01). Whether Service Management or Agentic Home become independently deployable is a separate decision.
+Service Management and Agentic Home are distinct Platform surfaces. The three customer product apps are Marketing, Platform, and Workspace; Workspace currently runs from the portable Workbench UI package. Docs remains a separate supporting site. See [ADR-2026-12-15-01](../canonical/adr/ADR-2026-12-15-01-marketing-first-three-app-journey.md). Whether Service Management or Agentic Home become independently deployable is a separate decision.
 
 ## End-to-end acceptance
 
