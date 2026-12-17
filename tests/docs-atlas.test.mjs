@@ -133,6 +133,40 @@ test('every decision the loop cites records its implementation status and real e
   }
 })
 
+test('the loop cites only decisions that are still binding', () => {
+  const live = loadRegister(root)
+  for (const step of content.direction.loop.steps) {
+    for (const id of step.decisions) {
+      const decision = live.decisions.find(item => item.id === id)
+      assert.equal(decision?.status, 'accepted', `loop step "${step.step.slice(0, 40)}" cites ${id}, which is ${decision?.status ?? 'missing'}`)
+    }
+  }
+})
+
+test('records each later amendment to the direction against the register, without rewriting the dated direction', () => {
+  const live = loadRegister(root)
+  const amendments = content.direction.amendments ?? []
+  assert.ok(amendments.length > 0, 'the 15 December app-lineup decision is recorded as an amendment')
+  for (const amendment of amendments) {
+    assert.ok(amendment.date > content.direction.date, `${amendment.decision} amends a later date than the direction`)
+    assert.equal(live.decisions.find(item => item.id === amendment.decision)?.status, 'accepted', `${amendment.decision} is binding`)
+    for (const id of amendment.supersedes) assert.equal(live.decisions.find(item => item.id === id)?.supersededBy, amendment.decision, `${id} is superseded by ${amendment.decision}`)
+  }
+
+  const amended = { ...content, direction: { ...content.direction, amendments: [{ date: '2026-12-15', decision: 'a', supersedes: ['c'], summary: 'Customer apps are Marketing, Platform and Workspace.' }] } }
+  const docs = buildAtlasDocuments({ root, content: amended, register })
+  const page = docs.find(doc => doc.id === 'atlas/target-runtime').body
+  const at = page.indexOf('## Amended since')
+  assert.ok(at > page.indexOf('## Target runtime') && at < page.indexOf('## The end-to-end loop'), 'amendments follow the dated runtime table')
+  const section = page.slice(at, page.indexOf('## The end-to-end loop'))
+  assert.match(section, /15 December 2026/)
+  assert.match(section, /Customer apps are Marketing, Platform and Workspace\./)
+  assert.match(section, /`a` accepted/)
+  assert.match(section, /`c` superseded/)
+  assert.match(page, new RegExp(content.direction.targetRuntime[0].runtime.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'the dated runtime statement is kept as written')
+  assert.match(docs.find(doc => doc.id === 'atlas/overview').body, /amended on 15 December 2026/)
+})
+
 test('takes decision status from the register, never from the atlas narrative', () => {
   const docs = buildAtlasDocuments({ root, content, register })
   const decisions = docs.find(doc => doc.id === 'atlas/decisions').body

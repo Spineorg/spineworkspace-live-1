@@ -101,6 +101,13 @@ export function buildAtlasDocuments({ root, content, register }) {
   const layerTitle = index => content.layers[index]?.title ?? `Layer ${Number(index) + 1}`
   const componentTitle = id => content.components.find(component => component.id === id)?.title ?? id
   const page = (id, title, sections) => ({ id, section: atlasSection, title, body: [`# ${title}`, provenance, ...sections].join('\n\n') + '\n' })
+  const decisionState = id => {
+    const decision = decisions.find(item => item.id === id)
+    return decision ? `${code(id)} ${text(decision.status)} · ${text(decision.implementationStatus ?? 'implementation status not recorded')}` : `${code(id)} not in register`
+  }
+  const direction = content.direction
+  const amendments = direction.amendments ?? []
+  const amendedLine = amendments.length ? `, amended on ${amendments.map(amendment => longDate(amendment.date)).join(' and ')}` : ''
 
   const overview = page('atlas/overview', 'Architecture atlas', [
     `${text(meta.subtitle)}. One view of how Spine works: its layers, user journeys, infrastructure, actions and events, and where each stage stands.`,
@@ -109,7 +116,7 @@ export function buildAtlasDocuments({ root, content, register }) {
     list([
       `${presentCount} of ${paths.length} cited repository paths exist in this build. The rest are listed as "not in this build" on the page that cites them.`,
       `Decision register: ${registerLine}. ${inProgress.length} decisions are in progress with ${pendingCount} items of evidence still owed.`,
-      `Target runtime and acceptance gates: ${pageLink('atlas/target-runtime', 'recorded as direction')}, not as live state.`,
+      `Target runtime and acceptance gates: ${pageLink('atlas/target-runtime', 'recorded as direction')}${amendedLine}, not as live state.`,
     ]),
     '## The stages at a glance',
     table(['#', 'Stage', 'Question it answers', 'Status in the atlas report', 'Cited files in this build'], content.buildStages.map((stage, index) => {
@@ -122,11 +129,19 @@ export function buildAtlasDocuments({ root, content, register }) {
     list(atlasPageIds.slice(1).map(id => pageLink(id, titles[id]))),
   ])
 
-  const direction = content.direction
   const targetRuntime = page('atlas/target-runtime', titles['atlas/target-runtime'], [
     `Direction recorded on ${longDate(direction.date)}. ${text(direction.source)}`,
     '## Target runtime',
     table(['Layer', 'Runtime and responsibility'], direction.targetRuntime.map(row => [cell(row.layer), cell(row.runtime)])),
+    ...(amendments.length ? [
+      `## Amended since ${longDate(direction.date)}`,
+      'The table above is kept as it was directed. Later decisions change parts of it; register status is read from this build.',
+      ...amendments.map(amendment => [
+        `### ${longDate(amendment.date)}: ${decisionState(amendment.decision)}`,
+        text(amendment.summary),
+        `Source: ${text(amendment.source)}. Supersedes ${amendment.supersedes.map(decisionState).join('; ')}.`,
+      ].join('\n\n')),
+    ] : []),
     '## The end-to-end loop',
     text(direction.loop.statement),
     'Each step lists the atlas stages that implement it, how many of their cited files exist in this build, and the current register status of the decisions that govern it.',
@@ -137,10 +152,7 @@ export function buildAtlasDocuments({ root, content, register }) {
         cell(step.step),
         cell(step.phases.map(phaseTitle).join(', ')),
         `${files.filter(present).length} of ${files.length}`,
-        step.decisions.map(id => {
-          const decision = decisions.find(item => item.id === id)
-          return decision ? `${code(id)} ${cell(decision.status)} · ${cell(decision.implementationStatus ?? 'implementation status not recorded')}` : `${code(id)} not in register`
-        }).join('; '),
+        step.decisions.map(id => decisionState(id).replace(/\|/g, '\\|')).join('; '),
       ]
     })),
     '## Acceptance gates, in order',
