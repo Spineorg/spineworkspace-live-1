@@ -15,7 +15,7 @@ One canonical operations application with compatibility surfaces and supporting 
 ### Supplementary, detached, and non-pnpm zones
 
 - `apps/marketing-prototype` and `apps/product-prototype-backup` — Preserved prototype workspace apps (local reference only; not production deployment targets).
-- `apps/admin` and `apps/agentic-home` — Merged Next.js 16 operator/agentic apps, excluded (`!apps/admin`, `!apps/agentic-home`) in `pnpm-workspace.yaml` until `@spineworkspace/design-system` and `@spineworkspace/app-shell` land (`@spineworkspace/operator-auth` is already under `packages/`). React 19 versions are pinned via the `catalog:` section in `pnpm-workspace.yaml`.
+- `apps/admin` and `apps/agentic-home` — Next.js 16 operator/agentic apps wired to `@spineworkspace/design-system`, `@spineworkspace/app-shell`, `@spineworkspace/operator-auth`, and `@spineworkspace/config` (React 19 versions pinned via the `catalog:` section in `pnpm-workspace.yaml`).
 - `agents/README.md` → `services/spine-guide/` — Python Google ADK agent (`uv` / `hatchling`, outside pnpm), maintained canonically under `services/spine-guide/`.
 - `ops/gtm-work/` — GTM planning scripts and chart/QA assets (content zone, not a pnpm build target).
 - `docker/Dockerfile.cursor-agent`, `docs/merge-archive/`, `CLAUDE.md`, `GEMINI.md`, `ROADMAP.md`, `SECURITY.md`, `agentsmd/` — Merged cloud-agent toolchain and historical/constitutional references (repo root `AGENTS.md` remains the canonical Architecture Decision Center entry point).

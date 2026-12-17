@@ -1,0 +1,604 @@
+/* SpineWorkspace Design Language v2 — Foundation tokens
+   Based on verified design image (2026-09-26).
+   Enterprise-standard semantic system. Light-first, full dark mode.
+   Canonical namespace: --iw-*. shadcn-compatible aliases included so
+   Tailwind utilities (bg-background, text-muted-foreground, ...) resolve. */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ds-base sits below the framework layers — same precedence as the
+   reserved `base` layer, but legal under Tailwind v3 consumers (which
+   reject `@layer base` without `@tailwind base`). */
+@layer ds-base, theme, base, components, utilities;
+
+:root {
+  color-scheme: light;
+
+  /* ===== Surfaces ===== */
+  --iw-bg-primary: #F3F6F9;        /* Canvas surface — rgb(243 246 249) from marketing design system */
+  --iw-bg-secondary: #F8F8FA;      /* Subtle contrast / secondary surface */
+  --iw-bg-card: #FFFFFF;            /* Card and panel surfaces */
+  --iw-bg-elevated: #FFFFFF;        /* Popovers, dropdowns */
+  --iw-bg-sunken: #F3F4F6;          /* Table backgrounds, disabled areas */
+  --iw-bg-hover: #F3F6F9;           /* Hover states */
+
+  /* ===== Borders ===== */
+  --iw-border: #E8E8E9;             /* Card borders, table lines, dividers (rgb(232 232 233)) */
+  --iw-border-strong: #D1D5DB;      /* Emphasized borders */
+  --iw-border-accent: rgba(1, 118, 211, 0.2); /* Blue accent border */
+
+  /* ===== Text ===== */
+  --iw-text-primary: #032D60;       /* Deep navy — headings, primary content (rgb(3 45 96)) */
+  --iw-text-secondary: #425466;     /* Navy-gray body text, descriptions */
+  --iw-text-muted: #53657C;         /* Metadata, timestamps, labels */
+  --iw-text-inverse: #FFFFFF;       /* Text on dark/colored backgrounds */
+  --iw-navy: #032D60;               /* Brand navy — rgb(3 45 96) */
+  --iw-shell: var(--iw-navy);       /* Application shell bar */
+  --iw-shell-foreground: #FFFFFF;
+  --iw-spine: #1BA784;              /* Brand Spine emerald — rgb(27 167 132) */
+
+  /* ===== Hero / glass surfaces (marketing design system) ===== */
+  --iw-bg-hero: linear-gradient(160deg, #EAF4FF 0%, #F7FBFF 55%, #FFFFFF 100%);
+  --iw-glass: rgba(255, 255, 255, 0.72);
+  --iw-glass-border: rgba(1, 118, 211, 0.10);
+  --iw-ice: #EAF4FF;                 /* Ice-blue tint fills */
+  --iw-shadow-hero: 0 8px 30px rgba(1, 118, 211, 0.10), 0 2px 8px rgba(3, 45, 96, 0.06);
+  --iw-shadow-card-hover: 0 12px 40px rgba(1, 118, 211, 0.14), 0 2px 8px rgba(3, 45, 96, 0.08);
+  --iw-radius-hero: 0.75rem;         /* 12px card radius matching marketing */
+  --iw-radius-card: 0.75rem;
+
+  /* ===== Brand / primary action ===== */
+  --iw-primary: #0176D3;            /* Primary brand blue — rgb(1 118 211) from marketing */
+  --iw-primary-hover: #0B5CAB;      /* Darker primary blue for hover — rgb(11 92 171) */
+  --iw-primary-soft: #EAF4FF;       /* Light blue tint — active pill, highlight boxes */
+  --iw-primary-foreground: #FFFFFF; /* Text on primary backgrounds */
+  /* Link text. Brand blue fails AA as text on the canvas, muted surfaces, and banner washes. */
+  --iw-link: #0B5CAB;
+
+  /* ===== Status badges (exact from design image) ===== */
+  /* "Needs review" — amber fill + dark amber text */
+  --iw-warning: #F97316;            /* Warning icon, alert accent */
+  --iw-warning-fill: #FEF3C7;       /* Badge background */
+  --iw-warning-text: #92400E;       /* Badge text */
+  --iw-warning-soft: rgba(249, 115, 22, 0.1);
+
+  /* "In progress" — blue fill + dark blue text */
+  --iw-info: #2563EB;               /* Info accent */
+  --iw-info-fill: #DBEAFE;          /* Badge background */
+  --iw-info-text: #1E40AF;          /* Badge text */
+  --iw-info-soft: rgba(30, 124, 232, 0.08);
+
+  /* "Not started" — gray fill + dark gray text */
+  --iw-neutral-fill: #F3F4F6;      /* Badge background */
+  --iw-neutral-text: #374151;       /* Badge text */
+
+  /* Success / verified — teal/green */
+  --iw-success: #0D9488;            /* Teal — success, on-target metrics */
+  --iw-success-fill: #CCFBF1;       /* Badge background */
+  --iw-success-text: #115E59;       /* Badge text */
+  --iw-success-soft: rgba(13, 148, 136, 0.1);
+
+  /* Danger / blocked */
+  --iw-danger: #DC2626;
+  --iw-danger-fill: #FEE2E2;
+  --iw-danger-text: #991B1B;
+  --iw-danger-soft: rgba(220, 38, 38, 0.1);
+
+  /* Foreground variants — AA contrast */
+  --iw-success-fg: #0F766E;
+  --iw-warning-fg: #9A3412;
+  --iw-danger-fg: #991B1B;
+
+  /* ===== Domain color aliases ===== */
+  --iw-forest-mid: var(--iw-success);
+  --iw-forest-bright: var(--iw-success);
+  --iw-forest: var(--iw-success);
+  --iw-gold: var(--iw-warning);
+  --iw-gold-light: var(--iw-warning-soft);
+  --iw-sales: var(--iw-info);
+  --iw-signal-info: var(--iw-info);
+  --iw-signal-success: var(--iw-success);
+  --iw-signal-warning: var(--iw-warning);
+  --iw-signal-critical: var(--iw-danger);
+  --iw-pink: var(--iw-danger-soft);
+  --iw-purple: var(--iw-info);
+  --iw-teal: var(--iw-success);
+  --iw-blue: var(--iw-primary);
+  --iw-text-tertiary: var(--iw-text-muted);
+
+  /* ===== Salesforce Lightning + MuleSoft Anypoint ===== */
+  --iw-slds-brand: #0176D3;
+  --iw-slds-brand-dark: #0B5CAB;
+  --iw-slds-navy: #032D60;
+  --iw-slds-canvas: #F3F3F3;
+  --iw-slds-border: #E5E5E5;
+  --iw-slds-text: #181818;
+  --iw-slds-weak: #444444;
+  --iw-mule-blue: #00A0DF;
+  --iw-mule-navy: #16325C;
+  --iw-layer-experience: var(--iw-slds-brand);
+  --iw-layer-process: var(--iw-mule-blue);
+  --iw-layer-system: var(--iw-slds-navy);
+
+  /* ===== Focus ===== */
+  --iw-ring: #1E7CE8;
+
+  /* ===== Typography ===== */
+  --iw-font-sans:
+    "Atkinson Hyperlegible", Inter, ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Display serif — view titles, projection headers, headline numerals */
+  --iw-font-display: Fraunces, Georgia, "Times New Roman", serif;
+  --iw-font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* ===== Radius (from design image) ===== */
+  --iw-radius: 8px;                 /* Cards, containers */
+  --iw-radius-sm: 6px;              /* Buttons, sidebar items */
+  --iw-radius-lg: 12px;             /* Large panels */
+  --iw-radius-badge: 4px;           /* Status badges */
+  --iw-radius-full: 9999px;         /* Avatars, pills */
+
+  /* ===== Elevation (from design image) ===== */
+  --iw-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --iw-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --iw-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+
+  /* ===== Motion ===== */
+  --iw-duration: 140ms;
+  --iw-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ===== Spacing scale (from design image) ===== */
+  --iw-space-xs: 4px;
+  --iw-space-sm: 8px;
+  --iw-space-md: 12px;
+  --iw-space-lg: 16px;
+  --iw-space-xl: 24px;
+  --iw-space-2xl: 32px;
+
+  /* ===== Layout dimensions ===== */
+  --iw-sidebar-width: 240px;
+  --iw-right-panel-width: 320px;
+  --iw-header-height: 56px;
+  --iw-table-row-height: 48px;
+
+  /* ===== shadcn-compatible aliases ===== */
+  --background: var(--iw-bg-primary);
+  --foreground: var(--iw-text-primary);
+  --card: var(--iw-bg-card);
+  --card-foreground: var(--iw-text-primary);
+  --popover: var(--iw-bg-elevated);
+  --popover-foreground: var(--iw-text-primary);
+  --primary: var(--iw-primary);
+  --primary-foreground: var(--iw-primary-foreground);
+  --secondary: var(--iw-bg-sunken);
+  --secondary-foreground: var(--iw-text-primary);
+  --muted: var(--iw-bg-sunken);
+  --muted-foreground: var(--iw-text-muted);
+  --accent: var(--iw-primary-soft);
+  --accent-foreground: var(--iw-link);
+  --link: var(--iw-link);
+  --destructive: var(--iw-danger);
+  --destructive-foreground: var(--iw-danger-text);
+  --success: var(--iw-success);
+  --warning: var(--iw-warning);
+  --info: var(--iw-info);
+  --danger: var(--iw-danger);
+  /* Console notes reference these names. They follow the badge pairs, including dark mode. */
+  --success-muted: var(--iw-success-fill);
+  --success-muted-foreground: var(--iw-success-text);
+  --warning-muted: var(--iw-warning-fill);
+  --warning-muted-foreground: var(--iw-warning-text);
+  --danger-muted: var(--iw-danger-fill);
+  --danger-muted-foreground: var(--iw-danger-text);
+  --info-muted: var(--iw-info-fill);
+  --info-muted-foreground: var(--iw-info-text);
+  --border: var(--iw-border);
+  --input: var(--iw-border);
+  --ring: var(--iw-ring);
+  --radius: var(--iw-radius);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --iw-bg-primary: #0F1115;
+  --iw-bg-secondary: #131720;
+  --iw-bg-card: #161A22;
+  --iw-bg-elevated: #1C212B;
+  --iw-bg-sunken: #10141B;
+  --iw-bg-hover: #1D2330;
+
+  --iw-border: #262B35;
+  --iw-border-strong: #343B47;
+  --iw-border-accent: rgba(30, 124, 232, 0.3);
+
+  --iw-text-primary: #E6E8EC;
+  --iw-text-secondary: #9AA3B2;
+  --iw-text-muted: #9AA3B2;
+  --iw-text-inverse: #0F1115;
+
+  --iw-primary: #3B82F6;
+  --iw-primary-hover: #60A5FA;
+  --iw-primary-soft: rgba(59, 130, 246, 0.12);
+  --iw-primary-foreground: #0F1115;
+  /* Light enough for text on the dark canvas and on the tinted banner washes. */
+  --iw-link: #93C5FD;
+
+  --iw-warning: #FB923C;
+  --iw-warning-fill: rgba(251, 146, 60, 0.15);
+  --iw-warning-text: #FDBA74;
+  --iw-info: #60A5FA;
+  --iw-info-fill: rgba(96, 165, 250, 0.15);
+  --iw-info-text: #93C5FD;
+  --iw-neutral-fill: rgba(255, 255, 255, 0.06);
+  --iw-neutral-text: #9CA3AF;
+  --iw-success: #2DD4BF;
+  --iw-success-fill: rgba(45, 212, 191, 0.15);
+  --iw-success-text: #5EEAD4;
+  --iw-danger: #F87171;
+  --iw-danger-fill: rgba(248, 113, 113, 0.15);
+  --iw-danger-text: #FCA5A5;
+  --iw-success-fg: #5EEAD4;
+  --iw-warning-fg: #FDBA74;
+  --iw-danger-fg: #FCA5A5;
+  --iw-info: #60A5FA;
+  --iw-info-soft: rgba(96, 165, 250, 0.12);
+
+  --iw-ring: #3B82F6;
+  --iw-slds-canvas: #1C212B;
+  --iw-slds-border: #343B47;
+  --iw-slds-text: #E6E8EC;
+  --iw-slds-weak: #9AA3B2;
+  --iw-slds-brand: #1B96FF;
+  --iw-slds-navy: #E6E8EC;
+  --iw-mule-blue: #1AB9E8;
+  --iw-mule-navy: #9FD6F0;
+
+  --iw-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --iw-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.4);
+  --iw-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
+}
+
+/* ===== Enterprise appearance (opt-in) =====
+   Figma Make Design Language v2 (SpineInnovTech/DesignSystem libraries/design-system,
+   209489dd), expressed through the same semantic tokens. Opt in with
+   <html data-iw-appearance="enterprise">. Without the attribute, every consumer keeps the
+   live defaults above. Dark values in v2 equal the live dark values, so colours change in
+   light mode only; geometry and type apply in both modes.
+   Deliberate deviations from v2, for WCAG AA text contrast:
+   link text uses #0057D2 (v2 primary #0070F2 is 4.2:1 on the canvas), and muted text uses
+   #53687E (v2 #5B738B is 4.3:1 on sunken surfaces). */
+[data-iw-appearance="enterprise"] {
+  --iw-shell: #354A5F;              /* Enterprise shell bar */
+  --iw-shell-foreground: #FFFFFF;
+  --iw-font-sans:
+    "IBM Plex Sans", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --iw-font-display: "IBM Plex Sans", Inter, ui-sans-serif, system-ui, sans-serif;
+  --iw-radius: 4px;                 /* Cards, containers */
+  --iw-radius-sm: 4px;              /* Buttons, navigation items */
+  --iw-radius-lg: 8px;              /* Large panels */
+}
+
+[data-iw-appearance="enterprise"]:not(.dark) {
+  --iw-bg-primary: #F5F6F7;
+  --iw-bg-secondary: #EEF0F2;
+  --iw-bg-sunken: #EEF0F2;
+  --iw-bg-hover: #EAECEE;
+  --iw-border: #D5DADD;
+  --iw-border-strong: #A9B4BE;
+  --iw-text-primary: #1D2D3E;
+  --iw-text-secondary: #475E75;
+  --iw-text-muted: #53687E;
+  --iw-navy: #354A5F;
+  --iw-primary: #0070F2;
+  --iw-primary-hover: #0057D2;
+  --iw-primary-soft: #EAF3FC;
+  --iw-link: #0057D2;
+  --iw-warning: #E76500;
+  --iw-success: #188918;
+  --iw-danger: #AA0808;
+}
+
+
+/* Spine Workspace design system (founder, 2026-12-02; ADR-2026-12-02-02): one design system for every
+   customer application. Applied by the shared application shell (@spineworkspace/app-shell) on its root,
+   so it works below <html> too: the shadcn aliases it changes are redeclared here because an alias declared
+   on :root is resolved there and inherited as a value. Link text keeps #0B5CAB: the primary blue fails AA
+   as text on the canvas. No dark theme is designed yet, so the colours apply whatever the page mode. */
+[data-iw-appearance="workspace"] {
+  --iw-bg-primary: #F5F7FA;         /* Canvas */
+  --iw-bg-card: #FFFFFF;
+  --iw-bg-sunken: #F3F4F6;
+  --iw-border: #E8E8E9;
+  --iw-text-muted: #53657C;
+  --iw-ring: #1E7CE8;
+  --iw-text-primary: #032D60;       /* Navy — headings and text */
+  --iw-navy: #032D60;
+  --iw-shell: #032D60;              /* Ink sidebar (Agentic Home, Human Workbench) */
+  --iw-shell-foreground: #FFFFFF;
+  --iw-primary: #0176D3;
+  --iw-primary-hover: #0B5CAB;
+  --iw-primary-soft: #EAF4FF;       /* Ice blue */
+  --iw-ice: #EAF4FF;
+  --iw-primary-foreground: #FFFFFF;
+  --iw-link: #0B5CAB;
+  --iw-font-sans:
+    var(--font-inter, Inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  --iw-font-display: var(--font-inter, Inter), ui-sans-serif, system-ui, sans-serif;
+
+  color-scheme: light;
+  --background: var(--iw-bg-primary);
+  --foreground: var(--iw-text-primary);
+  --card: var(--iw-bg-card);
+  --card-foreground: var(--iw-text-primary);
+  --popover: var(--iw-bg-card);
+  --popover-foreground: var(--iw-text-primary);
+  --primary: var(--iw-primary);
+  --primary-foreground: var(--iw-primary-foreground);
+  --secondary: var(--iw-bg-sunken);
+  --secondary-foreground: var(--iw-text-primary);
+  --muted: var(--iw-bg-sunken);
+  --muted-foreground: var(--iw-text-muted);
+  --accent: var(--iw-primary-soft);
+  --accent-foreground: var(--iw-link);
+  --link: var(--iw-link);
+  --border: var(--iw-border);
+  --input: var(--iw-border);
+  --ring: var(--iw-ring);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-link: var(--link);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  /* AA text on 10% status fills, in light and dark themes. */
+  --color-success-text: var(--iw-success-text);
+  --color-warning-text: var(--iw-warning-text);
+  --color-danger-text: var(--iw-danger-text);
+  --color-info-text: var(--iw-info-text);
+  --color-danger: var(--danger);
+  --color-success-muted: var(--success-muted);
+  --color-success-muted-foreground: var(--success-muted-foreground);
+  --color-warning-muted: var(--warning-muted);
+  --color-warning-muted-foreground: var(--warning-muted-foreground);
+  --color-danger-muted: var(--danger-muted);
+  --color-danger-muted-foreground: var(--danger-muted-foreground);
+  --color-info-muted: var(--info-muted);
+  --color-info-muted-foreground: var(--info-muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-shell: var(--iw-shell);
+  --color-shell-foreground: var(--iw-shell-foreground);
+  --font-sans: var(--iw-font-sans);
+  --font-display: var(--iw-font-display);
+  --font-mono: var(--iw-font-mono);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 8px);
+}
+
+@layer ds-base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background: var(--iw-bg-primary);
+    color: var(--iw-text-primary);
+    font-family: var(--iw-font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--iw-primary) 25%, transparent);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--iw-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Platform features: Salesforce record path + MuleSoft API layers. */
+.iw-platform-features {
+  background: var(--iw-slds-canvas);
+  color: var(--iw-slds-text);
+  padding: 3.5rem 1.25rem;
+}
+.iw-platform-features__inner {
+  margin: 0 auto;
+  max-width: 1180px;
+}
+.iw-platform-features__header {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+}
+.iw-platform-features__header h2 {
+  margin: 0;
+  color: var(--iw-slds-navy);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.iw-platform-features__header p,
+.iw-plane p,
+.iw-layer__heading p,
+.iw-platform-features__note {
+  margin: 0.35rem 0 0;
+  color: var(--iw-slds-weak);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  max-width: 42rem;
+}
+.iw-plane-grid {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.iw-plane,
+.iw-layer {
+  background: var(--iw-bg-card);
+  border: 1px solid var(--iw-slds-border);
+  border-radius: 4px;
+  padding: 1rem;
+}
+.iw-plane__title,
+.iw-layer__heading,
+.iw-app-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.iw-plane h3,
+.iw-layer h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.iw-plane--mulesoft {
+  border-top: 3px solid var(--iw-mule-blue);
+}
+.iw-plane--salesforce {
+  border-top: 3px solid var(--iw-slds-brand);
+}
+.iw-path,
+.iw-api-path,
+.iw-app-grid {
+  list-style: none;
+  margin: 0.875rem 0 0;
+  padding: 0;
+}
+.iw-path {
+  display: flex;
+}
+.iw-path li {
+  position: relative;
+  flex: 1;
+  margin-right: 0.35rem;
+  padding: 0.45rem 0.85rem 0.45rem 1rem;
+  background: var(--iw-slds-canvas);
+  color: var(--iw-slds-navy);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%);
+}
+.iw-path li:first-child {
+  padding-left: 0.7rem;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+}
+.iw-path li.is-current {
+  background: var(--iw-slds-brand);
+  color: #fff;
+}
+.iw-api-path {
+  display: grid;
+  gap: 0.4rem;
+}
+.iw-api-path li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+  padding: 0.45rem 0.7rem;
+  border-left: 3px solid var(--iw-slds-border);
+  background: var(--iw-slds-canvas);
+  font-size: 0.8125rem;
+}
+.iw-api-path__experience { border-left-color: var(--iw-layer-experience); }
+.iw-api-path__process { border-left-color: var(--iw-layer-process); }
+.iw-api-path__system { border-left-color: var(--iw-layer-system); }
+.iw-api-path strong { color: var(--iw-slds-navy); }
+.iw-layer { margin-top: 0.75rem; }
+.iw-layer--experience { border-left: 3px solid var(--iw-layer-experience); }
+.iw-layer--process { border-left: 3px solid var(--iw-layer-process); }
+.iw-layer--system { border-left: 3px solid var(--iw-layer-system); }
+.iw-app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.iw-app-tile {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--iw-slds-border);
+  border-radius: 4px;
+  background: var(--iw-bg-card);
+  color: var(--iw-slds-text);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+.iw-app-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+.iw-app-logo--plane {
+  width: 2rem;
+  height: 2rem;
+}
+.iw-app-logo-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--iw-slds-canvas);
+  color: var(--iw-slds-navy);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.iw-platform-features__note {
+  margin-top: 1rem;
+}
+.iw-platform-features__note a {
+  color: var(--iw-slds-brand);
+  font-weight: 700;
+  text-underline-offset: 0.15em;
+}
+.iw-platform-features__note a:focus-visible {
+  outline: 2px solid var(--iw-slds-brand);
+  outline-offset: 2px;
+}
+@media (min-width: 900px) {
+  .iw-plane-grid { grid-template-columns: 1.1fr 0.9fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

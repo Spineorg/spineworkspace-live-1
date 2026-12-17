@@ -23,3 +23,12 @@ The Platform API factory accepts Schema AI and Pipeline bindings, the Schema AI 
 Local Platform route tests cover current membership, privileged bootstrap, secondary-workspace schema readback through a server-owned primary resolver, stale scope, foreign readback rejection, and write denial on Pipeline Console. The existing Pipeline tests cover the evidence producers.
 
 A separate local run used a signed fixture token, the Platform router, the actual Schema AI Worker handler and the SQLite version table. The owner bootstrapped v1, a CRM mapping fixture advanced it to v2, a member in a secondary workspace read v2 from the organization's primary schema journal, and a foreign tenant was denied. These local bindings do not imply live deployment or canonical provider ingestion.
+
+## Shared UI & Shell packages imported into `integrate/unified-monorepo-layout-20261217`
+
+From the same pinned base revision (`85430ae24b3fa59634b4898482e54d6cb0382da8`):
+
+- **`packages/design-system` (`@spineworkspace/design-system`)**: Tailwind + Radix primitives, `--iw-*` foundation tokens, Twin grammar, and subpath exports (`./primitives`, `./styles.css`, `./components/ui/*`, `./core/status`, `./twin/*`). Zero internal workspace dependencies and zero legacy CSS-in-JS.
+- **`packages/app-shell` (`@spineworkspace/app-shell`)**: Stateless shared application shell component (`AppShell`) and tests. Zero internal workspace dependencies.
+- **Unblocked workspace apps:** Importing these two packages satisfied the last missing workspace dependencies for `apps/admin` and `apps/agentic-home` (`@spineworkspace/operator-auth` and `@spineworkspace/config` were already present), allowing both apps to be re-attached in `pnpm-workspace.yaml`.
+- **Intentionally NOT imported from base:** Legacy MFE packages (`auth-connectors-mfe`, `auth-onboarding-mfe`, `platform-mfe`, `domain-shells`, `knowledge-bank-ui`, `one-access-ui`), superseded `descope-mcp` (replaced by Clerk/One Auth), and overlapping legacy services (`services/admin`, `services/context`, `services/core-engine`, `services/spine`, `services/twin-local`, `services/workbench`) that duplicate recovered owners in the 47-service estate.
