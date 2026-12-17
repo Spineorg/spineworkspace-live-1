@@ -29,4 +29,5 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 - Clerk is the One Auth issuer.
 - Founder Ops is the first journey.
 - The Continuity Bridge is the internal Connect & Sync runtime; the MCP endpoints are edges.
+- [KPI mapping is admin-only](ADR-2026-12-17-01-admin-only-kpi-mapping.md); evaluation remains deterministic.
 - Twin coordinates domain and specialized agents through one registry; no agent approves its own proposal.

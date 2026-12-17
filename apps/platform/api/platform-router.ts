@@ -7,7 +7,7 @@ import { oneAuthConfiguration, resolveOneAuthPrincipal } from "./services/one-au
 import { freezeOnboardingPlan, getOnboardingReadiness, provisionOnboarding } from "./services/onboarding";
 import { getSchemaVersions, listSchemas } from "./services/schema-registry";
 import { resolvePersistedBinding } from "./services/governed-execution";
-import { mappingCatalog, mappingPreview } from "./services/mapping-studio";
+import { mappingCatalog, mappingPreview, mappingPreviewSchema, resolveKpiMappingAuthority } from "./services/mapping-studio";
 import { integrationManifest } from "./services/integration";
 import { getServiceManagementInventory, probeServices } from "./services/service-management";
 import { executeCloudflareAction, getCloudflareInventory, planCloudflareAction } from "./services/cloudflare";
@@ -42,25 +42,6 @@ const modelDelegationSchema = z.object({
   preferredModel: z.string().trim().min(1).max(120).optional(),
 });
 
-const mappingPreviewSchema = z.object({
-  mappings: z.array(z.object({
-    entityId: z.string().trim().min(1).max(80),
-    category: z.string().trim().max(80).optional(),
-    resourceType: z.string().trim().max(80).optional(),
-    providerId: z.string().trim().max(80).optional(),
-    bindingVersion: z.string().trim().max(80).optional(),
-    mappings: z.array(z.object({
-      sourceField: z.string().trim().min(1).max(240),
-      targetField: z.string().trim().min(1).max(240),
-      transform: z.enum(["identity", "trim", "lowercase", "to_decimal", "to_timestamp", "coalesce"]).optional(),
-      reviewRequired: z.boolean().optional(),
-      reason: z.string().max(500).optional(),
-    })).max(200),
-  })).max(20),
-  kpiId: z.string().trim().min(1).max(80),
-  kpiValues: z.record(z.string(), z.number().nullable()),
-});
-
 export const platformRouter = createRouter({
   bindings: createRouter({
     index: publicQuery.query(() => getCompiledIndex()),
@@ -87,8 +68,21 @@ export const platformRouter = createRouter({
     versions: publicQuery.input(z.object({ schemaId: z.string().min(1).max(160) })).query(({ input }) => getSchemaVersions(input.schemaId)),
   }),
   mappingStudio: createRouter({
-    catalog: publicQuery.query(() => mappingCatalog()),
-    preview: publicQuery.input(mappingPreviewSchema).mutation(({ input }) => mappingPreview(input)),
+    catalog: publicQuery.query(async ({ ctx }) => {
+      ctx.resHeaders.set("Cache-Control", "private, no-store");
+      const authority = await resolveKpiMappingAuthority(ctx.req, ctx.membership);
+      return { ...mappingCatalog(), canMapKpis: authority.ok };
+    }),
+    preview: publicQuery.input(mappingPreviewSchema).mutation(async ({ ctx, input }) => {
+      if (input.kpiId !== undefined) {
+        const authority = await resolveKpiMappingAuthority(ctx.req, ctx.membership);
+        if (!authority.ok) {
+          const code = { 401: "UNAUTHORIZED", 403: "FORBIDDEN", 503: "SERVICE_UNAVAILABLE" } as const;
+          throw new TRPCError({ code: code[authority.status], message: authority.code });
+        }
+      }
+      return mappingPreview(input);
+    }),
   }),
   architecture: createRouter({
     decisions: publicQuery.query(() => getArchitectureDecisions()),

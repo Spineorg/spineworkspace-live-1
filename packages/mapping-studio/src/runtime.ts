@@ -128,7 +128,7 @@ export function evaluateKpi(kpiId: string, values: Record<string, number | null>
   return { value: null, state: 'unavailable', reason: 'KPI evaluator is not configured for this template.', evidence: 'formula_mapping_required' }
 }
 
-export function previewMapping(definitions: MappingDefinition[], kpiId = 'nrr', kpiValues: Record<string, number | null> = {}): PreviewResult {
+export function previewMapping(definitions: MappingDefinition[], kpiId: string | null = 'nrr', kpiValues: Record<string, number | null> = {}): PreviewResult {
   const providerIds = new Set(definitions.map(definition => definition.providerId ?? 'salesforce'))
   const mappingResults = definitions.flatMap(definition => {
     const metadata = sourceMetadataForBinding(definition.providerId ?? 'salesforce', definition.resourceType ?? definition.entityId)
@@ -139,7 +139,9 @@ export function previewMapping(definitions: MappingDefinition[], kpiId = 'nrr', 
   if (providerIds.size > 1) issues.push('Multiple providers require canonical identity resolution and an authoritative-source policy before records can be merged or KPIs aggregated.')
   const canonicalOutput = providerIds.size > 1 ? {} : Object.fromEntries(mappingResults.filter(result => result.status === 'accepted').map(result => [result.targetField, result.value]))
   if (providerIds.size === 1 && canonicalOutput.health_score === undefined) issues.push('health_score is incomplete: additional canonical evidence and an approved scoring formula are required.')
-  const kpiResult = evaluateKpi(kpiId, kpiValues)
+  const kpiResult: KpiEvaluationResult = kpiId === null
+    ? { value: null, state: 'unavailable', evidence: 'kpi_preview_not_requested' }
+    : evaluateKpi(kpiId, kpiValues)
   return {
     mappingResults,
     canonicalOutput: { ...canonicalOutput, health_score: canonicalOutput.health_score ?? null },

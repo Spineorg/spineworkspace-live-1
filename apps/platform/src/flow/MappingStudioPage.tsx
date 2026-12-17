@@ -91,6 +91,7 @@ export function MappingStudioPage({
 }) {
   const catalogQuery = trpc.platform.mappingStudio.catalog.useQuery();
   const previewMutation = trpc.platform.mappingStudio.preview.useMutation();
+  const kpiPreviewMutation = trpc.platform.mappingStudio.preview.useMutation();
   const [tab, setTab] = useState<StudioTab>(initialTab);
   const [mappings, setMappings] = useState<FieldMapping[]>(
     () => readDraft()?.mappings ?? []
@@ -114,6 +115,8 @@ export function MappingStudioPage({
   );
   const [notice, setNotice] = useState("");
   const catalog = catalogQuery.data;
+  const canMapKpis = catalog?.canMapKpis === true && !catalogQuery.isError;
+  const visibleTabs = canMapKpis ? tabItems : tabItems.filter(item => item.id !== "kpi" && item.id !== "goals");
   const preview: PreviewResult | undefined = previewMutation.data;
 
   useEffect(() => {
@@ -129,36 +132,29 @@ export function MappingStudioPage({
             : suggestions,
         },
       ],
-      kpiId: "nrr",
-      kpiValues: nrrValues,
     });
     // Initial preview is intentionally limited to the first catalog load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog]);
 
-  const runPreview = (
-    definition?: MappingDefinition,
-    nextKpiId = selectedKpiId,
-    nextValues = kpiValues
-  ) => {
-    previewMutation.mutate({
-      mappings: [
-        definition ?? {
-          entityId: "account",
-          category: "crm",
-          resourceType: "account",
-          providerId: "salesforce",
-          mappings,
-        },
-      ],
-      kpiId: nextKpiId,
-      kpiValues: nextValues,
-    });
+  const accountMapping = {
+    entityId: "account",
+    category: "crm",
+    resourceType: "account",
+    providerId: "salesforce",
+    mappings,
+  };
+  const runPreview = (definition?: MappingDefinition) => {
+    previewMutation.mutate({ mappings: [definition ?? accountMapping] });
+  };
+  const runKpiPreview = (kpiId = selectedKpiId, values = kpiValues) => {
+    if (!canMapKpis) return;
+    kpiPreviewMutation.mutate({ mappings: [accountMapping], kpiId, kpiValues: values });
   };
   const saveDraft = () => {
     localStorage.setItem(
       "spine-mapping-studio-draft",
-      JSON.stringify({ mappings, customFields, customRelationships, goal })
+      JSON.stringify({ mappings, customFields, customRelationships, goal: canMapKpis ? goal : readDraft()?.goal })
     );
     setNotice(
       "Browser-local draft saved. No canonical schema, mapping, or KPI definition was published."
@@ -174,7 +170,7 @@ export function MappingStudioPage({
           mappings,
           customFields,
           customRelationships,
-          goal,
+          ...(canMapKpis && { goal }),
         },
         null,
         2
@@ -185,6 +181,7 @@ export function MappingStudioPage({
     );
   };
   const selectKpi = (id: string) => {
+    if (!canMapKpis) return;
     const nextValues = valuesForKpi(id);
     const definition = kpisForGoal(id);
     setSelectedKpiId(id);
@@ -202,19 +199,7 @@ export function MappingStudioPage({
       })
     );
     setTab("kpi");
-    previewMutation.mutate({
-      mappings: [
-        {
-          entityId: "account",
-          category: "crm",
-          resourceType: "account",
-          providerId: "salesforce",
-          mappings,
-        },
-      ],
-      kpiId: id,
-      kpiValues: nextValues,
-    });
+    runKpiPreview(id, nextValues);
   };
   const kpisForGoal = (id: string) => catalog?.kpis.find(kpi => kpi.id === id);
 
@@ -251,12 +236,12 @@ export function MappingStudioPage({
       )}
       <div className="studio-tabs">
         <Tabs
-          items={tabItems.map(item => item.label)}
+          items={visibleTabs.map(item => item.label)}
           active={
             tabItems.find(item => item.id === tab)?.label ?? "Schema Builder"
           }
           onChange={label =>
-            setTab(tabItems.find(item => item.label === label)?.id ?? "schema")
+            setTab(visibleTabs.find(item => item.label === label)?.id ?? "schema")
           }
         />
       </div>
@@ -271,6 +256,11 @@ export function MappingStudioPage({
       )}
       {catalog && (
         <>
+          {!canMapKpis && (tab === "kpi" || tab === "goals") && (
+            <Notice tone="denied" title="Administrator access required">
+              KPI mappings and KPI-linked goal settings are managed by workspace administrators.
+            </Notice>
+          )}
           {tab === "contracts" && <CategoryContracts catalog={catalog} />}
           {tab === "schema" && (
             <SchemaBuilder
@@ -297,25 +287,25 @@ export function MappingStudioPage({
             />
           )}
           {tab === "catalog" && (
-            <KpiCatalog kpis={catalog.kpis} selectKpi={selectKpi} />
+            <KpiCatalog kpis={catalog.kpis} selectKpi={canMapKpis ? selectKpi : undefined} />
           )}
-          {tab === "kpi" && (
+          {canMapKpis && tab === "kpi" && (
             <KpiMapper
               kpis={catalog.kpis}
               selectedKpiId={selectedKpiId}
               setSelectedKpiId={selectKpi}
               values={kpiValues}
               setValues={setKpiValues}
-              result={preview?.kpiResult}
-              runPreview={() => runPreview()}
-              loading={previewMutation.isPending}
+              result={kpiPreviewMutation.data?.kpiResult}
+              runPreview={() => runKpiPreview()}
+              loading={kpiPreviewMutation.isPending}
             />
           )}
-          {tab === "goals" && (
+          {canMapKpis && tab === "goals" && (
             <GoalMapper
               kpis={catalog.kpis}
               selectedKpiId={selectedKpiId}
-              result={preview?.kpiResult}
+              result={kpiPreviewMutation.data?.kpiResult}
               goal={goal}
               setGoal={setGoal}
             />
@@ -1225,7 +1215,7 @@ function KpiCatalog({
   selectKpi,
 }: {
   kpis: KpiTemplate[];
-  selectKpi: (id: string) => void;
+  selectKpi?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [domain, setDomain] = useState("All domains");
@@ -1239,6 +1229,7 @@ function KpiCatalog({
         .toLowerCase()
         .includes(query.toLowerCase())
   );
+  const Card = selectKpi ? "button" : "div";
   return (
     <div className="kpi-catalog">
       <div className="studio-toolbar">
@@ -1269,10 +1260,10 @@ function KpiCatalog({
       </div>
       <div className="kpi-grid">
         {filtered.map(kpi => (
-          <button
+          <Card
             className="kpi-card"
             key={kpi.id}
-            onClick={() => selectKpi(kpi.id)}
+            onClick={selectKpi ? () => selectKpi(kpi.id) : undefined}
           >
             <span>{kpi.domain}</span>
             <strong>{kpi.label}</strong>
@@ -1282,7 +1273,7 @@ function KpiCatalog({
               {kpi.dependencies.length} dependencies
             </small>
             <Pill>{kpi.available ? "Mapped preview" : "Mapping required"}</Pill>
-          </button>
+          </Card>
         ))}
       </div>
       {!filtered.length && (

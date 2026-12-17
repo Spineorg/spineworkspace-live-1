@@ -18,7 +18,7 @@ import { marketplaceCatalogRoutes } from "./routes/marketplace-catalog";
 import { createWorkbenchBffRoutes, createWorkbenchSessionRoutes } from "./routes/workbench-bff";
 import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
-import { mappingStudioRoutes } from "./routes/mapping-studio";
+import { createMappingStudioRoutes } from "./routes/mapping-studio";
 import { profileToolkitRoutes } from "./routes/profile-toolkit";
 import { knowledgeReadRoutes } from "./routes/knowledge-read";
 import { repositorySyncRoutes } from "./routes/repository-sync";
@@ -135,7 +135,7 @@ app.use("/api/trpc/*", async (c) => {
     endpoint: "/api/trpc",
     req: c.req.raw,
     router: appRouter,
-    createContext,
+    createContext: opts => createContext(opts, options.executionAuthority?.membership),
   });
 });
 app.route("/api/organization-memory", options.executionAuthority ? createOrganizationMemoryRoutes(options.executionAuthority) : organizationMemoryRoutes);
@@ -147,7 +147,7 @@ app.route("/api/session", createWorkbenchSessionRoutes(options.executionAuthorit
 app.route("/api/workbench", createWorkbenchBffRoutes(options.executionAuthority));
 app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
-app.route("/api/v1/mapping-studio", mappingStudioRoutes);
+app.route("/api/v1/mapping-studio", createMappingStudioRoutes(options.executionAuthority?.membership));
 app.route("/api/v1", createSchemaContextRoutes(options.schemaContext, options.executionAuthority?.membership));
 app.route("/api/profile-toolkit", profileToolkitRoutes);
 if (options.knowledge) app.route("/", options.knowledge.routes);

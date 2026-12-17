@@ -19,3 +19,5 @@ This is the target journey for Founder Ops and the acceptance path for the [bott
 - The scoped model run, human approval, owning-host execution, independent readback, reconciliation and revoked route.
 
 The operator uses Service Management to inspect inventory, runner bindings, topology and observed health. These are operator checks; ordinary onboarding does not require runner management or Mapping Studio.
+
+Only a current administrator maps KPIs and adjusts KPI-linked goal settings. Other roles browse the catalog and consume their authorized KPI results. Evaluation runs automatically when the approved mapping and required evidence are available.
