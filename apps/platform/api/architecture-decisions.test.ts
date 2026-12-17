@@ -46,4 +46,26 @@ describe("architecture decision register", () => {
     expect(appJourney?.implementationStatus).toBe("in_progress");
     expect(appJourney?.pendingEvidence?.length).toBeGreaterThan(0);
   });
+
+  it("records the decisions recovered from the Kimi conversation with founder authority preserved", () => {
+    const register = getArchitectureDecisions();
+    const byId = new Map(register.decisions.map(decision => [decision.id, decision]));
+    const recordedFrom = "docs/canonical/adr/ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md";
+    const founderDirected = ["headless-first-platform", "category-contract-mapping", "runtime-profile-bindings", "platform-design-system", "razorpay-first-billing", "agents-propose-humans-approve"];
+    const agentRecommended = ["module-definition-of-done", "docker-runtime-not-agent-sandbox"];
+    for (const id of [...founderDirected, ...agentRecommended]) {
+      const decision = byId.get(id);
+      expect(decision, id).toBeDefined();
+      expect(decision?.evidence).toContain(recordedFrom);
+      expect(["declared", "in_progress", "verified", "blocked"]).toContain(decision?.implementationStatus);
+      if (decision?.implementationStatus === "in_progress") expect(decision.pendingEvidence?.length).toBeGreaterThan(0);
+    }
+    // Only the founder makes a recommendation binding, so an agent-originated
+    // decision stays proposed and cannot claim verified implementation.
+    for (const id of founderDirected) expect(byId.get(id)?.status).toBe("accepted");
+    for (const id of agentRecommended) {
+      expect(byId.get(id)?.status).toBe("proposed");
+      expect(byId.get(id)?.implementationStatus).not.toBe("verified");
+    }
+  });
 });

@@ -31,6 +31,19 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 - The Continuity Bridge is the internal Connect & Sync runtime; the MCP endpoints are edges.
 - Twin coordinates domain and specialized agents through one registry; no agent approves its own proposal.
 
+## Added 2026-12-14 (ADR-2026-12-14-01)
+
+Recovered from the Kimi conversation; see `docs/evidence/2026-12-14/kimi-session-ledger.md`.
+
+- **Accepted**
+  - The Platform is headless-first; its contracts are the product, and every KPI is served as a contract.
+  - Mappings anchor to category contracts (L0–L4), not to connectors.
+  - Bindings are compiled per runtime profile and evaluated per request at run time.
+  - Platform design system: Salesforce-aligned tokens and one brand-logo resolver.
+  - Billing is Razorpay-first behind a provider-neutral boundary; no public prices before the pricing canon.
+  - Agents propose; humans approve.
+- **Proposed, awaiting the founder:** the definition of done for a module; a shared Docker runtime is not a shared agent sandbox.
+
 ## Open proposals
 
 - [ADR-2026-12-13-06](ADR-2026-12-13-06-customer-success-domain-boundary.md) — one Customer Success domain (`account-success`, with `cs` as an alias). Awaiting the founder's decision.
