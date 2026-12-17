@@ -3,7 +3,7 @@ import type { ProbeState } from "@spineworkspace/service-management/inventory";
 import type { Gate, Outcome } from "../data/client";
 import { Notice } from "../ui";
 
-export type RouteId = "overview" | "readiness" | "services" | "topology" | "runners" | "observations" | "cloudflare" | "models" | "executions" | "secrets";
+export type RouteId = "overview" | "readiness" | "services" | "topology" | "runners" | "mcp-infra" | "observations" | "cloudflare" | "models" | "executions" | "secrets";
 
 /** The screen's root. `data-state` tells tests and assistive tooling whether data loaded or which gate applies. */
 export function Screen({ route, outcome, children }: { route: RouteId; outcome: Outcome<unknown> | null; children: ReactNode }) {

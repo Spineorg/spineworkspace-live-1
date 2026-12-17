@@ -33,7 +33,7 @@ function EndpointList() {
       {item.scope && <p><strong>Signed scope</strong> <code>{item.scope}</code>{item.access === "operator" || item.scope !== registry.readerScope ? " plus workspace read access and the authorized operator workspace." : ""}</p>}
       <p><strong>Response fields</strong> {item.fields.join(", ")}</p>
       <div className="release-links">{item.screens.length ? item.screens.map((screen) =>
-        <a key={screen} href={"#/" + screen}>{screen === "readiness" ? "Release checks" : screen[0].toUpperCase() + screen.slice(1)}</a>) : "API only"}</div>
+        <a key={screen} href={"#/" + screen}>{screen === "readiness" ? "Release checks" : screen === "mcp-infra" ? "MCP & Infra" : screen[0].toUpperCase() + screen.slice(1)}</a>) : "API only"}</div>
     </details>)}
   </Panel>;
 }

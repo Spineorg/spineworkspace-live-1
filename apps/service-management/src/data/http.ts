@@ -1,4 +1,4 @@
-import type { ControlPlaneInventory, Runners, ServiceProbeResult, Topology } from "@spineworkspace/service-management/inventory";
+import type { ControlPlaneInventory, InfraRegistriesSummary, McpControlPlaneRegistry, Runners, ServiceProbeResult, Topology } from "@spineworkspace/service-management/inventory";
 import type { SecretsView } from "@spineworkspace/service-management/views";
 import type { CloudflareActionPlanResult, CloudflareInventory } from "@contracts/cloudflare";
 import type { ModelDelegationCatalog, ModelDelegationRecord, ModelDelegationResult } from "@contracts/model-delegation";
@@ -21,7 +21,7 @@ export function createHttpClient(
   async function request(path: string, init?: { method: "POST"; body: unknown }): Promise<Answer | Outcome<never>> {
     const headers = new Headers({ accept: "application/json" });
     if (init) headers.set("content-type", "application/json");
-    const publicRead = !init && ["/health/ready", "/api/services", "/api/topology", "/api/runners", "/api/models/catalog"].includes(path.split("?")[0]);
+    const publicRead = !init && ["/health/ready", "/api/services", "/api/topology", "/api/runners", "/api/mcp/registry", "/api/infra/registries", "/api/models/catalog"].includes(path.split("?")[0]);
     if (getToken && !publicRead) {
       try {
         const target = new URL(base + path, globalThis.location?.origin);
@@ -87,6 +87,8 @@ export function createHttpClient(
     probe: (serviceId) => read<ServiceProbeResult>("/api/services/probe", { method: "POST", body: serviceId ? { serviceId } : {} }),
     runners: () => read<Runners>("/api/runners"),
     topology: () => read<Topology>("/api/topology"),
+    mcpRegistry: () => read<McpControlPlaneRegistry>("/api/mcp/registry"),
+    infraRegistries: () => read<InfraRegistriesSummary>("/api/infra/registries"),
     cloudflareInventory: () => read<CloudflareInventory>("/api/cloudflare/inventory"),
     planCloudflare: (input) => read<CloudflareActionPlanResult>("/api/cloudflare/plan", { method: "POST", body: input }),
     executeCloudflare: (planHash, auditReason) => read<CloudflareExecuteResult>("/api/cloudflare/execute", { method: "POST", body: { planHash, auditReason } }, (answer) => {

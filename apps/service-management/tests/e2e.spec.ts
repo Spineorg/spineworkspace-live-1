@@ -179,7 +179,7 @@ describe("without sign-in", () => {
 });
 
 describe("with the API stopped", () => {
-  it.each(["overview", "services", "topology", "runners", "observations", "cloudflare", "models", "executions", "secrets"])("%s says the API is unavailable", async (route) => {
+  it.each(["overview", "services", "topology", "runners", "mcp-infra", "observations", "cloudflare", "models", "executions", "secrets"])("%s says the API is unavailable", async (route) => {
     if (api) { await api.close(); api = null; }
     const { page: view } = await page();
     await openScreen(view, url, route);
