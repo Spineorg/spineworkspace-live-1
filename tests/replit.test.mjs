@@ -153,10 +153,15 @@ test('single-origin preview proxies preserve both app pages, module assets, and 
     return response
   }
 
-  for (const [app, basePath, title] of [
-    ['Platform', '/__preview/platform/', 'Spine Intelligence Platform'],
-    ['Workspace', '/__preview/workspace/', 'Spine Workspace'],
+  for (const [app, basePath, title, deepRoute] of [
+    ['Platform', '/__preview/platform/', 'Spine Intelligence Platform', '#/platform/module-index'],
+    ['Workspace', '/__preview/workspace/', 'Spine Workspace', '#/customer-zero'],
   ]) {
+    const routeSource = app === 'Platform'
+      ? read('apps/platform/src/App.tsx')
+      : read('apps/platform/src/workbench/WorkbenchApp.tsx')
+    assert.ok(routeSource.includes(deepRoute), `${app} should restore its client-side deep route after refresh`)
+
     const page = app === 'Platform' ? initialPlatformPage : await get(basePath)
     assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} page should remain HTML`)
     const html = await page.text()
@@ -169,6 +174,19 @@ test('single-origin preview proxies preserve both app pages, module assets, and 
     const module = await get(modulePath)
     assert.match(module.headers.get('content-type') ?? '', /javascript/i, `${app} module should remain JavaScript`)
     assert.match(await module.text(), /\/src\/|from\s+["']/, `${app} module should contain transformed source`)
+
+    const deepLink = `${basePath}${deepRoute}`
+    const refreshedPage = await get(deepLink)
+    assert.match(refreshedPage.headers.get('content-type') ?? '', /text\/html/i, `${app} deep link should refresh to HTML`)
+    assert.match(await refreshedPage.text(), new RegExp(`<title>${title}</title>`), `${app} deep link should retain the app document`)
+
+    const iconHref = html.match(/<link\b[^>]*href="([^"]*icons\/icon-192\.png)"[^>]*>/)?.[1]
+    assert.ok(iconHref, `${app} document should expose its nested icon asset`)
+    const iconUrl = new URL(iconHref, page.url)
+    assert.ok(iconUrl.pathname.startsWith(`${basePath}icons/`), `${app} icon should resolve beneath its preview prefix`)
+    const icon = await get(iconUrl.pathname)
+    assert.match(icon.headers.get('content-type') ?? '', /image\/png/i, `${app} nested icon should remain an image`)
+    assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
   }
 
   const health = await get('/__preview/platform/api/health')
