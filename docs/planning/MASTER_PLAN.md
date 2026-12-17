@@ -195,3 +195,36 @@ Recovery evidence and remaining gates:
 - [Missing implementation and production-readiness report](../recovery/PRODUCTION_READINESS.md)
 
 Full build, root regression, production API checks, and desktop/mobile browser checks pass in this increment. Production activation and every item in section 8 remain subject to their own evidence.
+
+## 11. Consolidation — 17 December 2026
+
+Every branch that held commits `main` lacked was lined up by the time of its first such commit (UTC) and merged into `claude/youthful-hawking-34t67e` with real merge commits, so each branch's history is preserved. Full git history was fetched first; a shallow clone had misreported one branch as unmerged.
+
+| Step | Branch | Outcome |
+|---|---|---|
+| 1 | `claude/keen-dirac-amyutk` | Merged. Carries `codex/platform-auth-runtime-1212`, `claude/busy-turing-0o9rkv`, `release/github-final` (#9) and `cursor/rename-human-workbench-2e02` (#10). |
+| 2 | `ci/actions-smoke-review-20261212` | Already on `main`; nothing to merge. |
+| 3 | `release/github-final` | Arrived inside step 1. Its Netlify configs, Bitbucket sandbox runbook and Netlify section were removed by founder decision (17 Dec); its Cloudflare dev target was already on `main`. |
+| 4 | `cursor/rename-human-workbench-2e02` | Arrived inside step 1. |
+| 5 | `cursor/pr-auto-merge-a219` | Not merged, by founder decision: merges keep human review. |
+| 6 | `feat/alignment-20261213` | Merged; `main`'s later wording kept where both changed. |
+| 7 | `docs/twin-agents-20261213` | Merged. |
+| 8 | `feat/source-recovery-20261213` | Merged, except the recovered Docs (founder decision; see 3.2). |
+| 9 | `claude/quirky-cannon-h59uru` | Merged. |
+| 10 | `claude/modest-mayer-3pii4r` | Merged; its proposed register entry is now in the register. |
+| 11 | `recovery/complete-spine-20261214` | Merged; accepted decisions from other branches gained requirement links, and REQ-017 records the Kimi-recovered decisions. |
+| 12 | `claude/atlas-docs-import` | Merged into `main`'s Docs. |
+| — | `feat/spine-platform-ice-blue` | Already on `main` as a squash. |
+
+Integration fixes, where branches were each valid alone but not together: 14 recovered wrangler configs now give their top level a `-dev` name so a bare deploy cannot reach production; two recovered deploy scripts use `wrangler deploy --env`; 51 recovered units are placed in `config/channels.json`; two proposed decisions list their pending evidence; the Service Management manifest and tests describe the recovered Workers.
+
+Validation at the consolidation head: see the pull request for the per-suite record. The one failing check, `tests/security.test.mjs`, fails on `main` too (`artifacts/mockup-sandbox` pins `vite` 7.3.0).
+
+Still owed, not closed by this consolidation:
+
+- The recovered services owe Bridge-contract tests; recovered is not proven. The recovery source SHA is unknown.
+- `services/dev-mcp` treats Bitbucket as canonical and GitHub as a mirror, which contradicts `github-release-authority`.
+- The Docker smoke harness (`tests/docker-runtime-smoke.mjs`) is still gated on the retired Bitbucket runner.
+- Two ADRs share the number ADR-2026-12-13-03 (portable Workbench source; Twin and agents).
+- Two test-only upward channel edges are recorded: `connector-sync` and `signals` integration tests import `gateway` and `mcp-gateway`.
+- The merged branches can be archived by the owner once this consolidation reaches `main`.
