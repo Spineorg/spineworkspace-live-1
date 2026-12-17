@@ -16,6 +16,12 @@ The baseline already contains the December 15–17 Marketing, Platform and Works
 - Passed 739 focused tests: 224 Spine Schema, 13 Schema AI, 328 capability, and 174 projection engine.
 - Release manifest, deployment dry-run, skill synchronization and infrastructure estate checks passed. A local request through the bundled Platform returned 52 inventory entries, including 47 service directories, and 36 declared Worker bindings. It returned no inferred health observations. Probes are enabled only where a health path is declared.
 
+## First schema integration check
+
+The recovered Schema AI version store now preserves namespace ownership, mapping metadata and provenance between writes. It reuses the existing `schema_versions` table and reads older rows without inventing namespace ownership. A local test through the Worker routes and the existing SQLite migration observed Base v1, concurrent CRM and billing extensions converging at v3, and the later member reading v3 in the same workspace. It also checked cross-tenant isolation and missing-token denial.
+
+This verifies the version store and its route contract. It does not verify Platform organization provisioning, cross-workspace organization schema resolution, a live provider connection, or KPI activation through the Bridge.
+
 ## Other source lines
 
 - `release/github-final` at `9c28e00`: historic alternate release branch. The current GitHub baseline already has the moderate audit gate, clean Radix dependencies and conformance `esbuild`; the retired Bitbucket delivery path is not the canonical source for CI.

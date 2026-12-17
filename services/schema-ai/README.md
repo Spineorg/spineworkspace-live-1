@@ -28,6 +28,8 @@ Browser / Console ──▶ Gateway  /api/v1/onboarding/schema   (signed-in memb
 - Each version's id is derived from the tenant, workspace and content, so two workspaces adopting identical content
   each get their own version 1.
 - **Current** returns the latest validated version, or 404 `schema_not_applied`.
+- **Bootstrap** returns the current version when a member joins an existing workspace; it provisions Base v1 only if the scope has no version.
+- **Propagate** stores connector namespace ownership, mapping metadata and provenance in the existing version snapshot. A replay that leaves the mapping unchanged keeps the current version. Concurrent updates retry against the winning version so one connector does not erase another's extension. Older rows remain readable; they do not acquire inferred namespace owners.
 - **Without the binding or the token**, the Gateway answers 503 `schema_service_unavailable` (retryable).
 
 ## Bindings and secrets
@@ -72,5 +74,7 @@ itself, which is not deployed today.
 ## Tests
 
 ```bash
-cd services/schema-ai && npx vitest run
+pnpm --filter @spineworkspace/spine-schema build
+pnpm --filter @spineworkspace/schema-ai exec tsc --noEmit
+pnpm --filter @spineworkspace/schema-ai test
 ```

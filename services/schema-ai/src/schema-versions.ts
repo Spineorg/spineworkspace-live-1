@@ -8,6 +8,7 @@
 import {
   createInitialBaseTenantSchema,
   propagateDataAndAdaptTenantSchema,
+  SchemaInvarianceViolationError,
   type DataPropagationInput,
   type TenantAdaptiveSchemaState,
 } from "@spineworkspace/spine-schema";
@@ -31,10 +32,15 @@ export interface SchemaVersionRecord {
   contentHash: string;
   status: "validated";
   schema: ProposedSchema;
+  adaptiveState?: TenantAdaptiveSchemaState;
   validation: SchemaValidation;
   appliedBy: string;
   createdAt: string;
 }
+
+type StoredSchema = ProposedSchema & { adaptiveState?: TenantAdaptiveSchemaState };
+type SchemaScope = { tenantId: string; workspaceId: string; actorId: string };
+const MAX_VERSION_ATTEMPTS = 4;
 
 export type ApplySchemaResult =
   | { ok: true; idempotent: boolean; record: SchemaVersionRecord }
@@ -138,6 +144,7 @@ export async function schemaContentHash(schema: ProposedSchema): Promise<string>
 }
 
 function toRecord(row: SchemaVersionRow): SchemaVersionRecord {
+  const { adaptiveState, ...schema } = JSON.parse(row.schema_json) as StoredSchema;
   return {
     schemaId: row.id,
     tenantId: row.tenant_id,
@@ -145,7 +152,8 @@ function toRecord(row: SchemaVersionRow): SchemaVersionRecord {
     version: row.version,
     contentHash: row.content_hash,
     status: row.status,
-    schema: JSON.parse(row.schema_json) as ProposedSchema,
+    schema,
+    ...(adaptiveState && { adaptiveState }),
     validation: JSON.parse(row.validation_json) as SchemaValidation,
     appliedBy: row.applied_by,
     createdAt: row.created_at,
@@ -168,7 +176,7 @@ async function findByHash(
 
 export async function applySchemaVersion(
   db: D1Database,
-  input: { tenantId: string; workspaceId: string; actorId: string; schema: unknown },
+  input: SchemaScope & { schema: unknown },
   now: () => string = () => new Date().toISOString()
 ): Promise<ApplySchemaResult> {
   const { validation, schema } = validateProposedSchema(input.schema);
@@ -178,24 +186,40 @@ export async function applySchemaVersion(
   const existing = await findByHash(db, input.tenantId, input.workspaceId, contentHash);
   if (existing) return { ok: true, idempotent: true, record: toRecord(existing) };
 
-  const latest = await db
-    .prepare(
-      "SELECT MAX(version) AS max_version FROM schema_versions WHERE tenant_id = ? AND workspace_id = ?"
-    )
-    .bind(input.tenantId, input.workspaceId)
-    .first<{ max_version: number | null }>();
-  const version = (latest?.max_version ?? 0) + 1;
+  for (let attempt = 0; attempt < MAX_VERSION_ATTEMPTS; attempt++) {
+    const current = await getCurrentSchemaVersion(db, input.tenantId, input.workspaceId);
+    const timestamp = now();
+    const adaptiveState = current?.adaptiveState;
+    const stored = adaptiveState
+      ? { ...schema, adaptiveState: { ...adaptiveState, ...schema, updatedAt: timestamp } }
+      : schema;
+    const result = await insertSchemaVersion(db, input, current, stored, validation, contentHash, timestamp);
+    if (result) return result;
+  }
+  throw new Error("schema_version_conflict");
+}
+
+async function insertSchemaVersion(
+  db: D1Database,
+  scope: SchemaScope,
+  parent: SchemaVersionRecord | null,
+  schema: StoredSchema,
+  validation: SchemaValidation,
+  contentHash: string,
+  timestamp: string,
+): Promise<Extract<ApplySchemaResult, { ok: true }> | null> {
+  const version = (parent?.version ?? 0) + 1;
   const row: SchemaVersionRow = {
-    id: await schemaVersionId(input.tenantId, input.workspaceId, contentHash, version),
-    tenant_id: input.tenantId,
-    workspace_id: input.workspaceId,
+    id: await schemaVersionId(scope.tenantId, scope.workspaceId, contentHash, version),
+    tenant_id: scope.tenantId,
+    workspace_id: scope.workspaceId,
     version,
     content_hash: contentHash,
     status: "validated",
     schema_json: JSON.stringify(schema),
     validation_json: JSON.stringify(validation),
-    applied_by: input.actorId,
-    created_at: now(),
+    applied_by: scope.actorId,
+    created_at: timestamp,
   };
 
   try {
@@ -220,9 +244,12 @@ export async function applySchemaVersion(
       )
       .run();
   } catch (error) {
-    // A concurrent retry with the same content won the insert; return its row.
-    const raced = await findByHash(db, input.tenantId, input.workspaceId, contentHash);
+    const raced = await findByHash(db, scope.tenantId, scope.workspaceId, contentHash);
     if (raced) return { ok: true, idempotent: true, record: toRecord(raced) };
+    // A different update won the version slot. Recompute from the winner so
+    // concurrent connector extensions cannot overwrite each other.
+    const current = await getCurrentSchemaVersion(db, scope.tenantId, scope.workspaceId);
+    if (current && current.version >= version) return null;
     throw error;
   }
   return { ok: true, idempotent: false, record: toRecord(row) };
@@ -260,23 +287,22 @@ export function createBaseSpineProposal(tenantId = "base"): ProposedSchema {
  */
 export async function ensureInitialBaseSchemaVersion(
   db: D1Database,
-  input: { tenantId: string; workspaceId: string; actorId: string },
+  input: SchemaScope,
   now: () => string = () => new Date().toISOString()
 ): Promise<ApplySchemaResult> {
   const current = await getCurrentSchemaVersion(db, input.tenantId, input.workspaceId);
   if (current) {
     return { ok: true, idempotent: true, record: current };
   }
-  return applySchemaVersion(
-    db,
-    {
-      tenantId: input.tenantId,
-      workspaceId: input.workspaceId,
-      actorId: input.actorId,
-      schema: createBaseSpineProposal(input.tenantId),
-    },
-    now
-  );
+  const { schema, validation } = validateProposedSchema(createBaseSpineProposal(input.tenantId));
+  if (!schema) return { ok: false, validation };
+  const contentHash = await schemaContentHash(schema);
+  const result = await insertSchemaVersion(db, input, null, schema, validation, contentHash, now());
+  if (result) return result;
+  // Propagation may have won version 1 while bootstrap was in flight.
+  const winner = await getCurrentSchemaVersion(db, input.tenantId, input.workspaceId);
+  if (!winner) throw new Error("schema_version_conflict");
+  return { ok: true, idempotent: true, record: winner };
 }
 
 /**
@@ -293,49 +319,51 @@ export async function propagateAndPersistSchemaVersion(
   },
   now: () => string = () => new Date().toISOString()
 ): Promise<ApplySchemaResult & { adaptiveState?: TenantAdaptiveSchemaState }> {
-  const existing = await getCurrentSchemaVersion(db, input.tenantId, input.workspaceId);
-  const timestamp = now();
-  const baseState = createInitialBaseTenantSchema({
-    tenantId: input.tenantId,
-    workspaceId: input.workspaceId,
-    now: existing?.createdAt ?? timestamp,
-  });
-
-  const currentState: TenantAdaptiveSchemaState = existing
-    ? {
-        ...baseState,
-        schemaVersion: `1.0.${Math.max(0, existing.version - 1)}`,
-        adaptationStage: existing.version > 1 ? "adapted" : "base_v1",
-        adaptationCount: Math.max(0, existing.version - 1),
-        entityTypes: [...existing.schema.entityTypes],
-        domains: [...existing.schema.domains],
-        capabilities: [...existing.schema.capabilities],
-        updatedAt: existing.createdAt,
-      }
-    : baseState;
-
-  const adapted = propagateDataAndAdaptTenantSchema(currentState, {
-    ...input.propagation,
-    propagatedAt: input.propagation.propagatedAt ?? timestamp,
-  });
-
-  const persisted = await applySchemaVersion(
-    db,
-    {
+  for (let attempt = 0; attempt < MAX_VERSION_ATTEMPTS; attempt++) {
+    const existing = await getCurrentSchemaVersion(db, input.tenantId, input.workspaceId);
+    const timestamp = now();
+    const baseState = createInitialBaseTenantSchema({
       tenantId: input.tenantId,
       workspaceId: input.workspaceId,
-      actorId: input.actorId,
-      schema: {
-        entityTypes: adapted.entityTypes,
-        domains: adapted.domains,
-        capabilities: adapted.capabilities,
-      },
-    },
-    now
-  );
+      now: existing?.createdAt ?? timestamp,
+    });
+    const currentState: TenantAdaptiveSchemaState = existing?.adaptiveState ?? (existing
+      ? {
+          ...baseState,
+          entityTypes: [...new Set([...baseState.entityTypes, ...existing.schema.entityTypes])],
+          domains: [...new Set([...baseState.domains, ...existing.schema.domains])],
+          capabilities: [...new Set([...baseState.capabilities, ...existing.schema.capabilities])],
+          schemaVersion: `1.0.${existing.version - 1}`,
+          adaptationStage: existing.version > 1 ? "adapted" : "base_v1",
+          adaptationCount: existing.version - 1,
+          updatedAt: existing.createdAt,
+        }
+      : baseState);
 
-  if (!persisted.ok) return persisted;
-  return { ...persisted, adaptiveState: adapted };
+    let adaptiveState: TenantAdaptiveSchemaState;
+    try {
+      adaptiveState = propagateDataAndAdaptTenantSchema(currentState, {
+        ...input.propagation,
+        propagatedAt: input.propagation.propagatedAt ?? timestamp,
+      });
+    } catch (error) {
+      if (!(error instanceof SchemaInvarianceViolationError)) throw error;
+      return { ok: false, validation: { valid: false, issues: [error.message] } };
+    }
+    if (existing && adaptiveState === currentState) {
+      return { ok: true, idempotent: true, record: existing, adaptiveState };
+    }
+
+    const { validation, schema } = validateProposedSchema(adaptiveState);
+    if (!schema) return { ok: false, validation };
+    const stored = { ...schema, adaptiveState };
+    // Bind an adaptive revision to its parent. A reviewed change back to
+    // earlier metadata is still a new version, not a replay of a stale row.
+    const contentHash = await sha256Hex(JSON.stringify([existing?.contentHash ?? null, stored]));
+    const result = await insertSchemaVersion(db, input, existing, stored, validation, contentHash, timestamp);
+    if (result) return { ...result, adaptiveState: result.record.adaptiveState };
+  }
+  throw new Error("schema_version_conflict");
 }
 
 /** Constant-time comparison for the Gateway → schema-ai internal token. */

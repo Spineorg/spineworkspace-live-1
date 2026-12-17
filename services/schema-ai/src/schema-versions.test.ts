@@ -29,13 +29,6 @@ function fakeD1() {
           if (sql.includes("content_hash = ?")) {
             return (scoped.find((r) => r.content_hash === third) as T) ?? null;
           }
-          if (sql.includes("MAX(version)")) {
-            const max = scoped.reduce<number | null>(
-              (m, r) => Math.max(m ?? 0, r.version as number),
-              null
-            );
-            return { max_version: max } as T;
-          }
           if (sql.includes("ORDER BY version DESC")) {
             const sorted = [...scoped].sort((a, b) => (b.version as number) - (a.version as number));
             return (sorted[0] as T) ?? null;
@@ -244,6 +237,7 @@ describe("Two-Phase Adaptive Spine Schema Lifecycle in schema-ai", () => {
     expect(second.record.schema.entityTypes).toContain("ticket");
     expect(second.record.schema.domains).toContain("customer-support");
     expect(second.record.schema.capabilities).toEqual(["crm-sync", "ticket-triage"]);
+    expect(second.adaptiveState?.propagatedConnectors).toEqual(["hubspot", "zendesk"]);
   });
 
   it("lets a joining organization member inherit the evolved schema without resetting to Base v1", async () => {
@@ -289,5 +283,59 @@ describe("Two-Phase Adaptive Spine Schema Lifecycle in schema-ai", () => {
       expect.arrayContaining(["personal", "customer-success", "sales"])
     );
     expect(joined.record.schema.capabilities).toEqual(["crm-deal-read"]);
+    expect(joined.record.adaptiveState?.extensions.hubspot.connector_source).toBe("hubspot");
+  });
+
+  it("versions mapping-only changes, preserves provenance, and rejects a different namespace owner", async () => {
+    const db = fakeD1() as unknown as D1Database;
+    await ensureInitialBaseSchemaVersion(db, scope);
+    const crm = {
+      connectorId: "hubspot",
+      namespace: "crm",
+      attributes: { accountLabel: "company_name", stage: "pipeline_stage" },
+      rawPayloadId: "schema-discovery-1",
+    };
+    const first = await propagateAndPersistSchemaVersion(db, { ...scope, propagation: crm });
+    const retry = await propagateAndPersistSchemaVersion(db, {
+      ...scope,
+      propagation: { ...crm, rawPayloadId: "schema-discovery-retry" },
+    });
+    expect(retry.ok && retry.idempotent).toBe(true);
+    expect(retry.ok && retry.record.schemaId).toBe(first.ok && first.record.schemaId);
+    expect(retry.adaptiveState?.extensions.crm.provenance?.raw_payload_id).toBe("schema-discovery-1");
+
+    const changed = await propagateAndPersistSchemaVersion(db, {
+      ...scope,
+      propagation: { ...crm, attributes: { accountLabel: "display_name" }, rawPayloadId: "schema-discovery-2" },
+    });
+    expect(changed.ok && changed.record.version).toBe(3);
+    expect(changed.adaptiveState?.extensions.crm.attributes).toEqual({
+      accountLabel: "display_name",
+      stage: "pipeline_stage",
+    });
+    const denied = await propagateAndPersistSchemaVersion(db, {
+      ...scope,
+      propagation: { ...crm, connectorId: "another-crm" },
+    });
+    expect(denied).toEqual({
+      ok: false,
+      validation: { valid: false, issues: [expect.stringContaining('Adaptive namespace "crm" belongs to another connector')] },
+    });
+    const current = await getCurrentSchemaVersion(db, scope.tenantId, scope.workspaceId);
+    expect(current?.version).toBe(3);
+    expect(current?.adaptiveState?.extensions.crm.provenance?.raw_payload_id).toBe("schema-discovery-2");
+  });
+
+  it("retains both namespaces when CRM and billing propagate concurrently", async () => {
+    const db = fakeD1() as unknown as D1Database;
+    await ensureInitialBaseSchemaVersion(db, scope);
+    const results = await Promise.all([
+      propagateAndPersistSchemaVersion(db, { ...scope, propagation: { connectorId: "crm", entityTypes: ["deal"] } }),
+      propagateAndPersistSchemaVersion(db, { ...scope, propagation: { connectorId: "billing", entityTypes: ["subscription"] } }),
+    ]);
+    expect(results.map((result) => result.ok && result.record.version).sort()).toEqual([2, 3]);
+    const current = await getCurrentSchemaVersion(db, scope.tenantId, scope.workspaceId);
+    expect(current?.schema.entityTypes).toEqual(expect.arrayContaining(["account", "deal", "subscription"]));
+    expect(current?.adaptiveState?.activeNamespaces).toEqual(["billing", "crm"]);
   });
 });
