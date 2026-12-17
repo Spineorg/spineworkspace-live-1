@@ -779,7 +779,24 @@ test('both preview prefixes recover with fresh HMR handshakes after a full serve
   for (const [app, basePath, title] of apps) {
     const page = await get(basePath)
     assert.match(page.headers.get('content-type') ?? '', /text\/html/i, `${app} should return its page after restart`)
-    assert.match(await page.text(), new RegExp(`<title>${title}</title>`), `${app} should return the correct page after restart`)
+    const html = await page.text()
+    assert.match(html, new RegExp(`<title>${title}</title>`), `${app} should return the correct page after restart`)
+
+    const stylesheet = await get(`${basePath}src/index.css?direct`)
+    const stylesheetContentType = stylesheet.headers.get('content-type') ?? ''
+    assert.match(stylesheetContentType, /text\/css/i, `${app} stylesheet should be served as CSS after restart`)
+    assert.doesNotMatch(stylesheetContentType, /text\/html/i, `${app} stylesheet should not fall back to HTML after restart`)
+
+    const iconHref = html.match(/<link\b[^>]*href="([^"]*icons\/icon-192\.png)"[^>]*>/)?.[1]
+    assert.ok(iconHref, `${app} document should expose its nested icon after restart`)
+    const iconUrl = new URL(iconHref, page.url)
+    assert.ok(iconUrl.pathname.startsWith(`${basePath}icons/`), `${app} nested icon should resolve beneath its preview prefix`)
+    const icon = await get(iconUrl.pathname)
+    const iconContentType = icon.headers.get('content-type') ?? ''
+    assert.match(iconContentType, /image\/png/i, `${app} nested icon should be served as PNG after restart`)
+    assert.doesNotMatch(iconContentType, /text\/html/i, `${app} nested icon should not fall back to HTML after restart`)
+    assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+
     await assertViteHmrHandshake(basePath, get, previousTokens[basePath])
   }
 })
