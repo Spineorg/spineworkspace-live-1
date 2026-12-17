@@ -163,3 +163,22 @@ These are tracked in the decision register as `pendingEvidence`; removing an ite
 - A changed decision marks the old one `superseded` with a pointer.
 - Every session reads `AGENTS.md`, the register, the ADRs and this plan first.
 - The plan is updated when a workstream closes or a decision changes. It is not rewritten to match a new claim.
+
+## 10. Recovery increment — 2026-12-14
+
+This increment preserves the approved three-application topology and existing runtime decisions. It does not change an accepted decision or mark a pending gate complete.
+
+- Platform Admin is recovered as a read-only Platform surface using the original payload model adapted to `flow/ui.tsx` and existing APIs. No Next.js application or second backend is introduced.
+- The Decision Center gains `config/architecture/requirement-register.json` with 16 linked founder requirements, computed repository evidence validation, and API/UI binding tests.
+- The stale `multimodal-spine-fabric` evidence path now points to `services/spine-fabric/src/index.ts`.
+- Environment and architecture register reads now resolve correctly in the bundled production server as well as source tests.
+- A reviewable lockfile-maintenance workflow is prepared locally; publication requires an authorized Actions/workflow write path.
+
+Recovery evidence and remaining gates:
+
+- [Canonical source inventory](../recovery/SOURCE_INVENTORY.md)
+- [Capability recovery matrix](../recovery/CAPABILITY_RECOVERY_MATRIX.md)
+- [Superseded implementation register](../recovery/SUPERSEDED_IMPLEMENTATIONS.md)
+- [Missing implementation and production-readiness report](../recovery/PRODUCTION_READINESS.md)
+
+Full build, root regression, production API checks, and desktop/mobile browser checks pass in this increment. Production activation and every item in section 8 remain subject to their own evidence.

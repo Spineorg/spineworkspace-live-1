@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { getArchitectureDecisions } from "./services/architecture-decisions";
+import { readFileSync } from "node:fs";
+import { getArchitectureDecisions, validateRegisterEvidence } from "./services/architecture-decisions";
+import { getRequirements, validateRequirements } from "./services/requirements";
 
 describe("architecture decision register", () => {
   it("preserves the accepted architecture as queryable source data", () => {
@@ -45,5 +47,68 @@ describe("architecture decision register", () => {
     expect(appJourney?.status).toBe("accepted");
     expect(appJourney?.implementationStatus).toBe("in_progress");
     expect(appJourney?.pendingEvidence?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("architecture evidence and requirement traceability", () => {
+  it("validates every active and historical evidence path against repository files", () => {
+    const register = getArchitectureDecisions();
+    for (const decision of register.decisions) {
+      expect(decision.evidenceValidation?.length).toBe(decision.evidence.length);
+      expect(decision.evidenceValidation?.every(item => item.exists)).toBe(true);
+    }
+    expect(validateRegisterEvidence().valid).toBe(true);
+  });
+
+  it("closes requirement and decision links in both directions", () => {
+    const decisions = getArchitectureDecisions().decisions;
+    const requirements = getRequirements().requirements;
+    const linkedDecisionIds = new Set(requirements.flatMap(requirement => requirement.linkedDecisions));
+    for (const requirement of requirements) {
+      for (const decisionId of requirement.linkedDecisions) {
+        expect(decisions.some(decision => decision.id === decisionId)).toBe(true);
+      }
+    }
+    for (const decision of decisions.filter(item => item.status === "accepted")) {
+      expect(decision.requirementIds?.length).toBeGreaterThan(0);
+      expect(linkedDecisionIds.has(decision.id)).toBe(true);
+    }
+  });
+
+  it("keeps requirement implementation and acceptance evidence valid", () => {
+    expect(validateRequirements().valid).toBe(true);
+    for (const requirement of getRequirements().requirements) {
+      expect(requirement.evidenceValidation?.every(item => item.exists)).toBe(true);
+      expect(requirement.acceptanceTests.length).toBeGreaterThan(0);
+      if (requirement.id === "REQ-015") expect(requirement.acceptanceTests).toContain("apps/platform/api/architecture-decisions.test.ts");
+      if (requirement.id === "REQ-016") expect(requirement.acceptanceTests).toContain("apps/platform/api/admin-surface.test.ts");
+    }
+  });
+
+  it("keeps superseded decisions pointed at accepted successors", () => {
+    const decisions = getArchitectureDecisions().decisions;
+    for (const decision of decisions.filter(item => item.status === "superseded")) {
+      expect(decision.supersededBy).toBeTruthy();
+      expect(decisions.some(candidate => candidate.id === decision.supersededBy && candidate.status === "accepted")).toBe(true);
+    }
+  });
+
+  it("requires pending evidence for declared or in-progress implementation", () => {
+    for (const decision of getArchitectureDecisions().decisions) {
+      if (["declared", "in_progress"].includes(decision.implementationStatus ?? "")) {
+        expect(decision.pendingEvidence?.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("keeps the Decision Center UI and tRPC bindings coherent", () => {
+    const page = readFileSync(new URL("../src/flow/ArchitectureDecisionsPage.tsx", import.meta.url), "utf8");
+    const router = readFileSync(new URL("./platform-router.ts", import.meta.url), "utf8");
+    expect(page).toContain("trpc.platform.architecture.decisions.useQuery");
+    expect(page).toContain("trpc.platform.architecture.requirements.useQuery");
+    expect(page).toContain("trpc.platform.architecture.validate.useQuery");
+    expect(router).toContain("decisions: publicQuery.query(() => getArchitectureDecisions())");
+    expect(router).toContain("requirements: publicQuery.query(() => getRequirements())");
+    expect(router).toContain("validate: publicQuery.query(() => ({ decisions: validateRegisterEvidence(), requirements: validateRequirements() }))");
   });
 });
