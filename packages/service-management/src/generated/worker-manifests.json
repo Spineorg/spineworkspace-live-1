@@ -1,0 +1,792 @@
+{
+  "schemaVersion": "service-map.v1",
+  "serviceManifests": {
+    "execution": {
+      "name": "execution",
+      "owner": "Governed Execution",
+      "contract": "governed-execution.v1",
+      "version": "2026-11-28.v1",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed"
+    },
+    "gateway": {
+      "name": "gateway",
+      "owner": "Platform Runtime",
+      "contract": "spine-gateway.v1",
+      "version": "2026-11-28.v1",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed"
+    },
+    "marketplace": {
+      "name": "marketplace",
+      "owner": "Marketplace Platform",
+      "contract": "spine-profile-bindings.v1",
+      "version": "2026-11-28.v1",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed"
+    },
+    "mcp-connector": {
+      "name": "mcp-connector",
+      "owner": "Capability Fabric",
+      "contract": "spine-network-mcp.v1",
+      "version": "2026-12-11.v1",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed",
+      "transport": "streamable-http-json",
+      "path": "/mcp",
+      "publicToolCount": 29,
+      "publicContract": "iw-spine-network@1.1.0",
+      "internalToolsExposed": false
+    },
+    "mcp-pool": {
+      "name": "mcp-pool",
+      "owner": "Capability Fabric",
+      "contract": "tenant-mcp-pool.v1",
+      "version": "2026-11-28.v1",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed"
+    },
+    "one-auth": {
+      "name": "one-auth",
+      "owner": "Identity Platform",
+      "contract": "one-auth-oauth.v1",
+      "version": "2026-11-28.v1",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed"
+    },
+    "payment-gateway": {
+      "name": "payment-gateway",
+      "owner": "Billing Platform",
+      "contract": "provider-neutral-billing.v1",
+      "version": "2026-12-11.v1",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed",
+      "port": 4108,
+      "defaultProvider": "razorpay",
+      "localPaymentState": false
+    },
+    "spine-fabric": {
+      "name": "spine-fabric",
+      "owner": "Context Platform",
+      "contract": "spine-fabric-multimodal-context.v1",
+      "version": "2026-12-11.v2",
+      "entry": "src/index.ts",
+      "health": "/health",
+      "readiness": "/health/ready",
+      "observation": "not_observed"
+    },
+    "spine-guide": {
+      "name": "spine-guide",
+      "owner": "Agent Platform",
+      "contract": "spine-guide.v1",
+      "version": "0.1.0",
+      "entry": "app/fast_api_app.py"
+    }
+  },
+  "workers": [
+    {
+      "id": "agent-registry",
+      "workerName": "spineworkspace-agent-registry",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        }
+      ],
+      "packageName": "@spineworkspace/agent-registry",
+      "version": "1.0.0",
+      "description": null,
+      "health": null,
+      "readiness": null
+    },
+    {
+      "id": "ai-provider-mcp",
+      "workerName": "spineworkspace-ai-provider-mcp",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "@spineworkspace/ai-provider-mcp",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "billing",
+      "workerName": "spineworkspace-billing",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "@spineworkspace/billing",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "capability",
+      "workerName": null,
+      "main": null,
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/service-capability",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "connector",
+      "workerName": "spineworkspace-connector",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "INTEGRATION_MANAGEMENT",
+          "service": "spineworkspace-integration-management-mcp"
+        },
+        {
+          "binding": "LOADER",
+          "service": "spineworkspace-loader"
+        },
+        {
+          "binding": "MCP",
+          "service": "spineworkspace-mcp-connector"
+        },
+        {
+          "binding": "STORE",
+          "service": "spineworkspace-store"
+        }
+      ],
+      "packageName": "@spineworkspace/connector",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "connector-sync",
+      "workerName": "spineworkspace-connector-sync",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "CONNECTOR",
+          "service": "spineworkspace-connector"
+        }
+      ],
+      "packageName": "spineworkspace-hubspot-sync",
+      "version": "1.0.0",
+      "description": "HubSpot CRM data sync service for SpineWorkspace",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "context-fetch",
+      "workerName": "spineworkspace-context-fetch",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        },
+        {
+          "binding": "SPINE",
+          "service": "spineworkspace-spine"
+        }
+      ],
+      "packageName": "@spineworkspace/context-fetch",
+      "version": "2.0.0",
+      "description": "SpineWorkspace Tenant Linked Views v2.0 — active context bundle producer (view/link contracts, spine graph, memory, evidence)",
+      "health": null,
+      "readiness": null
+    },
+    {
+      "id": "continuity",
+      "workerName": "spineworkspace-continuity",
+      "main": "src/worker.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "KNOWLEDGE",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        }
+      ],
+      "packageName": "@spineworkspace/continuity",
+      "version": "2.0.0",
+      "description": "Governed continuity and context service for SpineWorkspace",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "deployment-mcp",
+      "workerName": "spineworkspace-deployment-mcp",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "GOVERN",
+          "service": "spineworkspace-govern"
+        },
+        {
+          "binding": "SPINE",
+          "service": "spineworkspace-spine"
+        }
+      ],
+      "packageName": "@spineworkspace/deployment-mcp",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "dev-mcp",
+      "workerName": "spineworkspace-dev-mcp",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "@spineworkspace/dev-mcp",
+      "version": "1.0.0",
+      "description": "Spine Dev MCP — free-model development connector (internal Worker behind the MCP Pool) and its sandboxed runner",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "folder-watcher",
+      "workerName": "spineworkspace-folder-watcher",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/folder-watcher",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "govern",
+      "workerName": "spineworkspace-govern",
+      "main": "src/runtime.ts",
+      "d1Count": 2,
+      "bindings": [
+        {
+          "binding": "INTEGRATION_MANAGEMENT",
+          "service": "spineworkspace-integration-management-mcp"
+        },
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        },
+        {
+          "binding": "SPINE",
+          "service": "spineworkspace-spine"
+        }
+      ],
+      "packageName": "@spineworkspace/govern",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "hermes",
+      "workerName": "spineworkspace-hermes",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [
+        {
+          "binding": "CONNECTOR",
+          "service": "spineworkspace-connector"
+        },
+        {
+          "binding": "CONTINUITY",
+          "service": "spineworkspace-continuity"
+        },
+        {
+          "binding": "GOVERN",
+          "service": "spineworkspace-govern"
+        },
+        {
+          "binding": "KNOWLEDGE",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "MCP_POOL",
+          "service": "spineworkspace-mcp-pool"
+        },
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        },
+        {
+          "binding": "SPINE",
+          "service": "spineworkspace-pipeline"
+        },
+        {
+          "binding": "WORKFLOW",
+          "service": "spineworkspace-workflow"
+        }
+      ],
+      "packageName": "@spineworkspace/hermes",
+      "version": "1.0.0",
+      "description": "Hermes — Orchestration intelligence worker for SpineWorkspace execution layer",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "huggingface-inference",
+      "workerName": "spineworkspace-huggingface-inference",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "@spineworkspace/huggingface-inference",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "integration-management-mcp",
+      "workerName": "spineworkspace-integration-management-mcp",
+      "main": "src/worker.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "@spineworkspace/integration-management-mcp",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "intelligence",
+      "workerName": "spineworkspace-intelligence",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "CONNECTOR",
+          "service": "spineworkspace-connector"
+        },
+        {
+          "binding": "CAPABILITY_GOVERN",
+          "service": "spineworkspace-govern"
+        },
+        {
+          "binding": "HERMES",
+          "service": "spineworkspace-hermes"
+        },
+        {
+          "binding": "KNOWLEDGE",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        },
+        {
+          "binding": "WORKFLOW",
+          "service": "spineworkspace-workflow"
+        }
+      ],
+      "packageName": "@spineworkspace/intelligence",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "iw-agent-runtime",
+      "workerName": "spineworkspace-agent-runtime",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "CONNECTOR",
+          "service": "spineworkspace-connector"
+        },
+        {
+          "binding": "CONTINUITY",
+          "service": "spineworkspace-continuity"
+        },
+        {
+          "binding": "INTELLIGENCE",
+          "service": "spineworkspace-intelligence"
+        },
+        {
+          "binding": "KNOWLEDGE",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        }
+      ],
+      "packageName": "@spineworkspace/agent-runtime",
+      "version": "1.0.0",
+      "description": "Tenant-isolated, Cloudflare-native user-facing agent runtime for SpineWorkspace",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "knowledge",
+      "workerName": "spineworkspace-knowledge",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "THINK",
+          "service": "spineworkspace-intelligence"
+        },
+        {
+          "binding": "IQ_HUB",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        }
+      ],
+      "packageName": "@spineworkspace/knowledge",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "loader",
+      "workerName": "spineworkspace-loader",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "CONNECTOR",
+          "service": "spineworkspace-connector"
+        },
+        {
+          "binding": "MCP",
+          "service": "spineworkspace-mcp-connector"
+        }
+      ],
+      "packageName": "spineworkspace-loader-service",
+      "version": "0.0.1",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "marketplace-installation",
+      "workerName": "spineworkspace-marketplace-installation",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "LOADER",
+          "service": "spineworkspace-loader"
+        }
+      ],
+      "packageName": "@spineworkspace/marketplace-installation",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "mcp-gateway",
+      "workerName": "spine-mcp-gateway",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "spine-mcp-gateway",
+      "version": "2.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "normalizer",
+      "workerName": "spineworkspace-normalizer-worker",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/normalizer-service",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "one-access",
+      "workerName": "spineworkspace-one-access",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/service-one-access",
+      "version": "1.0.0",
+      "description": null,
+      "health": null,
+      "readiness": null
+    },
+    {
+      "id": "pipeline",
+      "workerName": "spineworkspace-pipeline",
+      "main": "src/worker.ts",
+      "d1Count": 2,
+      "bindings": [
+        {
+          "binding": "INTELLIGENCE",
+          "service": "spineworkspace-intelligence"
+        },
+        {
+          "binding": "KNOWLEDGE",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "MCP",
+          "service": "spineworkspace-mcp-connector"
+        },
+        {
+          "binding": "TENANTS",
+          "service": "spineworkspace-tenants"
+        }
+      ],
+      "packageName": "@spineworkspace/pipeline",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "projection",
+      "workerName": "spineworkspace-projection-worker",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/service-projection",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "provider-management-mcp",
+      "workerName": "spineworkspace-provider-management-mcp",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "@spineworkspace/provider-management-mcp",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "schema-ai",
+      "workerName": "spineworkspace-schema-ai",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/schema-ai",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "service-management-api",
+      "workerName": "spine-service-management-api",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "@spineworkspace/service-management-api",
+      "version": "0.1.0",
+      "description": "Service Management control-plane API Worker: services, runners, topology, Cloudflare, models.dev and Infisical secret status, on the Spine Fabric SQL plane.",
+      "health": "/health",
+      "readiness": "/health/ready"
+    },
+    {
+      "id": "session-logs",
+      "workerName": "spineworkspace-session-logs",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/session-logs",
+      "version": "1.0.0",
+      "description": "Spine Fabric Session Logs Service - Consolidated session log storage and querying",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "signals",
+      "workerName": "spineworkspace-signals",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        }
+      ],
+      "packageName": "@spineworkspace/signals",
+      "version": "1.0.0",
+      "description": "Signal event bus with observe() + replay() pattern — standalone replayable service",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "store",
+      "workerName": "spineworkspace-store",
+      "main": "src/index.ts",
+      "d1Count": 0,
+      "bindings": [],
+      "packageName": "spineworkspace-store-service",
+      "version": "0.0.1",
+      "description": null,
+      "health": null,
+      "readiness": null
+    },
+    {
+      "id": "task-management",
+      "workerName": "spineworkspace-task-management",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/task-management",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "telemetry",
+      "workerName": "spineworkspace-telemetry",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [],
+      "packageName": "@spineworkspace/telemetry",
+      "version": "1.0.0",
+      "description": null,
+      "health": null,
+      "readiness": null
+    },
+    {
+      "id": "twin-orchestrator",
+      "workerName": "spineworkspace-twin-orchestrator",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "CONTINUITY",
+          "service": "spineworkspace-continuity"
+        },
+        {
+          "binding": "GATEWAY",
+          "service": "spineworkspace-gateway"
+        },
+        {
+          "binding": "INTELLIGENCE",
+          "service": "spineworkspace-intelligence"
+        },
+        {
+          "binding": "KNOWLEDGE",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "MCP_CONNECTOR",
+          "service": "spineworkspace-mcp-connector"
+        },
+        {
+          "binding": "PIPELINE",
+          "service": "spineworkspace-pipeline"
+        }
+      ],
+      "packageName": "@spineworkspace/twin-orchestrator",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "webhook-ingress",
+      "workerName": "spineworkspace-webhook-ingress",
+      "main": "src/index.ts",
+      "d1Count": 1,
+      "bindings": [
+        {
+          "binding": "CONNECTOR",
+          "service": "spineworkspace-connector"
+        },
+        {
+          "binding": "MCP",
+          "service": "spineworkspace-mcp-connector"
+        },
+        {
+          "binding": "BFF",
+          "service": "spineworkspace-workflow"
+        }
+      ],
+      "packageName": "spineworkspace-webhook-ingress",
+      "version": "1.0.0",
+      "description": "Webhook ingress and real-time connector event broadcasting",
+      "health": "/health",
+      "readiness": null
+    },
+    {
+      "id": "workflow",
+      "workerName": "spineworkspace-workflow",
+      "main": "src/index.ts",
+      "d1Count": 2,
+      "bindings": [
+        {
+          "binding": "CONNECTOR_SYNC",
+          "service": "spineworkspace-connector-sync"
+        },
+        {
+          "binding": "CONNECTOR",
+          "service": "spineworkspace-connector"
+        },
+        {
+          "binding": "ACT",
+          "service": "spineworkspace-intelligence"
+        },
+        {
+          "binding": "THINK",
+          "service": "spineworkspace-intelligence"
+        },
+        {
+          "binding": "KNOWLEDGE",
+          "service": "spineworkspace-knowledge"
+        },
+        {
+          "binding": "SPINE",
+          "service": "spineworkspace-pipeline"
+        }
+      ],
+      "packageName": "spineworkspace-workflow-service",
+      "version": "1.0.0",
+      "description": null,
+      "health": "/health",
+      "readiness": null
+    }
+  ]
+}

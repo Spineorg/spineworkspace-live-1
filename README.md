@@ -6,14 +6,23 @@ One canonical operations application with compatibility surfaces and supporting 
 
 ## Applications
 
-- `apps/platform` — The single operations application: onboarding, connections, Base Spine Schema and mapping, Agentic Home, Service Management, Work Dashboard, embedded Human Workbench and Customer Zero, Twin, governance, execution, readback, observability, and administration.
+- `apps/platform` — The operations application: onboarding, connections, Base Spine Schema and mapping, Agentic Home, embedded Service Management inventory, Work Dashboard, embedded Human Workbench and Customer Zero, Twin, governance, execution, readback, observability, and administration.
+- `apps/service-management` (`spine-service-management`) — Standalone Phase 2 Service Management control-plane application (Vite + React + Hono/tRPC) for service inventory, runners, Cloudflare action plans/execution, and `models.dev` delegation.
 - `apps/marketing` — Public Marketing site with Home, Platform, Platform Services, Workbench, Solutions, Company, and a projection of the shared Work Dashboard data.
 - `apps/docs` — Independent documentation application generated from the canonical ADRs and project knowledge.
-- `packages/workbench-ui` — Portable Workbench surface with a standalone entry point, deployable to Netlify, Lovable, Replit or a customer host.
+- `packages/workbench-ui` — Canonical portable Workbench surface with a standalone entry point, deployable to Netlify, Lovable, Replit or a customer host (`apps/workbench` stays synced as a standalone compatibility workspace app).
+
+### Supplementary, detached, and non-pnpm zones
+
+- `apps/marketing-prototype` and `apps/product-prototype-backup` — Preserved prototype workspace apps (local reference only; not production deployment targets).
+- `apps/admin` and `apps/agentic-home` — Next.js 16 operator/agentic apps wired to `@spineworkspace/design-system`, `@spineworkspace/app-shell`, `@spineworkspace/operator-auth`, and `@spineworkspace/config` (React 19 versions pinned via the `catalog:` section in `pnpm-workspace.yaml`).
+- `agents/README.md` → `services/spine-guide/` — Python Google ADK agent (`uv` / `hatchling`, outside pnpm), maintained canonically under `services/spine-guide/`.
+- `ops/gtm-work/` — GTM planning scripts and chart/QA assets (content zone, not a pnpm build target).
+- `docker/Dockerfile.cursor-agent`, `docs/merge-archive/`, `CLAUDE.md`, `GEMINI.md`, `ROADMAP.md`, `SECURITY.md`, `agentsmd/` — Merged cloud-agent toolchain and historical/constitutional references (repo root `AGENTS.md` remains the canonical Architecture Decision Center entry point).
 
 The operations surfaces share one application shell and one set of identity, integration, memory, MCP, and execution contracts. Platform can also be consumed headlessly through Workspace, supported AI hosts, or customer-built clients. Its Develop & Consume workflow includes SDK Manager, Schema Registry, Entity360, and searchable customer Documentation.
 
-Spine is living memory: an organization profile plus append-only connector events. Every event receives a new revision and deterministic plan hash. Platform derives the role-aware Workbench projection from that history, including objectives, authorized domains, connector states, recent events, and source coverage. Host-authorized connectors feed a deduplicated ingestion pipeline with provenance, while governed actions use frozen plans, provider execution, independent readback, and projection refresh. Replit setup is included through `.replit`, `replit.nix`, `replit.md`, and the `spine-workspace` project Skill, with separate MySQL and Replit PostgreSQL adapters.
+Spine is living memory: an organization profile plus append-only connector events. Every event receives a new revision and deterministic plan hash. Platform derives the role-aware Workbench projection from that history, including objectives, authorized domains, connector states, recent events, and source coverage. Host-authorized connectors feed a deduplicated ingestion pipeline with provenance, while governed actions use frozen plans, provider execution, independent readback, and projection refresh. Replit setup is included through `.replit`, `replit.md`, and the `spine-workspace` project Skill, with separate MySQL and PostgreSQL adapters.
 
 ## Runtime and infrastructure packages
 
@@ -67,7 +76,7 @@ Application and Canvas modes render the same records and onboarding objectives. 
 
 ## Customer Zero activation
 
-`apps/platform` exposes `#/platform/customer-zero`, with `packages/workbench-ui` retained as a compatibility route. Both render the same Founder Workspace and Agentic Home implementation for Spine InnovTech Private Limited and consume the shared Platform activation contract rather than maintaining separate organization runtimes.
+`apps/platform` exposes `#/platform/customer-zero` as an isolated synthetic fixture. `packages/workbench-ui` is the separately served Spine Workspace frontend; Platform may also expose shared Workbench capabilities from its own app shell. Both consume the shared Platform activation contract rather than maintaining separate organization runtimes.
 
 - All 18 domains have schema, data, UI, Twin, workflow, and sync coverage: 108 fixture-verified checks out of 126 total checks.
 - The remaining 18 live-provider proof checks stay `not_observed`; `productionReady` remains false.
@@ -82,11 +91,11 @@ Local fixture API:
 CUSTOMER_ZERO_PREVIEW=1 pnpm --filter @spineworkspace/platform dev
 ```
 
-Then open `http://localhost:3000/#/platform/customer-zero`. The compatibility Workbench shell remains available on port 3001 when started separately. API routes include `GET /api/customer-zero/activation`, `GET /api/customer-zero/fabric`, `GET /api/customer-zero/records`, `POST /api/customer-zero/runs`, `POST /api/customer-zero/objective`, and `GET /api/customer-zero/handover.csv`. Fixture access is refused in Replit deployment mode and when `CUSTOMER_ZERO_PREVIEW` is not enabled.
+Then open `http://localhost:3000/#/platform/customer-zero`. Workspace runs separately on port 3002; in the Replit preview, open `/__preview/workspace/` through Marketing's single external port. API routes include `GET /api/customer-zero/activation`, `GET /api/customer-zero/fabric`, `GET /api/customer-zero/records`, `POST /api/customer-zero/runs`, `POST /api/customer-zero/objective`, and `GET /api/customer-zero/handover.csv`. Fixture access is refused in Replit deployment mode and when `CUSTOMER_ZERO_PREVIEW` is not enabled.
 
 ## Development
 
-Requires Node.js 22+ and pnpm 9+.
+Requires Node.js 22 and pnpm 9.15.9.
 
 ```bash
 pnpm install

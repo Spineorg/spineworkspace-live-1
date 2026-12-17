@@ -1,0 +1,293 @@
+# P0: OAuth Production Deployment — Runbook
+
+**Status**: Execute ONLY after test deployment passes all validation checks  
+**Risk Level**: MEDIUM — enables public API for external clients  
+**Rollback Time**: ~5 minutes
+
+---
+
+## Prerequisites
+
+MUST complete before proceeding:
+
+- [ ] Test deployment passed all validation checks (see P0_OAUTH_TEST_DEPLOYMENT_CHECKLIST.md)
+- [ ] Successful test workflow URL captured (e.g., spineworkspace/spineworkspace-live/actions/runs/12345)
+- [ ] No critical production incidents in last 24 hours
+- [ ] Release team member on-call for monitoring
+
+---
+
+## Step 1: Configuration Change
+
+Update production environment to enable OAuth:
+
+**File**: `services/mcp-connector/wrangler.toml`
+
+**Change**:
+
+```toml
+[env.prod.vars]
+...
+MCP_EXTERNAL_OAUTH_ENABLED = "false"  # ← CHANGE THIS
+```
+
+To:
+
+```toml
+[env.prod.vars]
+...
+MCP_EXTERNAL_OAUTH_ENABLED = "true"   # ← Enable for production
+```
+
+**Commit**:
+
+```bash
+git add services/mcp-connector/wrangler.toml
+git commit -m "P0: Enable public OAuth for production connector platform
+
+- Enables MCP_EXTERNAL_OAUTH_ENABLED in production environment
+- User membership binding to Descope auth (removes Customer Zero hard-coding)
+- Test validation: <URL to successful test workflow>
+
+This enables external clients to access the public MCP connector interface
+with proper tenant membership authorization."
+```
+
+**Push**:
+
+```bash
+git push origin release/public-connector-go-live
+```
+
+---
+
+## Step 2: Dry-Run Validation
+
+Always do a dry-run first to catch any configuration issues:
+
+**Command**:
+
+```bash
+pnpm release:core \
+  --env prod \
+  --service core \
+  --dry-run true
+```
+
+**Expected Output**:
+
+- ✓ All 10 services validated for production deployment
+- ✓ No secrets missing
+- ✓ All service bindings correct
+- ✓ wrangler.toml [env.prod] correctly configured
+
+**If fails**: Do NOT proceed. Debug and re-run dry-run.
+
+---
+
+## Step 3: Production Deployment
+
+Execute the live deployment with mandatory confirmation:
+
+**Command**:
+
+```bash
+pnpm release:core \
+  --env prod \
+  --service core \
+  --dry-run false \
+  --confirm_production true \
+  --test_release_evidence "<URL to successful test workflow>"
+```
+
+**Replace `<URL>` with**:
+Example: `https://github.com/spineworkspace/spineworkspace-live/actions/runs/12345`
+
+**The workflow will**:
+
+1. Verify test workflow URL is valid and successful
+2. Deploy all 10 services to production
+3. Cloudflare DNS switches to new Workers
+4. Existing traffic flows to new version
+
+**Monitor**: Watch GitHub Actions for all services reporting "✓ Published"
+
+---
+
+## Step 4: Production Smoke Tests (First 10 Minutes)
+
+Immediately after deployment, verify critical paths:
+
+### Test 1: OAuth Metadata Available
+
+```bash
+curl https://mcp.spineworkspace.ai/.well-known/oauth-authorization-server | jq '.spineworkspace_availability'
+```
+
+Expected: `"enabled"`
+
+### Test 2: Connector Catalog Loads
+
+```bash
+curl https://mcp.spineworkspace.ai/.well-known/oauth-protected-resource | jq '.resource'
+```
+
+Expected: `"https://mcp.spineworkspace.ai"`
+
+### Test 3: Customer Zero Still Works
+
+Verify existing internal clients are unaffected:
+
+```bash
+# Using test OAuth token with Customer Zero tenant
+curl -H "Authorization: Bearer <test-jwt>" https://mcp.spineworkspace.ai/tools
+```
+
+Expected: 200 with 19 Continuity Bridge tools
+
+### Test 4: Authorization Flow Renders
+
+```bash
+curl "https://mcp.spineworkspace.ai/oauth/authorize?response_type=code&client_id=test&redirect_uri=https://example.com/callback&scope=mcp:tools"
+```
+
+Expected: 200 HTML (consent form)
+
+---
+
+## Step 5: Monitoring (First Hour)
+
+Watch these metrics in Cloudflare Workers dashboard:
+
+| Metric                       | Threshold       | Action                        |
+| ---------------------------- | --------------- | ----------------------------- |
+| 5xx errors                   | > 0.5%          | Page on-call + check logs     |
+| 401 responses                | Normal          | OAuth challenge is expected   |
+| OAuth token endpoint latency | < 500ms         | Check JWT signing performance |
+| Request rate to /oauth/\*    | Expected growth | Normal for new availability   |
+
+**Logs to check**:
+
+```bash
+# MCP-Connector errors
+wrangler tail spineworkspace-mcp-connector --env prod
+
+# Gateway auth errors (tenant binding)
+wrangler tail spineworkspace-gateway --env prod
+```
+
+---
+
+## Step 6: External Client Proof-of-Concept (After 1 Hour)
+
+Once production is stable, test with external client (Task 8):
+
+1. Create blank v0 application
+2. Add SpineWorkspace OAuth connector → redirects to `https://mcp.spineworkspace.ai/oauth/authorize`
+3. User goes through Descope login + consent
+4. v0 app receives code + exchanges for token
+5. v0 app queries `https://mcp.spineworkspace.ai/tools` with token
+
+**Success**: External client reads workspace + connector catalog without any provider credentials.
+
+---
+
+## Rollback Procedures
+
+### Quick Rollback (< 5 minutes)
+
+**If critical errors detected**:
+
+```bash
+# 1. Revert wrangler.toml
+git revert <commit-hash>
+
+# 2. Push to prod
+git push origin release/public-connector-go-live
+
+# 3. Dry-run
+pnpm release:core --env prod --service core --dry-run true
+
+# 4. Deploy disabled
+pnpm release:core \
+  --env prod \
+  --service core \
+  --dry-run false \
+  --confirm_production true \
+  --test_release_evidence "<URL>"
+```
+
+**Verification**:
+
+```bash
+curl https://mcp.spineworkspace.ai/.well-known/oauth-authorization-server | jq '.spineworkspace_availability'
+# Should return: "private_alpha"
+```
+
+### Full Rollback (if issues persist)
+
+1. Roll back entire release to previous commit
+2. Page on-call for incident review
+3. Do not re-attempt without root cause analysis
+
+---
+
+## Success Criteria
+
+Deployment is successful when:
+
+- [ ] All 10 services report "✓ Published" in GitHub Actions
+- [ ] OAuth metadata endpoint shows `availability: "enabled"`
+- [ ] Customer Zero clients still work (no regression)
+- [ ] Authorization flow renders correctly
+- [ ] Token exchange succeeds with valid credentials
+- [ ] External client proof-of-concept works (Task 8)
+- [ ] No 5xx errors in first hour
+- [ ] Monitoring metrics normal
+
+---
+
+## Post-Deployment: Marketplace Readiness
+
+After 24 hours of successful production operation:
+
+1. **Publish SpineWorkspace MCP Connector Package** (P4)
+   - Make MCP connector discoverable in marketplace
+
+2. **Publish AI Surface Connector Package** (P4)
+   - Enable language models to use SpineWorkspace tools
+
+3. **Enable Marketplace Catalog** (P4)
+   - 65+ connectors now visible with release states
+   - Mark validated connectors as "Available"
+   - Mark tested-but-pending as "Beta"
+
+---
+
+## Related Documentation
+
+- **Implementation Spec**: P0_OAUTH_RELEASE_BLOCKER_IMPLEMENTATION.md
+- **Test Validation**: P0_OAUTH_TEST_DEPLOYMENT_CHECKLIST.md
+- **Architecture**: docs/architecture/v2-security.md
+- **OAuth Standard**: RFC 6749, RFC 8252
+
+---
+
+## Contacts
+
+**Release Lead**: [Team Member]  
+**On-Call Monitor**: [Team Member]  
+**Incident Escalation**: [Manager]
+
+---
+
+## Deployment Record
+
+| Phase                | Date/Time | Status | Notes |
+| -------------------- | --------- | ------ | ----- |
+| Test Deployment      |           |        |       |
+| Prod Dry-Run         |           |        |       |
+| Prod Deployment      |           |        |       |
+| Smoke Tests Pass     |           |        |       |
+| 24h Monitoring       |           |        |       |
+| Marketplace P4 Start |           |        |       |

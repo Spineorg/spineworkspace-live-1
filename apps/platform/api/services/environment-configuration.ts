@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { repositoryPath } from "./repository-path";
 import { oneAuthConfiguration } from "./one-auth";
 
 export type EnvironmentProfile = "development" | "customer_zero" | "external";
@@ -13,7 +14,7 @@ type EnvironmentRegistry = {
 
 export function getEnvironmentConfiguration(profile?: EnvironmentProfile) {
   const registry = JSON.parse(
-    readFileSync(new URL("../../../../config/environments/registry.json", import.meta.url), "utf8"),
+    readFileSync(repositoryPath("config/environments/registry.json"), "utf8"),
   ) as EnvironmentRegistry;
   const profiles = profile ? { [profile]: registry.profiles[profile] } : registry.profiles;
   if (profile && !registry.profiles[profile]) throw new Error("environment_profile_not_found");
@@ -51,13 +52,15 @@ function gatewayHealthUrl(): string | null {
 
 export async function observePlatformReadiness() {
   const production = process.env.NODE_ENV === "production" || process.env.REPLIT_DEPLOYMENT === "1";
-  const persistenceConfigured = !production || Boolean(process.env.DATABASE_URL || process.env.DEV_DATABASE_URL);
+  const persistenceConfigured = Boolean(process.env.DATABASE_URL || process.env.DEV_DATABASE_URL);
+  const persistenceState = persistenceConfigured ? "verified" : production ? "configuration_required" : "not_configured";
   const identity = oneAuthConfiguration();
-  const identityConfigured = !production || identity.configured;
+  const identityConfigured = identity.configured;
+  const identityState = identityConfigured ? "verified" : production ? "configuration_required" : "not_configured";
   const checks = [
     { id: "process", state: "verified", detail: "Platform process responded" },
-    { id: "persistence", state: persistenceConfigured ? "verified" : "configuration_required", detail: persistenceConfigured ? "Persistent store configuration is present" : "DATABASE_URL or DEV_DATABASE_URL is required in production" },
-    { id: "identity", state: identityConfigured ? "verified" : "configuration_required", detail: identityConfigured ? "One Auth issuer, audience, and JWKS are configured" : "One Auth is not configured" },
+    { id: "persistence", state: persistenceState, detail: persistenceConfigured ? "Persistent store configuration is present" : production ? "DATABASE_URL or DEV_DATABASE_URL is required in production" : "Development persistence is not configured" },
+    { id: "identity", state: identityState, detail: identityConfigured ? "One Auth issuer, audience, and JWKS are configured" : production ? "One Auth is not configured" : "Development One Auth is not configured" },
   ];
   const rawGatewayUrl = process.env.GATEWAY_HEALTH_URL?.trim();
   let gatewayUrl: string | null = null;

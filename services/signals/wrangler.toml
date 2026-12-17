@@ -1,0 +1,105 @@
+name = "spineworkspace-signals"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-11-21"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Production bindings match the deployed Worker metadata read on 2026-10-27.
+# No custom route or cron is currently registered. Schema readiness and TEST
+# resource provisioning remain separate release prerequisites.
+[env.prod]
+name = "spineworkspace-signals"
+workers_dev = true
+preview_urls = true
+routes = []
+
+[env.prod.vars]
+ENVIRONMENT = "production"
+
+[env.prod.triggers]
+crons = []
+
+[[env.prod.d1_databases]]
+binding = "SIGNALS_DB"
+database_name = "spineworkspace-signals"
+database_id = "c053f12b-c10b-4017-9567-65aaa97d842b"
+
+[[env.prod.queues.producers]]
+queue = "signals"
+binding = "SIGNAL_QUEUE"
+
+[[env.prod.queues.consumers]]
+queue = "signals"
+max_batch_size = 100
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+# ─── TEST — Customer Zero account-loop certification ───
+# Consumes pipeline-test's SIGNAL_QUEUE (queue "signals-test") for
+# kpi_evaluation_requested events; canonical writes route through
+# the PIPELINE service binding (pipeline-test).
+[env.test]
+name = "spineworkspace-signals-test"
+compatibility_flags = ["nodejs_compat"]
+
+[env.test.vars]
+ENVIRONMENT = "test"
+
+[[env.test.d1_databases]]
+binding = "SIGNALS_DB"
+database_name = "spineworkspace-signals-test"
+database_id = "1037028d-2b63-46c2-a13b-ce01c0eb1865"
+
+[[env.test.queues.producers]]
+queue = "signals-test"
+binding = "SIGNAL_QUEUE"
+
+[[env.test.queues.consumers]]
+queue = "signals-test"
+max_batch_size = 100
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "spineworkspace-signals-dlq-test"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+# SIGNALS_ANALYTICS intentionally unbound in test — Analytics Engine is not
+# enabled on this account; the binding is optional in code (writeDataPoint?.).
+
+[[d1_databases]]
+binding = "SIGNALS_DB"
+database_name = "spineworkspace-signals"
+database_id = "c053f12b-c10b-4017-9567-65aaa97d842b"
+
+[[queues.producers]]
+queue = "signals"
+binding = "SIGNAL_QUEUE"
+
+[[queues.consumers]]
+queue = "signals"
+max_batch_size = 100
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "ops-dlq"
+
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+

@@ -1,0 +1,27 @@
+{
+  "//projection-engine-narrowing": "INTENTIONAL (G-12). compilerOptions.paths maps @spineworkspace/projection-engine to the single self-contained src/resolvers/objective-chain-resolver.ts module, NOT the package barrel (src/index.ts). The barrel transitively pulls the full projection-engine surface (assemblers/enrichers/resolvers) which does not compile under this worker's strict/isolatedModules config and would break the worker typecheck (verified: pointing the path at the barrel raises TS6133/TS6196/TS6198 across projection-engine). context-fetch consumes resolveObjectiveChain, computePriorityRank, rankContext, classifyRankingOrigin, isTrustedRankingOrigin, and RANKING_BUDGET from that one file. DRIFT GUARD: if you need any OTHER projection-engine export here, do NOT widen this path to the barrel — add the specific self-contained module path, or move the helper into objective-chain-resolver.ts. packages/projection-engine/src/resolvers/objective-chain-resolver.reexport.test.ts asserts the barrel re-exports these symbols, so runtime (bundler -> barrel) and tsc (this narrowed path) stay in agreement.",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "composite": false,
+    "module": "ESNext",
+    "lib": ["ES2022"],
+    "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@spineworkspace/context-contracts": ["../../packages/context-contracts/index.ts"],
+      "@spineworkspace/types": ["../../packages/types/src/index.ts"],
+      "@spineworkspace/projection-engine": [
+        "../../packages/projection-engine/src/resolvers/objective-chain-resolver.ts"
+      ]
+    },
+    "types": ["@cloudflare/workers-types", "node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "esModuleInterop": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { repositoryPath } from "./repository-path";
+
+export type EvidenceValidation = { path: string; exists: boolean; checkedAt: string };
 
 export type ArchitectureDecision = {
   id: string;
@@ -12,6 +15,8 @@ export type ArchitectureDecision = {
   invariants: string[];
   implementationStatus?: "declared" | "in_progress" | "verified" | "blocked";
   pendingEvidence?: string[];
+  requirementIds?: string[];
+  evidenceValidation?: EvidenceValidation[];
 };
 
 type DecisionRegister = {
@@ -20,15 +25,25 @@ type DecisionRegister = {
   decisions: ArchitectureDecision[];
 };
 
+function evidenceExists(path: string) {
+  if (!path || path.startsWith("/") || path.split(/[\\/]/).includes("..")) return false;
+  return existsSync(repositoryPath(path));
+}
+
+export function validateDecisionEvidence(decision: ArchitectureDecision, checkedAt = new Date().toISOString()): EvidenceValidation[] {
+  return decision.evidence.map(path => ({ path, exists: evidenceExists(path), checkedAt }));
+}
+
 export function getArchitectureDecisions(): DecisionRegister & { evidence: "repository_declared" } {
   const register = JSON.parse(
-    readFileSync(new URL("../../../../config/architecture/decision-register.json", import.meta.url), "utf8"),
+    readFileSync(repositoryPath("config/architecture/decision-register.json"), "utf8"),
   ) as DecisionRegister;
   if (!Array.isArray(register.decisions) || register.decisions.length < 10) {
     throw new Error("architecture_decision_register_incomplete");
   }
   const ids = new Set<string>();
   const implementationStates = ["declared", "in_progress", "verified", "blocked"];
+  const checkedAt = new Date().toISOString();
   for (const decision of register.decisions) {
     if (!decision.id || !decision.title || !decision.decision || !decision.date || !decision.status) {
       throw new Error("architecture_decision_invalid");
@@ -47,6 +62,24 @@ export function getArchitectureDecisions(): DecisionRegister & { evidence: "repo
     if (decision.implementationStatus === "in_progress" && !decision.pendingEvidence?.length) {
       throw new Error("architecture_decision_pending_evidence_missing");
     }
+    if (decision.requirementIds && (!Array.isArray(decision.requirementIds) || decision.requirementIds.some(id => typeof id !== "string" || !id.trim()))) {
+      throw new Error("architecture_decision_requirement_link_invalid");
+    }
+    decision.evidenceValidation = validateDecisionEvidence(decision, checkedAt);
   }
   return { ...register, evidence: "repository_declared" };
+}
+
+export function validateRegisterEvidence() {
+  const register = getArchitectureDecisions();
+  const checkedAt = new Date().toISOString();
+  return {
+    checkedAt,
+    valid: register.decisions.every(decision => decision.evidenceValidation?.every(item => item.exists)),
+    decisions: register.decisions.map(decision => ({ id: decision.id, evidenceValidation: decision.evidenceValidation ?? [] })),
+  };
+}
+
+export function repositoryEvidenceExists(path: string) {
+  return evidenceExists(path);
 }

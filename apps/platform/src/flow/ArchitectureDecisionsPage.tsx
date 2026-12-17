@@ -5,11 +5,14 @@ import { Button, DataTable, DefinitionList, Metric, Notice, PageHeader, Panel, P
 
 export function ArchitectureDecisionsPage() {
   const register = trpc.platform.architecture.decisions.useQuery();
+  const requirements = trpc.platform.architecture.requirements.useQuery();
+  const validation = trpc.platform.architecture.validate.useQuery();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const decisions = register.data?.decisions ?? [];
   const filtered = decisions.filter(decision => `${decision.id} ${decision.title} ${decision.decision} ${decision.invariants.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
   const selected = decisions.find(decision => decision.id === selectedId) ?? null;
+  const missingEvidence = validation.data?.decisions.decisions.flatMap(decision => decision.evidenceValidation).filter(item => !item.exists).length ?? 0;
 
   return <div className="flow-page">
     <PageHeader eyebrow="Develop & Consume · Architecture authority" title="Architecture decision register" description="Accepted decisions, evidence paths, and invariants remain queryable source data rather than implicit session history." actions={<Button onClick={() => void register.refetch()}><BookOpen size={14} />Refresh register</Button>} />
@@ -19,6 +22,8 @@ export function ArchitectureDecisionsPage() {
       <Metric label="Evidence links" value={String(decisions.reduce((total, decision) => total + decision.evidence.length, 0))} note="Repository evidence paths" source="Decision provenance" />
       <Metric label="Hard walls" value="4" note="Memory, truth, privacy, and action" source="Architecture invariants" />
       <Metric label="Public MCP tools" value="29" note="Ratified contract unchanged" source="Public protocol" />
+      <Metric label="Founder requirements" value={String(requirements.data?.requirements.length ?? 0)} note="Decision-linked traceability" source="Requirement register" />
+      <Metric label="Missing evidence paths" value={String(missingEvidence)} note="Computed from repository files" source="Evidence validation" />
     </div>
     <SearchField value={query} onChange={setQuery} placeholder="Filter decisions or invariants" />
     <Panel title="Accepted decisions" meta={`${filtered.length} of ${decisions.length}`} state="declared">
@@ -32,7 +37,9 @@ export function ArchitectureDecisionsPage() {
     </Panel>
     {selected && <Panel title={selected.title} meta={`${selected.id} · ${selected.date}`} state="declared" actions={<Button size="sm" variant="ghost" onClick={() => setSelectedId(null)}>Close</Button>}>
       <p>{selected.decision}</p>
-      <DefinitionList items={[["Status", <Pill>{selected.status}</Pill>], ["Implementation", <Pill>{selected.implementationStatus ?? "declared"}</Pill>], ["Evidence paths", selected.evidence.join(" · ")]]} />
+      <DefinitionList items={[["Status", <Pill>{selected.status}</Pill>], ["Implementation", <Pill>{selected.implementationStatus ?? "declared"}</Pill>], ["Requirement IDs", selected.requirementIds?.join(", ") || "Unlinked"]]} />
+      <h3>Evidence paths</h3>
+      <DataTable headers={["Path", "Repository state"]} rows={(selected.evidenceValidation ?? selected.evidence.map(path => ({ path, exists: false }))).map(item => [item.path, <Pill>{item.exists ? "present" : "missing"}</Pill>])} />
       {selected.pendingEvidence?.length ? <>
         <h3>Pending evidence</h3>
         <DataTable headers={["Evidence still required"]} rows={selected.pendingEvidence.map(item => [item])} />

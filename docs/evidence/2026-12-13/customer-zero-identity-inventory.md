@@ -6,7 +6,7 @@ Reviewed 2026-12-13 in `Spineorg/spineworkspace-live-1`, `main` at `201e18cc2859
 
 **What was not called:** Neon, Clerk, the MySQL database and any deployment. Their state below is declared in source, not observed.
 
-This record supports the proposal [ADR-2026-12-13-04](../../canonical/adr/ADR-2026-12-13-04-customer-zero-canonical-identity.md). It is a dated snapshot. Do not edit it to match a later decision; supersede it.
+This record supports the proposal [ADR-2026-12-13-05](../../canonical/adr/ADR-2026-12-13-05-customer-zero-canonical-identity.md). It is a dated snapshot. Do not edit it to match a later decision; supersede it.
 
 ## Kinds of use
 
@@ -119,3 +119,19 @@ Both databases answered from `served_by: v3-prod`. D1 refused `pragma_table_info
 | Every D1 table counted | BLOCKED | D1 refuses `pragma_table_info` and large compound SELECTs. The full sweep remains pending evidence. |
 | Three open PRs (#19, #20, #21) each add a different `ADR-2026-12-13-03` | VERIFIED | `git diff --name-status origin/main...<branch> -- docs/canonical/adr`. |
 | ADR-2026-12-13-01 "keeps" `ADR-2026-12-02-04-one-auth-clerk-canonical.md`, which is not in `docs/canonical/adr/` | VERIFIED | Directory listing. |
+
+## 7. Re-check — 17 December 2026
+
+Re-read on 2026-12-17 against `main` at `8b01e9f`, after PRs #19, #20, #24 and #27 merged. Repository search only; production was not queried again. Sections 1–6 above remain the 2026-12-13 record.
+
+| Finding | Status | Evidence |
+|---|---|---|
+| The fixture plane is unchanged | VERIFIED | `tenant-customer-zero` (22 occurrences) and `workspace-customer-zero` (19) appear in the same files as on 2026-12-13. Of the files in sections 3 and 4, only three changed:<br>• `environment-configuration.test.ts`, where the Customer Zero assertions are unchanged at lines 37–38;<br>• the `release/*.json` manifests, where `customerZeroSchema` is unchanged;<br>• `PROJECT_KNOWLEDGE.md`, which gained an amendment unrelated to Customer Zero. |
+| `ws-iw-customer-zero` is still absent from `main` | VERIFIED | Repository search. |
+| A further workspace spelling, `ws-customer-zero` | VERIFIED | `packages/spine-network/src/harness.ts:206–207` defaults to `iw-customer-zero` / `ws-customer-zero`. Only `harness.test.ts` uses it. Kind: fixture. |
+| A production D1 migration normalizes rows toward `iw-customer-zero` | VERIFIED (source) | `services/context-fetch/migrations/0003_customer_zero_tenant_and_views.sql:3–12` is written for production `spineworkspace-spine-cache`. It sets `tenant_id = 'iw-customer-zero'` where `tenant_slug` matches. Whether it ran is not observed. Kind: declaration. |
+| The production MCP gateway maps an identity-provider tenant to `iw-customer-zero` | VERIFIED (source) | `services/mcp-gateway/wrangler.toml:258`, `TENANT_OVERRIDES`. It maps the tenant only; no workspace. Kind: live (routing). |
+| The other new `iw-customer-zero` uses are archived documents | VERIFIED | Most of the growth from 528 to 799 occurrences is under `apps/docs/_archive/`, plus `packages/kernel/src/index.test.ts`. `tenant-iw-101` grew from 1 to 9, all in `_archive` except `packages/types`. Kind: historical. |
+| The register test still rejects `proposed` | VERIFIED | `apps/platform/api/architecture-decisions.test.ts:30`. An accepted decision now also needs `requirementIds` linked from `config/architecture/requirement-register.json`. |
+| `ADR-2026-12-13-03` and `-04` are taken on `main` | VERIFIED | `ADR-2026-12-13-03-portable-workbench-source.md`, `ADR-2026-12-13-04-twin-domain-specialized-agents.md`. The proposal was renumbered `-05`. PR #21's `-03` now collides with `main`. |
+| PR #22 still compares the principal with the hybrid pair | VERIFIED | Head `30944ee`, `apps/platform/api/routes/customer-zero.ts:34`. |

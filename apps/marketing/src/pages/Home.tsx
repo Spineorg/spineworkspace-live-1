@@ -2,6 +2,7 @@ import { ArrowRight, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { ContactLink, FinalCta, SectionTitle, TextLink } from '../components/Marketing'
 import { ContinuityMap, EvidenceStates, PlatformPreview } from '../components/ProductVisuals'
+import { getProductAppHref } from '../data/app-entry-links'
 import { platformServices, solutions } from '../data/content'
 
 const faqs = [
@@ -13,7 +14,7 @@ const faqs = [
   {
     question: 'Does it replace our existing tools?',
     answer:
-      'No. SpineWorkspace connects the tools that already hold your operational records and conversations. Use the Platform on its own, add the separate Human Workbench, or build your own client on the same contracts.',
+      'No. SpineWorkspace connects the tools that already hold your operational records and conversations. Use Platform independently, give teams the separate Workspace app, or build your own client on the same contracts.',
   },
   {
     question: 'Can AI act on its own?',
@@ -28,6 +29,27 @@ const faqs = [
 ]
 
 export default function Home() {
+  const entries = [
+    {
+      id: 'workspace',
+      audience: 'For everyday work',
+      title: 'Open Workspace',
+      description: 'Continue into role-aware work views and the context your organization has authorized.',
+      href: getProductAppHref('workspace'),
+      missingSetting: 'VITE_WORKSPACE_APP_URL',
+      className: 'app-entry-card-workspace',
+    },
+    {
+      id: 'platform',
+      audience: 'For founders, administrators, and integration experts',
+      title: 'Configure Platform',
+      description: 'Set up organization access, connected systems, capabilities, and governance.',
+      href: getProductAppHref('platform'),
+      missingSetting: 'VITE_PLATFORM_APP_URL',
+      className: 'app-entry-card-platform',
+    },
+  ]
+
   return (
     <>
       <section className="home-hero">
@@ -39,16 +61,53 @@ export default function Home() {
             </div>
             <div className="home-hero-copy">
               <p>
-                Connect the applications you already use, turn their signals into meaningful KPIs, and carry the full business context into Workbench, your own frontend, or an approved AI host.
+                Connect the applications you already use, turn their signals into meaningful KPIs, and carry the full business context into Workspace, your own frontend, or an approved AI host.
               </p>
-              <div className="hero-actions">
-                <Link className="button button-light" to="/services">
-                  Explore Platform Services <ArrowRight size={17} aria-hidden="true" />
-                </Link>
-                <TextLink to="/platform">See the Platform</TextLink>
-              </div>
             </div>
           </div>
+          <section className="app-entry-choices" aria-labelledby="app-entry-heading">
+            <p className="mono-label">START HERE</p>
+            <h2 id="app-entry-heading">Where do you want to start?</h2>
+            <div className="app-entry-grid">
+              {entries.map((entry) => {
+                const contents = (
+                  <>
+                    <div className="app-entry-card-copy">
+                      <span className="app-entry-audience">{entry.audience}</span>
+                      <h3 id={`app-entry-${entry.id}-title`}>{entry.title}</h3>
+                      <p>{entry.description}</p>
+                      {!entry.href && (
+                        <span id={`app-entry-${entry.id}-unavailable`} className="app-entry-unavailable">Configure {entry.missingSetting} with the production app URL to enable this link.</span>
+                      )}
+                    </div>
+                    {entry.href && (
+                      <span className="app-entry-action">
+                        Continue <ArrowRight size={19} aria-hidden="true" />
+                      </span>
+                    )}
+                  </>
+                )
+
+                return entry.href ? (
+                  <a key={entry.id} className={`app-entry-card ${entry.className}`} href={entry.href}>
+                    {contents}
+                  </a>
+                ) : (
+                  <div
+                    key={entry.id}
+                    className={`app-entry-card is-unavailable ${entry.className}`}
+                    role="group"
+                    aria-disabled="true"
+                    aria-labelledby={`app-entry-${entry.id}-title`}
+                    aria-describedby={`app-entry-${entry.id}-unavailable`}
+                  >
+                    {contents}
+                  </div>
+                )
+              })}
+            </div>
+            <p className="app-entry-note">Both apps use the existing sign-in and server-side access checks.</p>
+          </section>
           <PlatformPreview />
           <div className="tool-ribbon" aria-label="Systems SpineWorkspace can connect">
             <span>CRM</span><i />
@@ -124,7 +183,7 @@ export default function Home() {
         <div className="site-container">
           <SectionTitle
             title="One platform. Different ways to work."
-            copy="The Platform is the product. Every interface is a client with its own boundary, registration, and entitlement."
+            copy="Platform configures the shared context. Workspace gives people a dedicated place to use it. Both apps keep their own entry points and access checks."
           />
           <div className="surface-split">
             <Link className="surface-panel surface-platform" to="/platform">
@@ -134,15 +193,15 @@ export default function Home() {
               <span className="surface-link">Explore the Platform <ArrowRight size={19} /></span>
             </Link>
             <Link className="surface-panel surface-workbench" to="/workbench">
-              <span className="mono-label">HUMAN WORKBENCH</span>
-              <h3>A separate surface for the person doing the work.</h3>
+              <span className="mono-label">SPINE WORKSPACE · HUMAN WORKBENCH</span>
+              <h3>The dedicated app for the person doing the work.</h3>
               <p>Home, My Work, Inbox, Tasks, Communications, Personal knowledge, and role-specific operational views.</p>
-              <span className="surface-link">See the Workbench <ArrowRight size={19} /></span>
+              <span className="surface-link">Explore Workspace <ArrowRight size={19} /></span>
             </Link>
           </div>
           <div className="composition-line">
             <span>PLATFORM ALONE</span>
-            <span>PLATFORM + WORKBENCH</span>
+            <span>PLATFORM + WORKSPACE</span>
             <span>YOUR OWN CLIENT</span>
             <p>Same contracts. No authority invented by the interface.</p>
           </div>

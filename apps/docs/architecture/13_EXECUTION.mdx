@@ -1,0 +1,110 @@
+---
+title: "13 · Execution"
+description: "How work gets done — the mechanisms that perform actions in external systems under governance"
+---
+
+# Execution
+
+**How work gets done.**
+
+Execution is the set of mechanisms that perform actions in external systems. Every execution requires a governance token. Every execution is auditable. Every execution feeds back to reconciliation.
+
+---
+
+## Execution Flow
+
+```text
+Approved Action → Execution Token → Routing → Mechanism → External System → Receipt → Reconciliation
+```
+
+---
+
+## Execution Mechanisms
+
+| Mechanism | Purpose |
+|-----------|---------|
+| **APIs & Services** | Direct API calls to external systems |
+| **MCP / Tools** | Model Context Protocol tool invocations |
+| **Workflows** | Multi-step process execution |
+| **Hermes** | Execution service for complex actions |
+| **Functions / Workers** | Serverless compute execution |
+| **External Integrations** | Third-party service calls |
+
+---
+
+## Execution Token
+
+```typescript
+interface ExecutionToken {
+  id: string;
+  tenantId: string;
+  workItemRef: string;
+  action: ActionDef;
+  approvedBy: ActorRef;
+  approvedAt: string;
+  expiresAt: string;
+  constraints: Constraint[];
+  budget: CostBudget;
+}
+```
+
+### Token Rules
+
+- Single-use
+- Expires after configurable TTL
+- Scoped to specific action
+- Cannot be reused or transferred
+- Invalid or expired tokens reject execution
+
+---
+
+## MCP Tools
+
+| Tool Category | Examples |
+|---------------|----------|
+| **Data Operations** | Read, write, query, transform |
+| **Communication** | Send message, schedule meeting |
+| **File Operations** | Create, update, share document |
+| **Workflow** | Start process, advance stage |
+| **Integration** | Call external API, sync data |
+
+---
+
+## Execution Receipt
+
+```typescript
+interface ExecutionReceipt {
+  id: string;
+  executionToken: string;
+  action: ActionDef;
+  status: 'success' | 'partial' | 'failure';
+  result: ActionResult;
+  timestamp: string;
+  duration: number;
+}
+```
+
+---
+
+## Execution Rules
+
+| Rule | Description |
+|------|-------------|
+| **Token required** | No execution without a valid token |
+| **Scope limited** | Token scoped to specific action |
+| **Time limited** | Token expires after TTL |
+| **Budget limited** | Execution cost tracked and limited |
+| **Audit logged** | Every execution is audited |
+| **Rollback capable** | Actions can be compensated |
+
+---
+
+## Execution Connects to
+
+| Layer | Relationship |
+|-------|-------------|
+| [Governance](/architecture/10_GOVERNANCE) | Issues execution tokens |
+| [Communication Bridge](/architecture/11_COMMUNICATION_BRIDGE) | Routes to execution mechanisms |
+| [Agents](/architecture/12_AGENTS) | Agents trigger execution |
+| [Source Systems](/architecture/14_SOURCE_SYSTEMS) | Executes in external systems |
+| [Reconciliation](/architecture/15_RECONCILIATION) | Receipts feed reconciliation |

@@ -21,7 +21,8 @@ createRoot(document.getElementById('root')!).render(
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+    const appBaseUrl = new URL(import.meta.env.BASE_URL, window.location.origin)
+    navigator.serviceWorker.register(new URL('sw.js', appBaseUrl), { scope: appBaseUrl.pathname }).catch(() => {
       // The application remains usable when service worker registration is unavailable.
     })
   })

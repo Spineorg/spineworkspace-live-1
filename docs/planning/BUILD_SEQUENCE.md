@@ -6,49 +6,42 @@
 
 A phase starts only when the previous phase's proof passes. An interface existing is not proof.
 
+This is the engineering dependency order. The [Customer Zero user journey](USER_JOURNEY.md) describes what people do and what they see once those capabilities work.
+
 ## Phases
 
 | Phase | Build | Proven before moving up |
 |---|---|---|
-| **0. Architecture and contracts** | Repository boundaries, Base Spine Schema, universal envelope, evidence states, tenant scope, API/event/MCP contracts, capability registry | Two apps cannot describe the same service, record, model or execution differently |
+| **0. Architecture and contracts** | Reconcile recovered schema assets into one canonical registry. Define the organization-wide Base Spine Schema, record envelope, evidence states, tenant scope, API/event/MCP contracts and capability registry. | A newly created organization starts from the invariant base; a member added later resolves the current evolved version. Two apps cannot describe the same record differently. |
 | **1. Identity and control plane** | One Auth, tenant/workspace/principal resolution, deny-wins policy, service and runner registries | Tenant A cannot reach Tenant B by ID, token, host or projection |
 | **2. Service Management surface** | Services, Workers, runners, topology, health, Cloudflare inventory, plan/receipt history | Independent preview with real inventory, probes and API readback |
-| **3. Connectivity and capabilities** | Host connectors, managed providers, native fallbacks, capability resolver, connection projections | A host capability is reused without a duplicate provider integration or credential copy |
-| **4. Continuity Bridge and Schema AI** | Discovery, Schema AI, automatic mapping, sync/webhooks, change capture, normalization, hydration, provenance | Host data becomes a validated canonical revision without manual field mapping |
+| **3. Connectivity and capabilities** | Host discovery of already-connected tools, host connectors, managed providers, native fallbacks, capability resolver, connection projections | The host's existing tool is discovered and reused without a new integration or credential copy |
+| **4. Continuity Bridge and Schema AI** | Discovery, extraction, semantic alignment, additive versioning, sync/webhooks, normalization, hydration and provenance. Mapping Studio handles customized integrations and exceptions. | Host data becomes a validated revision without manual field mapping. Protected fields, other namespaces and destructive changes cannot be overwritten by automatic mapping. |
 | **5. Memory and runtime fabric** | D1/Postgres, R2, Durable Objects, KV, Queues, Workflows, Vectorize, retention and revisions | A record, artifact and memory item persist and are retrievable with exact revision and evidence |
-| **6. Business context and projections** | Entity360, relationships, KPI dependencies, deterministic evaluation, role projections | New valid coverage activates applicable KPIs automatically; no user KPI mapping |
-| **7. models.dev and agent runtime** | Model catalog, routes, gateway, agent and skill registries, real agent runs | Authorized delegation returns an actual response and a scoped, retrievable run |
-| **8. Agentic Home surface** | Twin, agents, models, skills, workflows, memory, tools, evaluations, artifacts, shared sessions | It consumes shared registries and runtime without duplicating them |
+| **6. Business context and projections** | Entity360, relationships, coverage-based KPI eligibility, deterministic evaluation and role projections | CRM coverage activates eligible sales KPIs. Billing adds finance or retention KPIs when dependencies pass. Missing evidence stays visible as a non-success state. |
+| **7. models.dev and agent runtime** | Model catalog, routes, gateway, Twin coordinator, domain and specialized agents, skill registry, real agent runs | A Twin run delegates to a domain and a specialized agent; the run is scoped, retrievable, and an agent cannot approve its own act |
+| **8. Agentic Home surface** | Twin, domain and specialized agents, models, skills, workflows, memory, tools, evaluations, artifacts, shared sessions | It consumes the one agent registry and runtime without duplicating them |
 | **9. Integrations and MCP federation** | Spine Network MCP, IW Continuity MCP, host-to-host routing, approved execution and reconciliation | Host A uses Host B's capability without credential transfer, followed by readback |
 | **10. Workbench and solutions** | Adaptive Workbench, Account Success, Business Ops, Personal Ops, role/domain projections | The same canonical entity and KPI appear correctly for two different roles |
 | **11. Commercial and production readiness** | Onboarding, billing, entitlements, migrations, observability, RLS, security, recovery, release gates | Customer Zero completes the full operating loop before external production activation |
 
-Service Management and Agentic Home are distinct product surfaces. The three deployable applications remain Marketing, Platform and Docs; Workbench is the portable package (ADR-01). Whether Service Management or Agentic Home become independently deployable is a separate decision.
+Service Management and Agentic Home are distinct Platform surfaces. The three customer product apps are Marketing, Platform, and Workspace; Workspace currently runs from the portable Workbench UI package. Docs remains a separate supporting site. See [ADR-2026-12-15-01](../canonical/adr/ADR-2026-12-15-01-marketing-first-three-app-journey.md). Whether Service Management or Agentic Home become independently deployable is a separate decision.
 
-## End-to-end acceptance
+## Recovery before implementation
 
-The platform is coherent only when this path works with evidence at each step:
+The integration branch recovers the original schema and Bridge assets before adding features:
 
-```text
-Create organization
-→ Base Spine Schema
-→ Connect an existing host
-→ Reuse an existing provider capability
-→ AI extracts and aligns automatically
-→ Canonical record and revision persist
-→ Applicable KPIs activate automatically
-→ Agentic task returns a real model response
-→ Cross-host action receives human approval
-→ Owning host executes
-→ Independent provider readback reconciles
-→ Workbench projects the outcome by role
-→ Continuity preserves the evidence for the next session
-```
+- `packages/spine-schema/src/`: `adaptive-schema-manager.ts` protects the base and additive namespaces; `canonical-object-inventory.ts` defines the canonical objects; `kpi.ts`, `kpi-families.ts`, `business-domain-coverage.ts` and `kpi-evaluator.ts` connect coverage, metrics and deterministic evaluation.
+- `services/schema-ai/src/`: `schema-versions.ts` provides organization versioning; `normalizer.ts` carries semantic alignment, bridge keys, confidence and loss warnings. Reconcile these with `services/pipeline`, `services/loader`, `services/normalizer` and `services/continuity` on the shared Bridge path.
+- Reuse the canonical definitions in `packages/capability` and `packages/projection-engine` for host resolution and authorized projections. Resolve overlaps with `universalBaseSchema` and Mapping Studio at their existing callers before replacing any definition.
+
+Recovered source and component tests establish what is available to integrate. The [user journey](USER_JOURNEY.md) defines the end-to-end evidence still needed.
 
 ## Bridge acceptance cycle
 
 ```text
-Host A uses Host B's existing provider capability
+Host A requests Host B's existing provider capability
+→ Spine validates the tenant, principal, resource, purpose, grant and policy
 → Bridge captures and normalizes the result
 → Adaptive Spine gains validated context
 → Applicable KPIs update

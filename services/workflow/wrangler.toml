@@ -1,0 +1,270 @@
+name = "spineworkspace-workflow"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Observability (see docs/WORKERS_OBSERVABILITY_OTLP.md)
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+# HITL approvals → act queue
+[[queues.producers]]
+queue = "intelligence-act"
+binding = "ACT_QUEUE"
+
+# Service bindings for view aggregation (v3.6 consolidated names)
+[[services]]
+binding = "SPINE"
+service = "spineworkspace-pipeline"
+
+[[services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[services]]
+binding = "CONNECTOR_SYNC"
+service = "spineworkspace-connector-sync"
+
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[services]]
+binding = "THINK"
+service = "spineworkspace-intelligence"
+
+[[services]]
+binding = "ACT"
+service = "spineworkspace-intelligence"
+
+# D1 analytics database
+[[d1_databases]]
+binding = "ANALYTICS_DB"
+database_name = "spineworkspace-analytics"
+database_id = "935ed54b-4fba-4a39-ab96-6d1ad910577d"
+migrations_dir = "d1_migrations"
+
+# D1 Spine Cache Database
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Durable Objects for real-time streaming (Hot Memory)
+[durable_objects]
+bindings = [
+  { name = "HITL_GATE", class_name = "HITLGate" },
+  { name = "SIGNAL_STREAM", class_name = "SignalStreamDO" },
+  { name = "PRESENCE", class_name = "PresenceDO" },
+  { name = "ROOM", class_name = "RoomDO" }
+]
+
+# KV for connection metadata and rate limiting
+[[kv_namespaces]]
+binding = "CONNECTION_META"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "2540bfdb552f42c7b2b5201186787b03"
+
+[[migrations]]
+tag = "v1-hitl-gate"
+new_sqlite_classes = ["HITLGate"]
+
+[[migrations]]
+tag = "v2-stream-gateway"
+new_sqlite_classes = ["SignalStreamDO", "PresenceDO", "RoomDO"]
+
+# Daily analytics aggregation (midnight UTC)
+# [triggers]
+# crons = ["0 0 * * *"]
+
+# No-Hallucination Library base URL for AI grounding (llm.txt, context.json).
+[vars]
+LIBRARY_BASE_URL = "https://spineworkspace.com"
+
+[env.test]
+name = "workflow-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.test.vars]
+LIBRARY_BASE_URL = "https://spineworkspace.com"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[env.test.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+[[env.test.queues.producers]]
+queue = "intelligence-act-test"
+binding = "ACT_QUEUE"
+
+[[env.test.d1_databases]]
+binding = "ANALYTICS_DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[env.test.durable_objects]
+bindings = [
+  { name = "HITL_GATE", class_name = "HITLGate" },
+  { name = "SIGNAL_STREAM", class_name = "SignalStreamDO" },
+  { name = "PRESENCE", class_name = "PresenceDO" },
+  { name = "ROOM", class_name = "RoomDO" }
+]
+
+[[env.test.kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "bf51e71dc0b845b9979fd66635a5ed0e"
+
+# R2 is disabled on this account's plan — FILES stays unbound under env.test.
+# hitl.ts guards every use with `if (this.env.FILES)`; audit-record writes are
+# skipped, never crash. Re-enable by restoring this block once R2 is enabled:
+# [[env.test.r2_buckets]]
+# binding = "FILES"
+# bucket_name = "spineworkspace-files-staging"
+
+[[env.test.services]]
+binding = "SPINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.test.services]]
+binding = "CONNECTOR_SYNC"
+service = "connector-sync-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "THINK"
+service = "intelligence-test"
+
+[[env.test.services]]
+binding = "ACT"
+service = "intelligence-test"
+
+[env.prod]
+name = "spineworkspace-workflow"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.prod.vars]
+LIBRARY_BASE_URL = "https://spineworkspace.com"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_URL"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "FORTRESS_DATABASE_AUTH_TOKEN"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "FORTRESS_DATABASE_AUTH_TOKEN"
+
+[[env.prod.queues.producers]]
+queue = "intelligence-act"
+binding = "ACT_QUEUE"
+
+[[env.prod.d1_databases]]
+binding = "ANALYTICS_DB"
+database_name = "spineworkspace-analytics"
+database_id = "935ed54b-4fba-4a39-ab96-6d1ad910577d"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[env.prod.durable_objects]
+bindings = [
+  { name = "HITL_GATE", class_name = "HITLGate" },
+  { name = "SIGNAL_STREAM", class_name = "SignalStreamDO" },
+  { name = "PRESENCE", class_name = "PresenceDO" },
+  { name = "ROOM", class_name = "RoomDO" }
+]
+
+[[env.prod.migrations]]
+tag = "v1-hitl-gate"
+new_sqlite_classes = ["HITLGate"]
+
+[[env.prod.migrations]]
+tag = "v2-stream-gateway"
+new_sqlite_classes = ["SignalStreamDO", "PresenceDO", "RoomDO"]
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "SUPABASE_SERVICE_ROLE_KEY"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SUPABASE_SERVICE_ROLE_KEY"
+
+# [[env.prod.secrets_store_secrets]]
+# binding = "SUPABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SUPABASE_URL"
+
+[[env.prod.kv_namespaces]]
+binding = "CONNECTION_META"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[[env.prod.kv_namespaces]]
+binding = "RATE_LIMIT"
+id = "2540bfdb552f42c7b2b5201186787b03"
+
+[[env.prod.services]]
+binding = "SPINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.prod.services]]
+binding = "CONNECTOR_SYNC"
+service = "spineworkspace-connector-sync"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "THINK"
+service = "spineworkspace-intelligence"
+
+[[env.prod.services]]
+binding = "ACT"
+service = "spineworkspace-intelligence"
+
+[dev]
+inspector_port = 9271
+port = 8800
+

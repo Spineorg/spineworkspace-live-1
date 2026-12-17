@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ArrowUpRight, Menu, Monitor, Moon, Sun, X } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router'
 import Brand from './Brand'
+import { getProductAppHref } from '../data/app-entry-links'
 import { contactHref, navigation } from '../data/content'
 
 const appearanceOptions = [
@@ -19,7 +20,7 @@ function getInitialAppearance(): Appearance {
   } catch {
     // Storage can be unavailable in privacy-restricted browsers.
   }
-  return 'system'
+  return 'dark'
 }
 
 function useAppearance() {
@@ -34,7 +35,7 @@ function useAppearance() {
       document.documentElement.style.colorScheme = resolved
       document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', resolved === 'dark' ? '#111522' : '#0F172A')
+        ?.setAttribute('content', resolved === 'dark' ? '#0B0F17' : '#0F172A')
     }
 
     const onSystemChange = () => {
@@ -100,7 +101,7 @@ const pageTitles: Record<string, string> = {
   '/': 'SpineWorkspace — Work moves. Context moves with it.',
   '/platform': 'Platform — SpineWorkspace',
   '/services': 'Platform Services — SpineWorkspace',
-  '/workbench': 'Human Workbench — SpineWorkspace',
+  '/workbench': 'Workspace — SpineWorkspace',
   '/solutions': 'Solutions — SpineWorkspace',
   '/company': 'Company — SpineWorkspace',
 }
@@ -121,6 +122,9 @@ function Header() {
   const { preference, setPreference } = useAppearance()
   const menuButton = useRef<HTMLButtonElement>(null)
   const firstMobileLink = useRef<HTMLAnchorElement>(null)
+  const signInHref = import.meta.env.DEV
+    ? getProductAppHref('workspace') ?? '#app-entry-heading'
+    : 'https://auth.spineworkspace.com'
 
   useEffect(() => {
     if (!open) return
@@ -155,7 +159,7 @@ function Header() {
           <a className="header-contact" href={contactHref}>
             Talk to us
           </a>
-          <a className="header-signin" href="https://auth.spineworkspace.com">
+          <a className="header-signin" href={signInHref}>
             Sign in <ArrowUpRight size={15} strokeWidth={1.8} aria-hidden="true" />
           </a>
         </div>
@@ -196,7 +200,7 @@ function Header() {
           ))}
           <div className="mobile-nav-actions">
             <a href={contactHref}>Talk to the product team</a>
-            <a href="https://auth.spineworkspace.com">Sign in</a>
+            <a href={signInHref}>Sign in</a>
           </div>
         </div>
       </nav>
@@ -205,6 +209,13 @@ function Header() {
 }
 
 function Footer() {
+  const platformHref = import.meta.env.DEV
+    ? getProductAppHref('platform') ?? '#app-entry-heading'
+    : 'https://platform.spineworkspace.com'
+  const signInHref = import.meta.env.DEV
+    ? getProductAppHref('workspace') ?? '#app-entry-heading'
+    : 'https://auth.spineworkspace.com'
+
   return (
     <footer className="site-footer">
       <div className="footer-main site-container">
@@ -216,15 +227,15 @@ function Footer() {
           <h2>Product</h2>
           <Link to="/platform">Platform</Link>
           <Link to="/services">Platform Services</Link>
-          <Link to="/workbench">Human Workbench</Link>
+          <Link to="/workbench">Workspace</Link>
           <Link to="/solutions">Solutions</Link>
         </div>
         <div className="footer-column">
           <h2>Access</h2>
-          <a href="https://platform.spineworkspace.com">
+          <a href={platformHref}>
             Platform Console <ArrowUpRight size={13} aria-hidden="true" />
           </a>
-          <a href="https://auth.spineworkspace.com">
+          <a href={signInHref}>
             One Access <ArrowUpRight size={13} aria-hidden="true" />
           </a>
           <a href={contactHref}>Contact</a>

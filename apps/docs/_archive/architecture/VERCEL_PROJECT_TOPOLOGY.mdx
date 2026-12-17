@@ -1,0 +1,136 @@
+# Vercel Project Topology
+
+## Overview
+
+SpineWorkspace requires two independent Vercel projects to deploy the marketing site and product web app. Each project has its own Git configuration, deployment pipeline, and domain mapping.
+
+| App               | Location         | Vercel Project                 | Root Path        | Environment                                         | Status            |
+| ----------------- | ---------------- | ------------------------------ | ---------------- | --------------------------------------------------- | ----------------- |
+| **Marketing**     | `apps/marketing` | `spineworkspace-live-marketing` | `apps/marketing` | `spineworkspace.com/marketing` → `spineworkspace.ai` | ✅ Active         |
+| **Web (Product)** | `apps/web`       | `spineworkspace-live-web`       | `apps/web`       | `spineworkspace.com/web` → `app.spineworkspace.ai`   | 🔄 Create project |
+
+## Git Deployment Status
+
+All projects have Git auto-deployment enabled in their `vercel.json`:
+
+```json
+{
+  "git": {
+    "deploymentEnabled": true
+  }
+}
+```
+
+### Deployment Flow
+
+1. Push to `main` branch triggers automated preview/production deployments
+2. Each app deploys from its app-level root (e.g., `apps/marketing` for marketing)
+3. No manual `vercel deploy` steps required
+
+## Creating Missing Projects
+
+### `spineworkspace-live-web` (Product App)
+
+1. Go to Vercel Dashboard → `spine-workspace-2a626284` team
+2. Create project:
+   - **Project Name**: `spineworkspace-live-web`
+   - **Import from Git**: `https://github.com/spineworkspace/spineworkspace-live`
+   - **Root Directory**: `apps/web` (configure in project settings)
+   - **Framework Preset**: Next.js (auto-detected)
+   - **Build Command**: `pnpm run build`
+   - **Install Command**: `pnpm install --frozen-lockfile`
+
+3. Environment variables (inherit from team):
+   - `NEXT_PUBLIC_*` vars: sync from root monorepo settings
+   - `AUTH_*` vars: inherited team scope
+
+4. Custom Domains (after first deployment):
+   - Add `app.spineworkspace.ai` → production domain
+   - Marketing routes requests for `/app/*` to this project
+
+## Domain Routing
+
+### Apex Domain: `spineworkspace.ai`
+
+Route all traffic to the **marketing** project:
+
+```
+spineworkspace.ai → spineworkspace-live-marketing
+```
+
+### Marketing landing subdomains
+
+Public solution landing hosts also route to the **marketing** project. The
+project's host-conditional rewrites render the matching solution at the host
+root, without turning the host into an authenticated Workbench projection.
+
+```text
+customer-success.spineworkspace.ai → /solutions/customer-success
+finance.spineworkspace.ai          → /solutions/finance
+product-engineering.spineworkspace.ai → /solutions/product-engineering
+…                                 → matching public solution page
+```
+
+Add every hostname listed in `apps/marketing/lib/solution-taxonomy.ts` to the
+marketing Vercel project and configure its DNS record before release. Do not
+add `brandstore`, `book-of-records`, or `orgmemory`: those are internal-only
+operational concepts, not public marketing pages.
+
+### App Subdomain: `app.spineworkspace.ai`
+
+Route to the **web** project:
+
+```
+app.spineworkspace.ai → spineworkspace-live-web
+```
+
+### Portfolio Subdomain: `portfolio.spineworkspace.ai`
+
+Route to the **portfolio** project:
+
+```
+portfolio.spineworkspace.ai → spineworkspace-live-portfolio
+```
+
+## Canonical Connector Ownership
+
+Each service maintains a single canonical connection via Spine:
+
+- **Platform web app** (`spineworkspace-live-web`): identity authority, Gateway contracts, workspace discovery
+- **Marketing** (`spineworkspace-live-marketing`): public site, read-only connectors, platform link-outs
+- **Portfolio** (`spineworkspace-live-portfolio`): standalone showcase, no Spine integration
+
+User sign-in flow:
+
+1. Sign in via marketing or app subdomain
+2. Session credential issued by platform/web (`POST /api/v1/auth/session`)
+3. Shared `iw_session` cookie honored across all subdomains (domain: `.spineworkspace.ai`)
+4. Connectors (Vercel, Railway, Cloudflare) communicate through platform only — never directly to marketing or portfolio
+
+## Troubleshooting
+
+### Marketing Previews Canceled
+
+**Root cause**: `git.deploymentEnabled: false` in `apps/marketing/vercel.json`
+
+**Fix**: Set to `true` (already applied in this branch)
+
+### New Project Deployments Fail
+
+1. Verify root directory in Vercel settings (e.g., `apps/web` not `.`)
+2. Check environment variables are synced from team scope
+3. Confirm `NEXT_PUBLIC_*` vars match root `package.json` env.d.ts exports
+
+### Domain Routing Not Working
+
+1. Add DNS CNAME records pointing subdomains to Vercel:
+   - `app.spineworkspace.ai` → `cname.vercel-dns.com.`
+   - `portfolio.spineworkspace.ai` → `cname.vercel-dns.com.`
+2. Verify custom domain in each Vercel project's settings
+3. Check Vercel project links are correct (right root directory, right Git branch)
+
+## References
+
+- [Vercel Monorepo Support](https://vercel.com/docs/concepts/monorepos/monorepos-and-root-directory)
+- [Vercel Environment Variables](https://vercel.com/docs/build-output-api/v3/concepts/environment-variables)
+- [Vercel Custom Domains](https://vercel.com/docs/concepts/projects/domains)

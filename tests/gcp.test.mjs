@@ -73,7 +73,11 @@ test('13 December 2026 decisions supersede Google-Cloud-primary and Bitbucket au
   const hybrid = register.decisions.find(decision => decision.id === 'hybrid-runtime-allocation')
   assert.equal(hybrid.status, 'superseded')
   assert.equal(hybrid.supersededBy, 'cloudflare-first-runtime')
-  for (const id of ['cloudflare-first-runtime', 'github-release-authority', 'three-application-topology', 'data-plane-split']) {
+  for (const id of ['cloudflare-first-runtime', 'github-release-authority', 'data-plane-split']) {
     assert(register.decisions.some(decision => decision.id === id && decision.status === 'accepted'), id)
   }
+  const previousTopology = register.decisions.find(decision => decision.id === 'three-application-topology')
+  assert.equal(previousTopology.status, 'superseded')
+  assert.equal(previousTopology.supersededBy, 'marketing-platform-workspace-journey')
+  assert(register.decisions.some(decision => decision.id === 'marketing-platform-workspace-journey' && decision.status === 'accepted'))
 })

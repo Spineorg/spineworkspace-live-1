@@ -28,7 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 COPY . .
-RUN npm install -g @moonshot-ai/kimi-code@2.10.0
+RUN npm install -g @moonshot-ai/kimi-code@2.10.1
 
 RUN corepack enable \
     && npx --yes pnpm@9.15.9 install --ignore-scripts \
