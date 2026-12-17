@@ -28,6 +28,8 @@ services:
       dockerfile: infra/docker/Dockerfile.static
       args:
         APP_DIR: apps/marketing
+        VITE_PLATFORM_APP_URL: ${VITE_PLATFORM_APP_URL:-}
+        VITE_WORKSPACE_APP_URL: ${VITE_WORKSPACE_APP_URL:-}
     ports: ["8080:80"]
   workbench:
     build:
@@ -35,6 +37,8 @@ services:
       dockerfile: infra/docker/Dockerfile.static
       args:
         APP_DIR: packages/workbench-ui
+        VITE_PLATFORM_API_URL: ${VITE_PLATFORM_API_URL:-}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
     ports: ["8081:80"]
   platform:
     build:
@@ -48,6 +52,13 @@ services:
       NODE_ENV: production
       PORT: 3000
       SPINE_GATEWAY_URL: ${SPINE_GATEWAY_URL:?required}
+      GATEWAY_HEALTH_URL: ${GATEWAY_HEALTH_URL:-}
+      DATABASE_URL: ${DATABASE_URL:?required}
+      ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
+      ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-}
+      ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
+      WORKBENCH_ORIGINS: ${WORKBENCH_ORIGINS:-}
+      SERVICE_MANAGEMENT_GATEWAY_URL: ${SERVICE_MANAGEMENT_GATEWAY_URL:-}
       GOVERNED_EXECUTION_PERSISTENCE: auto
     ports: ["3000:3000"]
   gateway:
@@ -60,6 +71,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4101
+      UPSTREAM_GATEWAY_URL: ${UPSTREAM_GATEWAY_URL:-}
   one-auth:
     build:
       context: ../..
@@ -104,7 +116,7 @@ services:
       CUSTOMER_ZERO_PREVIEW: 0
       SPINE_FABRIC_DATABASE_URL: ${SPINE_FABRIC_DATABASE_URL:-}
       DATABASE_URL: ${DATABASE_URL:?required}
-      SPINE_FABRIC_DATABASE_ENGINE: ${SPINE_FABRIC_DATABASE_ENGINE:-mysql}
+      SPINE_FABRIC_DATABASE_ENGINE: ${SPINE_FABRIC_DATABASE_ENGINE:-postgres}
       ONE_AUTH_JWKS_URL: ${ONE_AUTH_JWKS_URL:-}
       ONE_AUTH_ISSUER: ${ONE_AUTH_ISSUER:-https://auth.spineworkspace.com}
       ONE_AUTH_AUDIENCE: ${ONE_AUTH_AUDIENCE:-spine-runtime}
