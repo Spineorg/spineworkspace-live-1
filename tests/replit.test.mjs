@@ -15,8 +15,9 @@ const marketingRequire = createRequire(join(root, 'apps/marketing/package.json')
 const marketingReact = marketingRequire('react')
 const { renderToStaticMarkup } = marketingRequire('react-dom/server')
 const { MemoryRouter } = marketingRequire('react-router')
-const reactPlugin = marketingRequire('@vitejs/plugin-react')
-const { createServer, preview } = marketingRequire('vite')
+const reactPlugin = marketingRequire('@vitejs/plugin-react').default
+const { build, createServer, preview } = marketingRequire('vite')
+const { runReplitDeployCheck: checkReplitDeployment } = await import('../tools/replit-deploy-check.mjs')
 const bindingPath = join(root, 'apps/platform/contracts/marketplace-bindings')
 const sha256 = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
 const readSnapshot = (directory, filename) => JSON.parse(readFileSync(join(directory, filename), 'utf8'))
@@ -453,14 +454,49 @@ function runReplitDeployCheck(overrides = {}) {
   })
 }
 
-test('Replit deployment check validates production destinations without publishing', () => {
-  const result = runReplitDeployCheck()
-  assert.equal(result.status, 0, result.stderr)
-  const evidence = JSON.parse(result.stdout)
+test('Replit deployment check validates destinations embedded in the Marketing build', async t => {
+  const destinations = {
+    VITE_PLATFORM_APP_URL: 'https://platform.release.example.test/console',
+    VITE_WORKSPACE_APP_URL: 'https://workspace.release.example.test/home',
+  }
+  const previousEnv = Object.fromEntries(Object.keys(destinations).map(key => [key, process.env[key]]))
+  const directory = mkdtempSync(join(tmpdir(), 'spine-marketing-build-'))
+  const envDir = join(directory, 'env')
+  const marketingDistPath = join(directory, 'dist')
+  const rootPath = join(root)
+  t.after(() => {
+    rmSync(directory, { recursive: true, force: true })
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  for (const [key, value] of Object.entries(destinations)) process.env[key] = value
+  await build({
+    configFile: false,
+    root: join(root, 'apps/marketing'),
+    envDir,
+    plugins: [reactPlugin()],
+    resolve: { alias: { '@': join(root, 'apps/marketing/src') } },
+    publicDir: false,
+    logLevel: 'silent',
+    build: { outDir: marketingDistPath, emptyOutDir: true },
+  })
+
+  const evidence = checkReplitDeployment({ rootPath, env: destinations, marketingDistPath })
   assert.equal(evidence.state, 'configuration_validated')
   assert.equal(evidence.externalPorts, 1)
   assert.equal(evidence.deploymentComplete, false)
   assert.equal(evidence.reconciled, false)
+
+  assert.throws(
+    () => checkReplitDeployment({
+      rootPath,
+      env: { ...destinations, VITE_WORKSPACE_APP_URL: 'https://workspace.other-release.example.test/' },
+      marketingDistPath,
+    }),
+    /Marketing production assets do not contain the release destination for VITE_WORKSPACE_APP_URL/,
+  )
 })
 
 test('Replit deployment check rejects missing, malformed, and non-HTTPS production destinations', () => {
