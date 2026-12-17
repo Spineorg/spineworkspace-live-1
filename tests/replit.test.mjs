@@ -295,7 +295,7 @@ test('production builds keep nested assets and direct routes under each preview 
 
 const configuredPreviewOrigin = process.env.SPINE_PREVIEW_ORIGIN?.trim().replace(/\/+$/, '')
 const previewOrigin = configuredPreviewOrigin || 'http://127.0.0.1:3000'
-async function assertViteWebSocketHandshake(basePath, get) {
+async function assertViteHotUpdate(basePath, cssPath, get) {
   const client = await get(`${basePath}@vite/client`)
   const source = await client.text()
   assert.match(source, /\[vite\] connecting/, `${basePath} should serve the Vite HMR client`)
@@ -307,30 +307,62 @@ async function assertViteWebSocketHandshake(basePath, get) {
   socketUrl.searchParams.set('token', token)
 
   const socket = new WebSocket(socketUrl, 'vite-hmr')
-  await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      socket.close()
-      reject(new Error(`${basePath} Vite HMR WebSocket handshake timed out`))
-    }, 5_000)
-    socket.addEventListener('open', () => {
-      clearTimeout(timeout)
-      try {
-        assert.equal(socket.protocol, 'vite-hmr', `${basePath} should complete the Vite HMR protocol handshake`)
+  const sourceFile = join(root, cssPath)
+  const originalSource = readFileSync(sourceFile, 'utf8')
+  const probe = `\n/* replit-hmr-probe:${process.pid}:${Date.now()} */\n`
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
         socket.close()
-        resolve()
-      } catch (error) {
+        reject(new Error(`${basePath} Vite HMR WebSocket handshake timed out`))
+      }, 5_000)
+      socket.addEventListener('open', () => {
+        clearTimeout(timeout)
+        try {
+          assert.equal(socket.protocol, 'vite-hmr', `${basePath} should complete the Vite HMR protocol handshake`)
+          resolve()
+        } catch (error) {
+          socket.close()
+          reject(error)
+        }
+      }, { once: true })
+      socket.addEventListener('error', () => {
+        clearTimeout(timeout)
+        reject(new Error(`${basePath} Vite HMR WebSocket handshake failed`))
+      }, { once: true })
+    })
+
+    const update = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
         socket.close()
-        reject(error)
-      }
-    }, { once: true })
-    socket.addEventListener('error', () => {
-      clearTimeout(timeout)
-      reject(new Error(`${basePath} Vite HMR WebSocket handshake failed`))
-    }, { once: true })
-  })
+        reject(new Error(`${basePath} did not deliver a Vite CSS hot-update message`))
+      }, 8_000)
+      socket.addEventListener('message', event => {
+        let payload
+        try {
+          payload = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (payload.type !== 'update') return
+        const changedModule = payload.updates?.find(item => item.path?.includes('index.css'))
+        if (!changedModule) return
+        clearTimeout(timeout)
+        resolve(changedModule)
+      })
+    })
+
+    writeFileSync(sourceFile, `${originalSource}${probe}`)
+    const changedModule = await update
+    assert.ok(['css-update', 'js-update'].includes(changedModule.type), `${basePath} should report a Vite module update`)
+    assert.ok(changedModule.path.includes('index.css'), `${basePath} should identify the changed CSS module`)
+  } finally {
+    writeFileSync(sourceFile, originalSource)
+    socket.close()
+  }
 }
 
-test('single-origin preview proxies preserve both app pages, module assets, and Platform health', { timeout: 15_000 }, async (t) => {
+test('single-origin preview proxies preserve both app pages, hot updates, and Platform health', { timeout: 35_000 }, async (t) => {
   let initialPlatformPage
   try {
     initialPlatformPage = await fetch(new URL('/__preview/platform/', `${previewOrigin}/`))
@@ -369,7 +401,13 @@ test('single-origin preview proxies preserve both app pages, module assets, and 
     const module = await get(modulePath)
     assert.match(module.headers.get('content-type') ?? '', /javascript/i, `${app} module should remain JavaScript`)
     assert.match(await module.text(), /\/src\/|from\s+["']/, `${app} module should contain transformed source`)
-    await assertViteWebSocketHandshake(basePath, get)
+    const css = await get(`${basePath}src/index.css`)
+    assert.match(css.headers.get('content-type') ?? '', /javascript/i, `${app} stylesheet should be served as Vite's transformed CSS module`)
+    await assertViteHotUpdate(
+      basePath,
+      app === 'Platform' ? 'apps/platform/src/index.css' : 'packages/workbench-ui/src/index.css',
+      get,
+    )
 
     const deepLink = `${basePath}${deepRoute}`
     const refreshedPage = await get(deepLink)
