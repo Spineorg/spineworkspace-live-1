@@ -32,16 +32,31 @@ jobs:
           npx --yes pnpm@9.15.9 install --ignore-scripts
           node --test tests/contracts.test.mjs
           npx --yes pnpm@9.15.9 build
+          npx --yes pnpm@9.15.9 --filter iw-spine-network build
           npx --yes pnpm@9.15.9 test
+          node tools/verify-packages.mjs
+          node --test tests/publish-packages.test.mjs
           node tools/release.mjs --check
+          node tools/deploy.mjs --check
+          node tools/sync-skills.mjs --check
           node tools/sbom.mjs
+      - name: Pack check public packages
+        run: |
+          for pkg in @spineworkspace/connector-contracts @spineworkspace/contracts @spineworkspace/projection-contracts @spineworkspace/gateway-sdk @spineworkspace/sdk iw-spine-network; do
+            npx --yes pnpm@9.15.9 --filter "$pkg" pack:check
+          done
+          rm -rf .npm-cache
       - name: Publish selected packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RUNTIME_PROFILE: ${{ inputs.profile }}
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            npx --yes pnpm@9.15.9 -r publish --access restricted --dry-run --no-git-checks
+            npx --yes pnpm@9.15.9 -r publish --dry-run --no-git-checks
           else
-            npx --yes pnpm@9.15.9 -r publish --access restricted --no-git-checks
+            if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+              echo "NPM_TOKEN secret is required when dry_run=false" >&2
+              exit 1
+            fi
+            npx --yes pnpm@9.15.9 -r publish --no-git-checks
           fi
