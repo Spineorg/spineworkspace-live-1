@@ -1,0 +1,65 @@
+name = "spineworkspace-marketplace-installation"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[services]]
+binding = "LOADER"
+service = "spineworkspace-loader"
+
+# D1 Database for marketplace installation state
+[env.dev]
+name = "spineworkspace-marketplace-installation-dev"
+vars = { ENVIRONMENT = "development" }
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "marketplace_installation_dev"
+database_id = "2982a5ef-9083-4ec4-8f65-6030f4b59c66"
+
+# Loader owns the initial hydration (creamy) extract that activate dispatches.
+[[env.dev.services]]
+binding = "LOADER"
+service = "spineworkspace-loader-staging"
+
+[env.test]
+name = "spineworkspace-marketplace-installation-test"
+vars = { ENVIRONMENT = "test" }
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "marketplace_installation_test"
+database_id = "cb6ca3e7-b708-4272-a171-bc1d7e56886a"
+
+[[env.test.services]]
+binding = "LOADER"
+service = "spineworkspace-loader-staging"
+
+[env.prod]
+name = "spineworkspace-marketplace-installation"
+vars = { ENVIRONMENT = "production" }
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.services]]
+binding = "LOADER"
+service = "spineworkspace-loader"

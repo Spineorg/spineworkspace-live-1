@@ -1,0 +1,13 @@
+-- E2E-01 fix 6: context:traces always empty.
+--
+-- context_fetch_runs.tenant_id REFERENCES tenants(tenant_id), but in the shared
+-- spine D1 the `tenants` table pre-dates 0001 (PRIMARY KEY id) and `tenant_id`
+-- was added later by ALTER TABLE without a UNIQUE constraint. SQLite requires
+-- an FK parent key to be PRIMARY KEY or UNIQUE, so every trace INSERT failed
+-- with "foreign key mismatch" (swallowed by recordTraceBestEffort) and the
+-- table stayed empty for every tenant.
+--
+-- Verified read-only on TEST (spineworkspace-spine-test, 2026-10-09):
+-- tenant_id is populated for every row, equals id, and has no duplicates.
+-- Index-only change; no data is modified.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_tenant_id_unique ON tenants (tenant_id);

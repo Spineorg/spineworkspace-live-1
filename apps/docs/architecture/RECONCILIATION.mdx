@@ -1,0 +1,125 @@
+---
+title: "Reconciliation"
+sidebarTitle: "Reconciliation"
+description: "How execution results are verified against intended outcomes — compare, classify, re-reconcile, close the loop."
+---
+
+Reconciliation closes the loop between execution and canonical truth. Execution is NOT completion. Reconciliation verifies that what was intended matches what actually happened.
+
+## Core Principle
+
+```text
+INTENDED + EXECUTION RESULT + ACTUAL SOURCE STATE
+        ↓
+RECONCILIATION
+```
+
+If state is unknown:
+
+```text
+STOP → RECONCILE → THEN decide whether retry is safe
+```
+
+**Rule:** Never blindly retry consequential operations.
+
+## Reconciliation States
+
+| State | Meaning | Action |
+|-------|---------|--------|
+| **Confirmed** | Execution matched intended outcome | Mark complete, update Spine |
+| **Failed** | Execution did not achieve intended outcome | Investigate, retry or escalate |
+| **Unknown** | Cannot determine actual state | Stop, reconcile, then decide |
+| **Divergent** | Actual state differs from intended | Investigate divergence, decide next |
+| **Partially Complete** | Some steps succeeded, some failed | Assess partial progress, decide next |
+| **Pending Reconciliation** | Awaiting source system confirmation | Wait, then reconcile |
+
+## Reconciliation Flow
+
+```text
+EXECUTION COMPLETE
+      ↓
+COMPARE INTENDED vs ACTUAL
+      ├── Source system state query
+      ├── Receipt analysis
+      ├── Entity version comparison
+      └── Evidence verification
+      ↓
+CLASSIFY RESULT
+      ├── Confirmed → Update Spine, close work
+      ├── Failed → Investigate, retry or escalate
+      ├── Unknown → STOP, reconcile first
+      ├── Divergent → Investigate divergence
+      └── Partial → Assess and decide
+      ↓
+UPDATE SPINE
+      ├── Entity state updated
+      ├── Timeline event emitted
+      ├── Evidence linked
+      └── Memory updated
+      ↓
+NOTIFY USER
+      ├── Outcome reported
+      ├── Evidence provided
+      └── Next work suggested
+```
+
+## Re-Reconciliation
+
+When initial reconciliation is inconclusive:
+
+```text
+RE-RECONCILIATION
+      ↓
+DEEPER SOURCE QUERY
+      ├── Query source system directly
+      ├── Compare entity versions
+      ├── Check execution receipts
+      └── Verify evidence chain
+      ↓
+CLASSIFY AGAIN
+      ↓
+DECIDE: RETRY / ESCALATE / CLOSE
+```
+
+**Rules:**
+- Re-reconciliation is bounded — do not loop infinitely
+- Each re-reconciliation attempt is recorded
+- Maximum re-reconciliation attempts are policy-defined
+- After maximum attempts, escalate to human
+
+## Reconciliation and Memory
+
+Reconciliation updates organizational memory:
+
+```text
+RECONCILED OUTCOME
+      ↓
+MEMORY UPDATE
+      ├── What worked
+      ├── What didn't work
+      ├── What was learned
+      └── What to do differently next time
+```
+
+This memory feeds future context assembly, enabling better work allocation and execution over time.
+
+## Reconciliation and the Product Loop
+
+Reconciliation completes the product loop:
+
+```text
+SOURCE → SPINE → BUSINESS CONTEXT → PROJECTION → WORKBENCH
+    ↓                                                    ↓
+TWIN → WORK ALLOCATION → GOVERNANCE → CAPABILITY → EXECUTION
+    ↓                                                    ↓
+SOURCE UPDATE ← RE-INGESTION ← RECONCILIATION ← RECEIPT
+    ↓
+UPDATED SPINE → KNOWLEDGE / CONTINUITY → NEXT WORK
+```
+
+## Related
+
+- [Execution Fabric](/architecture/EXECUTION_FABRIC) — what is being reconciled
+- [Spine Schema](/architecture/SPINE_SCHEMA) — what is updated after reconciliation
+- [Organizational Memory](/architecture/ORG_MEMORY_CANONICAL_MODEL) — what reconciliation teaches
+- [Work Graph](/architecture/WORK_GRAPH) — how reconciliation affects work state

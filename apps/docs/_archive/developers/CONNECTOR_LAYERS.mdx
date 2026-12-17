@@ -1,0 +1,348 @@
+# SpineWorkspace Connector Layers
+
+This document defines the five-layer connector model and what is published vs kept internal.
+
+---
+
+## Layer Overview
+
+````
+                   Connector Ecosystem
+                ```
+                Public Developer Surface
+                ┌──────────────────────────────────────────────────┐
+                │ @spineworkspace/sdk                                │
+                │ @spineworkspace/contracts                          │
+                │ @spineworkspace/types                              │
+                │ @spineworkspace/events                             │
+                │ @spineworkspace/capabilities                       │
+                │ @spineworkspace/projections                        │
+                │ @spineworkspace/platform-api                       │
+                │ @spineworkspace/spine-schema-provider              │
+                │ @spineworkspace/connectors                         │
+                │ @spineworkspace/connector-types                    │
+                │ @spineworkspace/connector-sdk (optional)           │
+                │ @spineworkspace/mcp-client                         │
+                └──────────────────────────────────────────────────┘
+                      │
+                      ▼
+┌──────────────────────────────────────────────────┐
+│ Connector Runtime (Platform)                     │
+│ OAuth / Sync / Webhooks / Scheduling / State      │
+└──────────────────────────────────────────────────┘
+                      │
+                      ▼
+┌──────────────────────────────────────────────────┐
+│ Individual Connector Implementations             │
+│ Salesforce / HubSpot / Slack / Gmail / Jira      │
+└──────────────────────────────────────────────────┘
+````
+
+---
+
+## Layer 1: Public Developer Surface
+
+**Purpose:** What external developers, Customer Zero, and partner apps consume.
+
+### 1.1 `@spineworkspace/connectors`
+
+**Status:** Publish to npm
+
+**Exports:**
+
+```ts
+registerConnector();
+listConnectors();
+getConnectorMetadata();
+validateConfiguration();
+createConnection();
+testConnection();
+```
+
+**Contents:**
+
+- Connector registry
+- Connector catalog
+- Connection lifecycle
+- OAuth flow initiation
+- Metadata and capability declarations
+
+**Does NOT contain:**
+
+- Provider-specific implementations
+- Sync logic
+- Webhook handlers
+- OAuth token storage
+
+---
+
+### 1.2 `@spineworkspace/connector-types`
+
+**Status:** Publish to npm
+
+**Exports:**
+
+```ts
+ConnectorManifest;
+ConnectorCapability;
+OAuthConfig;
+WebhookDefinition;
+SyncDefinition;
+EntityMapping;
+RateLimitPolicy;
+ConnectorStatus;
+```
+
+**Contents:**
+
+- Pure TypeScript types and interfaces
+- Zod schemas for validation
+- Constants and enums
+
+**Does NOT contain:**
+
+- Business logic
+- HTTP clients
+- Provider adapters
+
+---
+
+### 1.3 `@spineworkspace/connector-sdk` (optional)
+
+**Status:** Publish to npm
+
+**Purpose:** Enable external developers to build connectors.
+
+**Example:**
+
+```ts
+import { defineConnector } from "@spineworkspace/connector-sdk";
+
+export default defineConnector({
+  id: "my-crm",
+  name: "My CRM",
+  description: "Custom CRM integration",
+  version: "1.0.0",
+  auth: {
+    type: "oauth",
+    scopes: ["read:accounts", "write:contacts"],
+    authorizationUrl: "https://example.com/oauth/authorize",
+    tokenUrl: "https://example.com/oauth/token",
+  },
+  capabilities: [
+    { id: "crm.accounts.read", name: "Read Accounts", requires: ["read:accounts"] },
+    { id: "crm.contacts.write", name: "Write Contacts", requires: ["write:contacts"] },
+  ],
+  sync: {
+    frequency: "hourly",
+    entities: ["account", "contact"],
+    webhooks: true,
+  },
+  webhooks: {
+    events: ["account.created", "contact.updated"],
+    verification: "signature",
+  },
+  entities: {
+    account: {
+      fields: [
+        { name: "id", type: "string", primary: true },
+        { name: "name", type: "string" },
+        { name: "industry", type: "string" },
+      ],
+    },
+  },
+});
+```
+
+**Contents:**
+
+- `defineConnector()` helper
+- Validation utilities
+- Connector manifest builder
+- Lifecycle hooks
+
+---
+
+## Layer 2: Connector Runtime (Platform)
+
+**Status:** Do NOT publish to npm
+
+**Contents:**
+
+- `services/connector` — Connector manager
+- `services/connector-sync` — Sync engine
+- `services/connector-webhook` — Webhook ingestion
+- `services/oauth-service` — OAuth flow handler
+- `services/scheduler` — Sync scheduling
+
+**Deployment:**
+
+- Cloudflare Workers
+- Durable Objects for state
+- Queues for async processing
+
+**Consumers:**
+
+- Internal platform services only
+- Accessed via Gateway service bindings
+- Never imported by external packages
+
+---
+
+## Layer 3: Individual Connector Implementations
+
+**Status:** Deploy as Cloudflare Workers or include in connector-runtime
+
+**Option A: Independent packages (recommended)**
+
+```
+packages/connectors/salesforce/
+packages/connectors/hubspot/
+packages/connectors/slack/
+packages/connectors/gmail/
+packages/connectors/jira/
+```
+
+Each with its own:
+
+- `package.json` with independent version
+- `src/sync.ts` — data extraction
+- `src/transform.ts` — entity mapping
+- `src/webhooks.ts` — event handling
+- `src/oauth.ts` — provider-specific OAuth
+
+**Option B: Bundle everything**
+
+- Single `@spineworkspace/connectors` package
+- Not recommended for 30+ connectors
+
+---
+
+## Connector as Capability Provider
+
+Connectors should declare capabilities, not just APIs:
+
+```yaml
+connector: salesforce
+provides:
+  - crm.accounts.read
+  - crm.contacts.read
+  - crm.opportunities.read
+  - crm.tasks.write
+  - crm.notes.write
+```
+
+The platform resolves capabilities to connector implementations.
+
+```
+Customer Zero → SDK → Gateway → Capability Resolver → Connector Runtime → Salesforce
+```
+
+This means:
+
+- Customer Zero invokes `crm.accounts.read`
+- Platform routes to Salesforce connector
+- Salesforce connector can be swapped without changing Customer Zero
+
+---
+
+## Migration Guide
+
+### From `@spineworkspace/connector-contracts` to `@spineworkspace/connector-types`
+
+**Before:**
+
+```ts
+import { ConnectorConfig, SyncJob } from "@spineworkspace/connector-contracts";
+```
+
+**After:**
+
+```ts
+import { ConnectorConfig, SyncJob } from "@spineworkspace/connector-types";
+```
+
+### From `packages/projection-engine` to `@spineworkspace/projections`
+
+**Before:**
+
+```ts
+import { ProjectionEngine } from "@spineworkspace/projection-engine";
+```
+
+**After:**
+
+```ts
+import { ProjectionEngine, SharedWorkbench } from "@spineworkspace/projections";
+```
+
+Engine implementation stays private.
+
+---
+
+## Package Boundaries
+
+| Package                          | Contains                                 | Does NOT contain                           |
+| -------------------------------- | ---------------------------------------- | ------------------------------------------ |
+| `@spineworkspace/connectors`      | Registry, catalog, connection lifecycle  | Provider implementations, sync logic       |
+| `@spineworkspace/connector-types` | Types, schemas, constants                | Business logic, HTTP clients               |
+| `@spineworkspace/connector-sdk`   | `defineConnector()`, validation, builder | Runtime, deployment, OAuth service         |
+| `connector-runtime`              | OAuth, sync, webhooks, scheduler         | Public types (use `connector-types`)       |
+| `connector-salesforce`           | Salesforce sync, transform, webhooks     | Generic connector logic (use `connectors`) |
+
+---
+
+## Versioning Strategy
+
+- **Public packages:** Coordinated semver via Changesets
+- **Individual connectors:** Independent semver
+- **Services:** Deployed version, not npm version
+
+Example:
+
+```
+@spineworkspace/sdk                   2.1.0
+@spineworkspace/connectors            1.5.0
+@spineworkspace/connector-types       1.5.0
+@spineworkspace/connector-sdk         1.0.0
+@spineworkspace/connector-salesforce  1.4.2
+@spineworkspace/connector-hubspot     3.0.0
+@spineworkspace/connector-slack       2.7.1
+```
+
+---
+
+## Security Considerations
+
+- OAuth tokens never leave the Connector Runtime
+- Refresh tokens stored in Cloudflare KV (encrypted)
+- Webhook signatures verified at ingress
+- Rate limiting enforced per connector
+- Connector Runtime never exposes raw tokens to Gateway
+
+---
+
+## Future: Connector Marketplace
+
+When external developers publish connectors:
+
+```bash
+npm install @third-party/connector-notion
+```
+
+The platform validates:
+
+- Connector manifest
+- Capability declarations
+- Security review
+- Rate limits
+- Data handling
+
+Then registers it:
+
+```ts
+import { registerConnector } from "@spineworkspace/connectors";
+import notionConnector from "@third-party/connector-notion";
+
+registerConnector(notionConnector);
+```

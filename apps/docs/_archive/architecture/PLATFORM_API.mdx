@@ -1,0 +1,801 @@
+# SpineWorkspace Platform API — Full Reference
+
+## 🚀 Platform URLs
+
+**Production Gateway:** `https://gateway.spineworkspace.ai`
+
+**Test Gateway:** `https://gateway.test.spineworkspace.ai`
+
+Set the Gateway origin per environment. Clients must never call a worker or
+platform service directly; every request enters through the Gateway.
+
+**Base Path:** `/api/v1`
+
+---
+
+## 🔐 Authentication
+
+All authenticated endpoints require:
+
+```bash
+Authorization: Bearer YOUR_SPINEWORKSPACE_API_TOKEN
+x-tenant-id: YOUR_SPINEWORKSPACE_TENANT_ID
+x-user-id: your-user-id           # optional
+x-user-role: owner|admin|manager|member|viewer  # optional
+```
+
+### Auth Endpoints (Clerk)
+
+| Endpoint        | URL                                                               |
+| --------------- | ----------------------------------------------------------------- |
+| Sign In         | `https://accounts.spineworkspace.ai/sign-in`                       |
+| Sign Up         | `https://accounts.spineworkspace.ai/sign-up`                       |
+| OAuth Authorize | `https://spineworkspace.ai/clerk/oauth/authorize`                  |
+| OAuth Token     | `https://spineworkspace.ai/clerk/oauth/token`                      |
+| User Info       | `https://spineworkspace.ai/clerk/oauth/userinfo`                   |
+| Token Info      | `https://spineworkspace.ai/clerk/oauth/token_info`                 |
+| OpenID Config   | `https://spineworkspace.ai/clerk/.well-known/openid-configuration` |
+| Organization    | `https://accounts.spineworkspace.ai/organization`                  |
+| Create Org      | `https://accounts.spineworkspace.ai/create-organization`           |
+| OAuth Consent   | `https://accounts.spineworkspace.ai/oauth-consent`                 |
+
+### Get Token
+
+```bash
+# 1. Sign in via Clerk
+open "https://accounts.spineworkspace.ai/sign-in"
+
+# 2. After login, get token from OAuth flow
+export SPINEWORKSPACE_API_TOKEN="eyJhbGci..."
+export SPINEWORKSPACE_TENANT_ID="tenant_abc123"
+```
+
+---
+
+## 📋 All Endpoints by Category
+
+### Health & Status (No Auth Required)
+
+| Method | Endpoint        | Description                         | Response                                                 |
+| ------ | --------------- | ----------------------------------- | -------------------------------------------------------- |
+| `GET`  | `/health`       | Gateway health check                | `{"status":"ok","service":"gateway","ts":1784601533721}` |
+| `GET`  | `/health/ready` | Full readiness probe (all services) | `{"status":"ready","services":[...]}`                    |
+
+---
+
+### Platform Discovery (No Auth Required)
+
+These read-only, cacheable endpoints let packages, external frontends, and
+integration tooling discover the public contract before a user signs in. They
+are safe for cross-origin reads and intentionally exclude worker bindings,
+direct service addresses, credentials, and tenant connection details.
+
+| Method | Endpoint                        | Description                                                            |
+| ------ | ------------------------------- | ---------------------------------------------------------------------- |
+| `GET`  | `/api/v1/platform`              | Platform API entry point and resource links                            |
+| `GET`  | `/api/v1/platform/packages`     | Public packages: SDK and canonical Spine schema                        |
+| `GET`  | `/api/v1/platform/services`     | Gateway-visible platform service contracts                             |
+| `GET`  | `/api/v1/platform/endpoints`    | Stable endpoint catalogue, authentication, and governance requirements |
+| `GET`  | `/api/v1/platform/openapi.json` | OpenAPI 3.1 description of the Gateway contract                        |
+
+```bash
+curl https://gateway.spineworkspace.ai/api/v1/platform/packages
+
+# → {"version":"spineworkspace-platform-catalog.v1","packages":[...]}
+```
+
+The service catalogue describes how to consume a service, not how to bypass the
+Gateway. In particular, capability plans remain immutable until an explicit
+approval, and no catalogue response contains a direct execution route.
+
+---
+
+### Workspace & Projection
+
+| Method | Endpoint                                         | Description                  | Response                                 |
+| ------ | ------------------------------------------------ | ---------------------------- | ---------------------------------------- |
+| `GET`  | `/api/v1/workspace/projection/:department`       | Full department workbench    | SharedWorkbench                          |
+| `GET`  | `/api/v1/workspace/entities?type=:type&limit=:n` | Entities filtered by type    | `{"entities":[...],"provenance":{}}`     |
+| `GET`  | `/api/v1/workspace/readiness`                    | Department readiness scores  | `{"overall_score":0.85,"buckets":[...]}` |
+| `GET`  | `/api/v1/workspace/metadata`                     | Workspace metadata           | `{"domains":[...],"connectors":[...]}`   |
+| `GET`  | `/api/v1/pipeline/entities`                      | Dashboard entities (limited) | `{"entities":[...],"provenance":{}}`     |
+
+**Department Codes:** `SALES`, `CUSTOMER_SUCCESS`, `MARKETING`, `PRODUCT_ENGINEERING`, `FINANCE`, `SERVICE`, `PROCUREMENT`, `BIZOPS`, `PERSONAL`, `REVOPS`
+
+**Entity Types:** `account`, `person`, `deal`, `task`, `signal`, `event`, `document`, `campaign`, `invoice`, `ticket`, `project`, `incident`, `vendor`, `contract`, `engagement`, `note`
+
+**Example Request:**
+
+```bash
+curl -H "Authorization: Bearer $SPINEWORKSPACE_API_TOKEN" \
+     -H "x-tenant-id: $SPINEWORKSPACE_TENANT_ID" \
+     "https://gateway.dev.spineworkspace.ai/api/v1/workspace/projection/SALES"
+```
+
+**Example Response:**
+
+```json
+{
+  "workspace_id": "ws_123",
+  "tenant_id": "tenant_456",
+  "department": "SALES",
+  "domain": "SALES",
+  "entities": {
+    "account": [
+      {
+        "id": "acc_001",
+        "entity_type": "account",
+        "name": "Acme Corp",
+        "status": "active",
+        "metadata": {"industry": "Technology", "ARR": 120000},
+        "source_tool": "salesforce",
+        "created_at": "2026-07-01T10:00:00Z",
+        "updated_at": "2026-07-21T14:30:00Z"
+      }
+    ],
+    "person": [...],
+    "deal": [...],
+    "task": [...]
+  },
+  "relationships": [
+    {"source": "acc_001", "target": "per_001", "type": "has_contact"}
+  ],
+  "signals": [
+    {"id": "sig_001", "severity": "info", "title": "New deal created", "timestamp": "2026-07-21T10:30:00Z"}
+  ],
+  "capabilities": [
+    {"name": "salesforce:read-accounts", "status": "active"}
+  ],
+  "governance": [
+    {"id": "gov_001", "decision": "approved", "capability": "salesforce:write-opportunities"}
+  ],
+  "readiness": {
+    "overall_score": 0.85,
+    "overall_state": "live",
+    "buckets": [
+      {"capability": "accounts", "state": "live", "score": 0.9, "coverage": 0.95}
+    ]
+  },
+  "provenance": {
+    "source": "spine",
+    "confidence": 0.95,
+    "last_sync": "2026-07-21T10:30:00Z"
+  },
+  "composed_at": "2026-07-21T10:30:00Z",
+  "composed_by": "projection-engine",
+  "projection_version": "1.0.0"
+}
+```
+
+---
+
+### Connectors
+
+Connectors are **tenant-level assets**. Once connected, all apps share the same connection.
+
+```
+                    Tenant
+
+                       │
+
+               Connector Registry
+
+                       │
+
+      Salesforce (Connected)
+      Slack (Connected)
+      Gmail (Connected)
+      GitHub (Connected)
+
+           │           │          │
+
+     Customer Zero   Marketplace   Admin
+           │           │          │
+           └───────────┼──────────┘
+                       │
+                 Same Connections
+```
+
+**Connector ownership:**
+
+```
+Tenant
+    ├── Connector
+    │     id
+    │     provider
+    │     auth
+    │     scopes
+    │     status
+    │     owner
+    │     permissions
+```
+
+**What's shared at tenant level:**
+
+- OAuth tokens
+- Refresh tokens
+- Webhooks
+- Sync cursors
+- Provider schemas
+- Field mappings
+- Connector configuration
+
+**What's frontend-specific:**
+
+- UI preferences (layout, recent views, local state)
+
+| Method | Endpoint                                      | Description                   | Response                                           |
+| ------ | --------------------------------------------- | ----------------------------- | -------------------------------------------------- |
+| `GET`  | `/api/v1/workspace/connectors`                | List installed connectors     | `{"connectors":[...]}`                             |
+| `GET`  | `/api/v1/workspace/connectors/catalog`        | Full connector catalog (100+) | `{"connectors":[...],"domain":"SALES","total":45}` |
+| `POST` | `/api/v1/workspace/connectors/nango-session`  | Create sync session           | `{"session_id":"...","status":"active"}`           |
+| `POST` | `/api/v1/workspace/connectors/:id/disconnect` | Disconnect connector          | `{"success":true}`                                 |
+| `POST` | `/api/v1/workspace/register-connector`        | Register new connector        | `{"success":true,"connector_id":"..."}`            |
+
+**Flow Types:**
+
+- `A` — OAuth (Nango-managed)
+- `B` — API Key
+- `C` — AI Provider
+
+**Example Request — Register Connector:**
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $SPINEWORKSPACE_API_TOKEN" \
+  -H "x-tenant-id: $SPINEWORKSPACE_TENANT_ID" \
+  -H "Content-Type: application/json" \
+  -d '{"provider":"salesforce","flowType":"A"}' \
+  "https://gateway.dev.spineworkspace.ai/api/v1/workspace/register-connector"
+```
+
+**Example Response — Catalog:**
+
+```json
+{
+  "connectors": [
+    {
+      "id": "salesforce",
+      "name": "Salesforce",
+      "category": "crm",
+      "flowType": "A",
+      "connectionMethod": "nango",
+      "status": "available",
+      "capabilities": {
+        "auth": true,
+        "webhook": true,
+        "mcp": ["mcp:tools", "mcp:resources"]
+      },
+      "departments": ["SALES", "CUSTOMER_SUCCESS"],
+      "industries": ["technology", "saas"],
+      "mcpTools": ["sf_accounts", "sf_contacts", "sf_opportunities"],
+      "supportedEntities": ["account", "person", "deal"],
+      "authType": "oauth"
+    },
+    {
+      "id": "hubspot",
+      "name": "HubSpot",
+      "category": "crm",
+      "flowType": "A",
+      "connectionMethod": "nango",
+      "status": "available",
+      "capabilities": {"auth": true, "webhook": true, "mcp": []},
+      "departments": ["SALES", "MARKETING"],
+      "industries": ["technology", "saas", "ecommerce"],
+      "mcpTools": [],
+      "supportedEntities": ["account", "person", "deal"],
+      "authType": "oauth"
+    }
+  ],
+  "domain": "SALES",
+  "total": 45,
+  "catalogSize": 100,
+  "source": "spineworkspace-connectors",
+  "accelerators": [...]
+}
+```
+
+---
+
+### Integrations
+
+| Method   | Endpoint                                   | Description                 | Request Body | Response                                 |
+| -------- | ------------------------------------------ | --------------------------- | ------------ | ---------------------------------------- |
+| `GET`    | `/api/v1/integrations`                     | List connected integrations | -            | `[{id, provider, status, ...}]`          |
+| `GET`    | `/api/v1/integrations/:provider`           | Connection status           | -            | `{id, provider, status, last_sync, ...}` |
+| `POST`   | `/api/v1/integrations/:provider/authorize` | Start OAuth flow            | -            | `{auth_url, state}`                      |
+| `DELETE` | `/api/v1/integrations/:provider`           | Disconnect integration      | -            | `{success: true}`                        |
+| `GET`    | `/api/v1/integrations/callback`            | OAuth callback (public)     | -            | Redirect to app                          |
+
+**Example Request — Start OAuth:**
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $SPINEWORKSPACE_API_TOKEN" \
+  -H "x-tenant-id: $SPINEWORKSPACE_TENANT_ID" \
+  "https://gateway.dev.spineworkspace.ai/api/v1/integrations/salesforce/authorize"
+```
+
+**Example Response:**
+
+```json
+{
+  "auth_url": "https://connect.nango.dev/oauth/authorize?...",
+  "state": "iw_state_abc123"
+}
+```
+
+**Example Response — List Integrations:**
+
+```json
+[
+  {
+    "id": "conn_abc123",
+    "provider": "salesforce",
+    "status": "active",
+    "last_sync": "2026-07-21T10:30:00Z",
+    "entities_synced": 1250,
+    "health": "healthy"
+  },
+  {
+    "id": "conn_def456",
+    "provider": "hubspot",
+    "status": "active",
+    "last_sync": "2026-07-21T10:25:00Z",
+    "entities_synced": 890,
+    "health": "healthy"
+  }
+]
+```
+
+---
+
+### Capabilities
+
+| Method | Endpoint                                         | Description                                               | Request Body               | Response                                    |
+| ------ | ------------------------------------------------ | --------------------------------------------------------- | -------------------------- | ------------------------------------------- |
+| `POST` | `/api/v1/workbench/capabilities/resolve`         | Resolve the server-owned, active capability manifest      | -                          | `{activeContext, capabilities}`             |
+| `POST` | `/api/v1/workbench/capabilities/:id/invoke`      | Prepare an immutable capability plan                      | `{input}`                  | `{status:"pending_approval", plan}`         |
+| `POST` | `/api/v1/workbench/capability-plans/:id/approve` | Explicitly approve and execute the reviewed plan          | `{confirmation:"approve"}` | `{status:"executed", planId, result}`       |
+| `GET`  | `/api/v1/workbench/connected-ecosystem`          | Read active governed capabilities and connection evidence | -                          | `{routes, integrations, activeWorkContext}` |
+
+The Gateway derives identity and tenant scope from the authenticated session.
+The caller cannot provide a provider URL, connection ID, or direct execute
+instruction.
+
+**Example Request — Prepare a Capability Plan:**
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer $SPINEWORKSPACE_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"input":{"channel":"#revenue","text":"Renewal review is ready."}}' \
+  "https://gateway.test.spineworkspace.ai/api/v1/workbench/capabilities/slack.message.send/invoke"
+```
+
+**Example Response:**
+
+```json
+{
+  "status": "pending_approval",
+  "plan": {
+    "id": "wcp_123",
+    "capabilityId": "slack.message.send",
+    "provider": "slack",
+    "risk": "medium",
+    "review": { "channel": "#revenue", "text": "Renewal review is ready." }
+  }
+}
+```
+
+---
+
+### Cognitive & Intelligence
+
+| Method | Endpoint                     | Description           | Request Body       | Response                |
+| ------ | ---------------------------- | --------------------- | ------------------ | ----------------------- |
+| `POST` | `/api/v1/brainstorm`         | AI brainstorm session | `{query, context}` | `{insights:[...]}`      |
+| `POST` | `/api/v1/cognitive/twin`     | Twin reasoning        | `{query, context}` | `{response, reasoning}` |
+| `GET`  | `/api/v1/cognitive/insights` | Get insights          | -                  | `{insights:[...]}`      |
+
+---
+
+### Twin & Proposals
+
+| Method | Endpoint                           | Description           | Request Body          | Response               |
+| ------ | ---------------------------------- | --------------------- | --------------------- | ---------------------- |
+| `POST` | `/api/v1/twin/handoff`             | Twin handoff to human | `{proposal, context}` | `{handoff_id, status}` |
+| `POST` | `/api/v1/twin/handoff/:id/approve` | Approve twin action   | `{reason}`            | `{success, decision}`  |
+| `POST` | `/api/v1/twin/handoff/:id/reject`  | Reject twin action    | `{reason}`            | `{success, decision}`  |
+
+---
+
+### MCP (Model Context Protocol)
+
+| Method | Endpoint             | Description          | Response                 |
+| ------ | -------------------- | -------------------- | ------------------------ |
+| `GET`  | `/tools`             | List available tools | `{tools:[...]}`          |
+| `POST` | `/tools/invoke`      | Invoke a tool        | `{result}`               |
+| `GET`  | `/mcp`               | MCP server info      | `{name, version, tools}` |
+| `GET`  | `/sessions`          | Active sessions      | `{sessions:[...]}`       |
+| `GET`  | `/config/mcp-server` | MCP server config    | `{config}`               |
+| `GET`  | `/v1/mcp/*`          | MCP endpoints        | -                        |
+
+---
+
+### Continuity Bridge
+
+| Method | Endpoint                      | Description                 |
+| ------ | ----------------------------- | --------------------------- |
+| `*`    | `/api/v1/continuity-bridge/*` | Continuity state management |
+
+---
+
+### Webhooks (Inbound)
+
+| Method | Endpoint             | Auth      | Description              |
+| ------ | -------------------- | --------- | ------------------------ |
+| `POST` | `/webhooks/stripe`   | Signature | Stripe webhooks          |
+| `POST` | `/webhooks/razorpay` | Signature | Razorpay webhooks        |
+| `POST` | `/webhooks/hubspot`  | Signature | HubSpot webhooks         |
+| `POST` | `/webhooks/slack`    | Signature | Slack events             |
+| `POST` | `/webhooks/github`   | Signature | GitHub webhooks          |
+| `POST` | `/webhooks/billing`  | Signature | Generic billing webhooks |
+
+**Webhook Event Types:**
+
+- `contact.created`, `contact.updated`
+- `deal.created`, `deal.updated`
+- `sync.completed`
+- `ai.insight.generated`
+- `billing.subscription.changed`, `billing.payment.failed`
+
+---
+
+### Public (No Auth)
+
+| Method | Endpoint                    | Description             | Request Body             | Response          |
+| ------ | --------------------------- | ----------------------- | ------------------------ | ----------------- |
+| `POST` | `/api/v1/public/contact`    | Contact form submission | `{name, email, message}` | `{success: true}` |
+| `POST` | `/api/v1/public/newsletter` | Newsletter signup       | `{email}`                | `{success: true}` |
+
+---
+
+### Metrics
+
+| Method | Endpoint           | Auth | Description                         | Response                                           |
+| ------ | ------------------ | ---- | ----------------------------------- | -------------------------------------------------- |
+| `GET`  | `/metrics/signals` | Yes  | Signal metrics and pipeline latency | `{recent_signals, hitl_pending, pipeline_latency}` |
+
+---
+
+## 📊 Entity Shapes
+
+### SpineEntity
+
+```json
+{
+  "id": "string",
+  "entity_type": "account|person|deal|task|signal|event|document|campaign|invoice|ticket|project|incident|vendor|contract|engagement|note",
+  "name": "string",
+  "status": "string",
+  "metadata": {},
+  "source_tool": "string",
+  "source_id": "string",
+  "tenant_id": "string",
+  "created_at": "ISO8601",
+  "updated_at": "ISO8601",
+  "provenance": {
+    "source_tool_id": "string",
+    "source_tool_name": "string",
+    "raw_id": "string",
+    "synced_at": "ISO8601",
+    "confidence": 0.95
+  }
+}
+```
+
+### SharedWorkbench
+
+```json
+{
+  "workspace_id": "string",
+  "tenant_id": "string",
+  "department": "string",
+  "domain": "string",
+  "user": {
+    "id": "string",
+    "name": "string",
+    "role": "string"
+  },
+  "entities": {
+    "account": [SpineEntity],
+    "person": [SpineEntity],
+    "deal": [SpineEntity],
+    "task": [SpineEntity],
+    "signal": [SpineEntity],
+    "event": [SpineEntity],
+    "document": [SpineEntity]
+  },
+  "relationships": [
+    {
+      "source": "string",
+      "target": "string",
+      "type": "string",
+      "metadata": {}
+    }
+  ],
+  "timeline": [
+    {
+      "id": "string",
+      "type": "string",
+      "title": "string",
+      "timestamp": "ISO8601"
+    }
+  ],
+  "memory": [
+    {
+      "id": "string",
+      "type": "string",
+      "content": {},
+      "tags": ["string"]
+    }
+  ],
+  "knowledge": {
+    "topic_summaries": [],
+    "learnings": [],
+    "conversations": []
+  },
+  "signals": [
+    {
+      "id": "string",
+      "severity": "info|warning|critical",
+      "title": "string",
+      "timestamp": "ISO8601"
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "string",
+      "status": "active|inactive|error",
+      "last_sync": "ISO8601"
+    }
+  ],
+  "governance": [
+    {
+      "id": "string",
+      "decision": "approved|rejected|pending",
+      "capability": "string"
+    }
+  ],
+  "readiness": {
+    "overall_score": 0.85,
+    "overall_state": "live|seeded|empty",
+    "buckets": [
+      {
+        "capability": "string",
+        "state": "live|seeded|empty",
+        "score": 0.9,
+        "coverage": 0.95
+      }
+    ]
+  },
+  "actions": [],
+  "twinContext": {},
+  "provenance": {
+    "source": "spine",
+    "confidence": 0.95,
+    "last_sync": "ISO8601"
+  },
+  "composed_at": "ISO8601",
+  "composed_by": "projection-engine",
+  "projection_version": "1.0.0"
+}
+```
+
+### Connector
+
+```json
+{
+  "id": "string",
+  "name": "string",
+  "category": "crm|marketing|communication|project_management|productivity|analytics|finance|support|ecommerce|ai",
+  "flowType": "A|B|C",
+  "connectionMethod": "nango|api_wrapper|ai_provider",
+  "status": "available|connected|error",
+  "capabilities": {
+    "auth": true,
+    "webhook": true,
+    "mcp": ["mcp:tools", "mcp:resources"]
+  },
+  "departments": ["SALES", "MARKETING"],
+  "industries": ["technology", "saas"],
+  "mcpTools": ["sf_accounts", "sf_contacts"],
+  "supportedEntities": ["account", "person", "deal"],
+  "authType": "oauth|api_key|none"
+}
+```
+
+### Capability
+
+```json
+{
+  "name": "string",
+  "description": "string",
+  "min_tier": "free|pro|enterprise",
+  "channel": "sync|async|webhook"
+}
+```
+
+---
+
+## ⏱️ Rate Limits
+
+| Category     | Limit        | Window   |
+| ------------ | ------------ | -------- |
+| General API  | 100 requests | 1 minute |
+| AI/Cognitive | 10 requests  | 1 minute |
+
+**Headers:**
+
+```
+X-RateLimit-Limit: 100
+X-RateLimit-Remaining: 95
+X-RateLimit-Reset: 1721580060
+```
+
+---
+
+## 🔄 Common Patterns
+
+### Making a Request
+
+```bash
+curl -X GET \
+  https://gateway.dev.spineworkspace.ai/api/v1/workspace/projection/SALES \
+  -H "Authorization: Bearer $SPINEWORKSPACE_API_TOKEN" \
+  -H "x-tenant-id: $SPINEWORKSPACE_TENANT_ID"
+```
+
+### With JSON Body
+
+```bash
+curl -X POST \
+  https://gateway.test.spineworkspace.ai/api/v1/workbench/capabilities/resolve \
+  -H "Authorization: Bearer $SPINEWORKSPACE_API_TOKEN" \
+  -H "Content-Type: application/json"
+```
+
+### With Query Parameters
+
+```bash
+curl -X GET \
+  "https://gateway.dev.spineworkspace.ai/api/v1/workspace/entities?type=deal&limit=20" \
+  -H "Authorization: Bearer $SPINEWORKSPACE_API_TOKEN" \
+  -H "x-tenant-id: $SPINEWORKSPACE_TENANT_ID"
+```
+
+---
+
+## 📊 Response Format
+
+### Success (2xx)
+
+```json
+{
+  "status": "success",
+  "data": {
+    /* response data */
+  }
+}
+```
+
+### Error (4xx/5xx)
+
+```json
+{
+  "error": "Error message",
+  "code": "ERROR_CODE",
+  "status": 400,
+  "details": {
+    /* optional details */
+  }
+}
+```
+
+---
+
+## 🚨 Error Codes
+
+| Code                  | Status | Meaning                  |
+| --------------------- | ------ | ------------------------ |
+| `Unauthorized`        | 401    | Missing or invalid JWT   |
+| `Forbidden`           | 403    | Insufficient permissions |
+| `Not Found`           | 404    | Resource not found       |
+| `Rate Limit Exceeded` | 429    | Too many requests        |
+| `Service Unavailable` | 503    | Downstream service down  |
+
+---
+
+## 🔌 Connector Categories
+
+| Category           | Connectors                                                       |
+| ------------------ | ---------------------------------------------------------------- |
+| CRM                | Salesforce, HubSpot, Pipedrive, Zoho CRM, Freshsales, Close      |
+| Marketing          | Mailchimp, Marketo, SendGrid, Segment, Braze, Customer.io        |
+| Communication      | Slack, Discord, Microsoft Teams, Gmail, Outlook, Zoom, Twilio    |
+| Project Management | Jira, GitHub, GitLab, Linear, Asana, Bitbucket                   |
+| Productivity       | Notion, Google Sheets, Google Drive, Airtable, Dropbox, OneDrive |
+| Analytics          | Mixpanel, Amplitude, Heap, Google Analytics, Tableau, Metabase   |
+| Finance            | Stripe, Razorpay, QuickBooks, Xero, Chargebee, Paddle            |
+| Support            | Zendesk, Freshdesk, Intercom, Help Scout, Kustomer, Front        |
+| E-commerce         | Shopify, WooCommerce, BigCommerce                                |
+| AI/LLM             | OpenAI, Anthropic, Cohere, Perplexity                            |
+
+---
+
+## 🛠️ Integration Sources
+
+| Source          | Description           |
+| --------------- | --------------------- |
+| `salesforce`    | Salesforce CRM        |
+| `hubspot`       | HubSpot CRM           |
+| `slack`         | Slack workspace       |
+| `github`        | GitHub repositories   |
+| `notion`        | Notion databases      |
+| `jira`          | Jira projects         |
+| `stripe`        | Stripe payments       |
+| `google-sheets` | Google Sheets         |
+| `gmail`         | Gmail inbox           |
+| `quickbooks`    | QuickBooks accounting |
+
+---
+
+## 📚 SDK
+
+```bash
+npm install @spineworkspace/sdk
+```
+
+```typescript
+import { createPlatformClient } from "@spineworkspace/sdk";
+
+const platform = createPlatformClient({
+  baseUrl: "https://gateway.spineworkspace.ai",
+  getAccessToken: () => getSessionToken(),
+});
+
+// No session is needed to discover the public integration contract.
+const { packages } = await platform.platform.packages();
+const { services } = await platform.platform.services();
+const openApi = await platform.platform.openApi();
+
+const manifest = await platform.capability.resolve();
+
+const prepared = await platform.capability.prepare("slack.message.send", {
+  channel: "#revenue",
+  text: "Renewal review is ready.",
+});
+
+// Invoke only after the user reviews the immutable plan.
+await platform.capability.approve(prepared.plan.id);
+```
+
+---
+
+## 🎯 Get Started
+
+1. **Discover the contract** — `GET /api/v1/platform` or use `platform.platform.catalogue()`.
+2. **Get credentials** — Sign in via Clerk at `https://accounts.spineworkspace.ai/sign-in`.
+3. **Set environment variables** — `SPINEWORKSPACE_API_TOKEN` and `SPINEWORKSPACE_TENANT_ID`.
+4. **Verify access** — `GET /health`.
+5. **Explore connectors** — `GET /api/v1/workspace/connectors/catalog`.
+6. **Connect a source** — `POST /api/v1/workspace/register-connector`.
+7. **Read workbench** — `GET /api/v1/workspace/projection/SALES`.
+8. **Resolve → prepare → approve** — use the governed Workbench capability endpoints above.
+
+---
+
+**Platform Status:** Release candidate — test deployment and npm publication are gated by environment validation and registry authentication.
+**Gateway (test):** `https://gateway.test.spineworkspace.ai`
+**Last Updated:** July 22, 2026
