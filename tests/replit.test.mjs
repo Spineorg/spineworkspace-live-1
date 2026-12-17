@@ -242,14 +242,38 @@ test('Replit documentation and project Skill cover the living-memory workflow', 
   assert(skill.includes('Workbench displays the new connector'))
 })
 
-test('Replit deployment check validates the prepared bundle without publishing', () => {
-  const result = spawnSync(process.execPath, ['tools/replit-deploy-check.mjs'], { cwd: root, encoding: 'utf8' })
+function runReplitDeployCheck(overrides = {}) {
+  return spawnSync(process.execPath, ['tools/replit-deploy-check.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      VITE_PLATFORM_APP_URL: 'https://platform.example.test/',
+      VITE_WORKSPACE_APP_URL: 'https://workspace.example.test/',
+      ...overrides,
+    },
+  })
+}
+
+test('Replit deployment check validates production destinations without publishing', () => {
+  const result = runReplitDeployCheck()
   assert.equal(result.status, 0, result.stderr)
   const evidence = JSON.parse(result.stdout)
   assert.equal(evidence.state, 'configuration_validated')
   assert.equal(evidence.externalPorts, 1)
   assert.equal(evidence.deploymentComplete, false)
   assert.equal(evidence.reconciled, false)
+})
+
+test('Replit deployment check rejects missing, malformed, and non-HTTPS production destinations', () => {
+  for (const key of ['VITE_PLATFORM_APP_URL', 'VITE_WORKSPACE_APP_URL']) {
+    for (const value of [undefined, '', 'not a URL', 'http://insecure.example.test/']) {
+      const result = runReplitDeployCheck({ [key]: value })
+      assert.notEqual(result.status, 0, `${key} should reject ${JSON.stringify(value)}`)
+      assert.match(result.stderr, new RegExp(key))
+      assert.match(result.stderr, value === undefined || value === '' ? /Missing production app destination/ : /valid HTTPS URL/)
+    }
+  }
 })
 
 test('living-memory schema and Workbench client use one projection contract', () => {

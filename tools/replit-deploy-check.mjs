@@ -10,5 +10,16 @@ for (const path of required) {
 }
 const config = read('.replit')
 const { externalPorts } = validateReplitConfig(config)
+for (const key of ['VITE_PLATFORM_APP_URL', 'VITE_WORKSPACE_APP_URL']) {
+  const value = process.env[key]?.trim()
+  if (!value) throw new Error(`Missing production app destination: ${key}`)
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error(`Production app destination must be a valid HTTPS URL: ${key}`)
+  }
+  if (url.protocol !== 'https:') throw new Error(`Production app destination must be a valid HTTPS URL: ${key}`)
+}
 if (!existsSync(join(root, 'apps/platform/dist/public/index.html'))) throw new Error('Platform production bundle is missing')
 console.log(JSON.stringify({ state: 'configuration_validated', externalPorts, productionMigration: 'approval_required', deploymentComplete: false, reconciled: false }, null, 2))
