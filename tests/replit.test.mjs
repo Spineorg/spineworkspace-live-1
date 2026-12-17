@@ -28,6 +28,38 @@ function updateTestPin(directory, ...filenames) {
   for (const filename of filenames) lock.files[filename] = sha256(readFileSync(join(directory, filename)))
   writeSnapshot(directory, 'snapshot-lock.json', lock)
 }
+async function withProductionAppLinks({ platformUrl, workspaceUrl }, verify) {
+  const env = {
+    VITE_PLATFORM_APP_URL: platformUrl,
+    VITE_WORKSPACE_APP_URL: workspaceUrl,
+  }
+  const previousEnv = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  const envDir = mkdtempSync(join(tmpdir(), 'spine-app-link-env-'))
+  let server
+  try {
+    for (const [key, value] of Object.entries(env)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    server = await createServer({
+      configFile: join(root, 'apps/marketing/vite.config.ts'),
+      root: join(root, 'apps/marketing'),
+      envDir,
+      server: { middlewareMode: true },
+      appType: 'custom',
+      define: { 'import.meta.env.DEV': 'false' },
+    })
+    const { getProductAppHref } = await server.ssrLoadModule('/src/data/app-entry-links.ts')
+    verify(getProductAppHref)
+  } finally {
+    if (server) await server.close()
+    rmSync(envDir, { recursive: true, force: true })
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+}
 
 test('Replit configuration rejects HTML responses before deployment preflight', () => {
   const config = read('.replit')
@@ -67,6 +99,38 @@ test('Marketing generates same-origin development destinations for Platform and 
   const { getProductAppHref } = await server.ssrLoadModule('/src/data/app-entry-links.ts')
   assert.equal(getProductAppHref('platform'), 'https://marketing.example.test/__preview/platform/#/login')
   assert.equal(getProductAppHref('workspace'), 'https://marketing.example.test/__preview/workspace/')
+})
+
+test('Marketing production links preserve valid HTTPS URLs and Platform login', async () => {
+  await withProductionAppLinks({
+    platformUrl: 'https://platform.example.test/console#/workspace',
+    workspaceUrl: 'https://workspace.example.test/home?from=marketing#overview',
+  }, getProductAppHref => {
+    assert.equal(getProductAppHref('platform'), 'https://platform.example.test/console#/workspace')
+    assert.equal(getProductAppHref('workspace'), 'https://workspace.example.test/home?from=marketing#overview')
+  })
+
+  await withProductionAppLinks({
+    platformUrl: 'https://platform.example.test/console',
+    workspaceUrl: 'https://workspace.example.test/',
+  }, getProductAppHref => {
+    assert.equal(getProductAppHref('platform'), 'https://platform.example.test/console#/login')
+  })
+})
+
+test('Marketing production links fail closed for missing, malformed, and non-HTTPS URLs', async () => {
+  for (const app of ['platform', 'workspace']) {
+    for (const invalidUrl of [undefined, '', 'not a URL', 'http://insecure.example.test/']) {
+      const urls = {
+        platformUrl: app === 'platform' ? invalidUrl : 'https://platform.example.test/',
+        workspaceUrl: app === 'workspace' ? invalidUrl : 'https://workspace.example.test/',
+      }
+      await withProductionAppLinks(urls, getProductAppHref => {
+        const label = invalidUrl === undefined ? 'a missing URL' : JSON.stringify(invalidUrl)
+        assert.equal(getProductAppHref(app), null, `${app} should reject ${label}`)
+      })
+    }
+  }
 })
 
 const configuredPreviewOrigin = process.env.SPINE_PREVIEW_ORIGIN?.trim().replace(/\/+$/, '')
