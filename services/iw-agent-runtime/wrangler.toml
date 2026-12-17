@@ -1,0 +1,262 @@
+name = "spineworkspace-agent-runtime"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-30"
+compatibility_flags = ["nodejs_compat"]
+
+# Agent tracing (Cloudflare agent-setup contract) + logs.
+# Full sampling while instrumentation is validated; lower once stable.
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[vars]
+ENVIRONMENT = "dev"
+LOG_LEVEL = "debug"
+DEFAULT_CHAT_MODEL = "openrouter/free"
+# JWT_SECRET: Worker secret (set via `wrangler secret put`) — never a var.
+# SUPERMEMORY_API_KEY: Worker secret for Twin cross-session memory (wrangler secret put SUPERMEMORY_API_KEY).
+# Local dev: add SUPERMEMORY_API_KEY to services/iw-agent-runtime/.dev.vars (gitignored).
+
+# Direct D1 binding for spine read operations
+[[d1_databases]]
+binding = "D1"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Direct KV binding for cache
+[[kv_namespaces]]
+binding = "CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Workers AI binding - remote:true for local dev (free tier, @cf/*)
+[ai]
+binding = "AI"
+remote = true
+
+# Service bindings — internal routing between live Cloudflare services only.
+[[services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+# Durable Object bindings
+[[durable_objects.bindings]]
+name = "TWIN_AGENT"
+class_name = "TwinAgent"
+
+[[durable_objects.bindings]]
+name = "DISCOVERY_AGENT"
+class_name = "DiscoveryAgent"
+
+[[durable_objects.bindings]]
+name = "SCHEMA_AGENT"
+class_name = "SchemaAgent"
+
+[[durable_objects.bindings]]
+name = "TRIAGE_AGENT"
+class_name = "TriageAgent"
+
+[[durable_objects.bindings]]
+name = "COWORKER_AGENT"
+class_name = "CollaborationLogAgent"
+
+[[durable_objects.bindings]]
+name = "ADAPTIVE_AUTOTUNER_AGENT"
+class_name = "AdaptiveAutotunerAgent"
+
+[[durable_objects.bindings]]
+name = "CONFIGURATION_AGENT"
+class_name = "ConfigurationAgent"
+
+[[durable_objects.bindings]]
+name = "TENANT_BRAIN"
+class_name = "TenantBrainDO"
+
+# Class registration migrations
+# R2 disabled on this account (dashboard toggle needed)
+# [[r2_buckets]]
+# binding = "FILES"
+# bucket_name = "spineworkspace-files-prod"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TwinAgent", "TenantBrainDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = [
+  "DiscoveryAgent",
+  "SchemaAgent",
+  "TriageAgent",
+  "CollaborationLogAgent",
+  "AdaptiveAutotunerAgent",
+]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ConfigurationAgent"]
+
+# ─── Test environment ──────────────────────────────────────────────────────
+[env.test]
+name = "iw-agent-runtime-test"
+
+[env.test.vars]
+ENVIRONMENT = "test"
+LOG_LEVEL = "debug"
+DEFAULT_CHAT_MODEL = "openrouter/free"
+# JWT_SECRET: Worker secret (set via `wrangler secret put`) — never a var.
+# SUPERMEMORY_API_KEY: Worker secret for Twin cross-session memory (wrangler secret put SUPERMEMORY_API_KEY).
+# Local dev: add SUPERMEMORY_API_KEY to services/iw-agent-runtime/.dev.vars (gitignored).
+
+[[env.test.d1_databases]]
+binding = "D1"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[[env.test.kv_namespaces]]
+binding = "CACHE"
+id = "cb64d32f4273443b8e12e42877f782e2"
+
+[[env.test.r2_buckets]]
+binding = "FILES"
+bucket_name = "spineworkspace-files-staging"
+
+[env.test.ai]
+binding = "AI"
+
+[[env.test.durable_objects.bindings]]
+name = "TWIN_AGENT"
+class_name = "TwinAgent"
+
+[[env.test.durable_objects.bindings]]
+name = "DISCOVERY_AGENT"
+class_name = "DiscoveryAgent"
+
+[[env.test.durable_objects.bindings]]
+name = "SCHEMA_AGENT"
+class_name = "SchemaAgent"
+
+[[env.test.durable_objects.bindings]]
+name = "TRIAGE_AGENT"
+class_name = "TriageAgent"
+
+[[env.test.durable_objects.bindings]]
+name = "COWORKER_AGENT"
+class_name = "CollaborationLogAgent"
+
+[[env.test.durable_objects.bindings]]
+name = "ADAPTIVE_AUTOTUNER_AGENT"
+class_name = "AdaptiveAutotunerAgent"
+
+[[env.test.durable_objects.bindings]]
+name = "CONFIGURATION_AGENT"
+class_name = "ConfigurationAgent"
+
+[[env.test.durable_objects.bindings]]
+name = "TENANT_BRAIN"
+class_name = "TenantBrainDO"
+
+[[env.test.services]]
+binding = "INTELLIGENCE"
+service = "intelligence-test"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "CONTINUITY"
+service = "continuity-test"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+# ─── Production environment ────────────────────────────────────────────────
+[env.prod]
+name = "spineworkspace-agent-runtime"
+
+[env.prod.vars]
+ENVIRONMENT = "production"
+LOG_LEVEL = "debug"
+DEFAULT_CHAT_MODEL = "openrouter/free"
+# JWT_SECRET / SUPERMEMORY_API_KEY: wrangler secret put (prod). Twin prefers CONTINUITY
+# binding for historical recall; direct SUPERMEMORY_API_KEY is local-dev fallback only.
+
+[[env.prod.d1_databases]]
+binding = "D1"
+database_name = "spineworkspace-spine-cache-prod"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.kv_namespaces]]
+binding = "CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[env.prod.ai]
+binding = "AI"
+
+[env.prod.durable_objects]
+bindings = [
+  { name = "TWIN_AGENT", class_name = "TwinAgent" },
+  { name = "DISCOVERY_AGENT", class_name = "DiscoveryAgent" },
+  { name = "SCHEMA_AGENT", class_name = "SchemaAgent" },
+  { name = "TRIAGE_AGENT", class_name = "TriageAgent" },
+  { name = "COWORKER_AGENT", class_name = "CollaborationLogAgent" },
+  { name = "ADAPTIVE_AUTOTUNER_AGENT", class_name = "AdaptiveAutotunerAgent" },
+  { name = "CONFIGURATION_AGENT", class_name = "ConfigurationAgent" },
+  { name = "TENANT_BRAIN", class_name = "TenantBrainDO" }
+]
+
+# Service bindings — names match gateway prod ring (spineworkspace-*).
+[[env.prod.services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+# [[env.prod.r2_buckets]] — R2 disabled on account
+# binding = "FILES"
+# bucket_name = "spineworkspace-files-prod"
+
+[dev]
+port = 8808
+inspector_port = 9268

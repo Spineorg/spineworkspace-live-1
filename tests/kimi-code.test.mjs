@@ -30,7 +30,7 @@ test('Cursor agent profile builds and names the Kimi executor container', () => 
   assert(compose.includes('profiles: ["agent"]'))
   assert(compose.includes('dockerfile: .cursor/Dockerfile'))
   assert(compose.includes('KIMI_CODE_HOME: /home/node/.kimi-code'))
-  assert(dockerfile.includes('@moonshot-ai/kimi-code@2.10.0'))
+  assert(dockerfile.includes('@moonshot-ai/kimi-code@2.10.1'))
   assert(!dockerfile.includes('GITHUB_TOKEN'))
 })
 

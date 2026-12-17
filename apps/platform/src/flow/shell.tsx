@@ -55,6 +55,7 @@ export function FlowShell({ children }: { children: ReactNode }) {
             <DropdownMenu.Item onSelect={() => go('overview')}>Spine Platform</DropdownMenu.Item>
             <DropdownMenu.Item onSelect={() => go('workbench')}>Spine Workspace</DropdownMenu.Item>
             <DropdownMenu.Item onSelect={() => go('twin')}>Twin Home</DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => go('admin-overview')}>Admin Console</DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>

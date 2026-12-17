@@ -24,6 +24,7 @@ import { ArchitectureDecisionsPage } from './flow/ArchitectureDecisionsPage'
 import { EnvironmentConfigurationPage } from './flow/EnvironmentConfigurationPage'
 import { WorkDashboardPage } from './work-dashboard/WorkDashboardPage'
 import { ProfileToolkitPage } from './flow/ProfileToolkitPage'
+import { AdminOverviewPage } from './admin/AdminOverviewPage'
 import { approveExecution, executionReadError, fetchConnections, fetchExecutions, fetchProposals, prepareProposal, rejectExecution, verifyExecution } from './flow/execution'
 
 const WorkbenchAppLazy = lazy(() => import('./workbench/WorkbenchApp'))
@@ -177,6 +178,7 @@ export default function App() {
       case 'audit': return <AuditPage />
       case 'observability': return <ObservabilityPage />
       case 'services': return <ServiceManagementPage />
+      case 'admin-overview': return <AdminOverviewPage />
       case 'architecture-decisions': return <ArchitectureDecisionsPage />
       case 'environment': return <EnvironmentConfigurationPage />
       case 'access': return <AccessPage />

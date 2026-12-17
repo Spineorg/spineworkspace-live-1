@@ -6,13 +6,15 @@ import { join } from 'node:path'
 const root = new URL('..', import.meta.url).pathname
 const read = path => readFileSync(join(root, path), 'utf8')
 
-test('Platform owns the embedded Workbench implementation and compatibility wrapper stays thin', () => {
+test('Platform keeps the embedded Workbench and the portable Workbench stays standalone', () => {
   const implementation = read('apps/platform/src/workbench/WorkbenchApp.tsx')
-  const wrapper = read('packages/workbench-ui/src/App.tsx')
+  const portable = read('packages/workbench-ui/src/App.tsx')
   assert(implementation.includes('export function WorkbenchApp'))
-  assert(wrapper.includes("../../../apps/platform/src/workbench/WorkbenchApp"))
-  assert(!wrapper.includes('function WorkbenchApp()'))
+  assert(portable.includes('export default function App'))
+  assert(!portable.includes('apps/platform/src/workbench/WorkbenchApp'))
+  assert(portable.includes("@contracts/organization-memory"))
   assert(existsSync(join(root, 'apps/platform/src/workbench/CustomerZeroWorkspace.tsx')))
+  assert(existsSync(join(root, 'packages/workbench-ui/src/CustomerZeroWorkspace.tsx')))
 })
 
 test('Platform and Marketing consume one dashboard data source and public artifacts', () => {

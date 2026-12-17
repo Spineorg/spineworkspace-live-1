@@ -1,0 +1,151 @@
+# Universal Connector Sync Worker
+# Handles scheduled and on-demand syncs for ALL connector providers.
+# Replaces the HubSpot-only sync with a multi-provider sync engine.
+name = "spineworkspace-connector-sync"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-10"
+compatibility_flags = ["nodejs_compat"]
+# Sync accepts only trusted internal service calls.
+workers_dev = false
+preview_urls = false
+
+# ─── D1 Database (schema-driven entity resolution + sync checkpoints) ───
+# Mirrors the gateway binding EXACTLY — connector-sync must READ/WRITE the same
+# tenant_spine_config the gateway writes (single Cloudflare/D1 truth, DECISION 22).
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Queue for sync jobs (all providers) — consumer ACTIVE (Full/Delta scheduler + on-demand)
+[[queues.consumers]]
+queue = "connector-sync"
+max_batch_size = 10
+max_batch_timeout = 30
+
+[[queues.producers]]
+queue = "connector-sync"
+binding = "SYNC_QUEUE"
+
+# KV for connector status (shared across all providers)
+[[kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Service bindings
+[[services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+# Scheduler: a self-rescheduling Durable Object alarm (replaces the account-wide
+# cron, which hit a trigger-slot limit). Arm once via POST /scheduler/arm.
+[[durable_objects.bindings]]
+name = "SYNC_SCHEDULER"
+class_name = "SyncSchedulerDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncSchedulerDO"]
+
+[vars]
+ENVIRONMENT = "dev"
+FULL_SYNC_DELAY_HOURS = "12"
+
+[env.test]
+name = "connector-sync-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+workers_dev = false
+preview_urls = false
+
+[env.test.vars]
+ENVIRONMENT = "test"
+FULL_SYNC_DELAY_HOURS = "12"
+
+[[env.test.services]]
+binding = "CONNECTOR"
+service = "connector-test"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+[env.prod]
+name = "spineworkspace-connector-sync"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+workers_dev = false
+preview_urls = false
+
+[env.prod.vars]
+ENVIRONMENT = "prod"
+FULL_SYNC_DELAY_HOURS = "12"
+
+[[env.prod.services]]
+binding = "CONNECTOR"
+service = "spineworkspace-connector"
+
+[[env.prod.queues.consumers]]
+queue = "connector-sync"
+max_batch_size = 10
+max_batch_timeout = 30
+
+[[env.prod.queues.producers]]
+queue = "connector-sync"
+binding = "SYNC_QUEUE"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+[[env.prod.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+[env.prod.durable_objects]
+bindings = [
+  { name = "SYNC_SCHEDULER", class_name = "SyncSchedulerDO" }
+]
+
+# SyncSchedulerDO already exists on spineworkspace-connector-sync.
+# [[env.prod.migrations]]
+# tag = "v1"
+# new_sqlite_classes = ["SyncSchedulerDO"]
+
+[dev]
+inspector_port = 9244
+port = 8784
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[[env.test.kv_namespaces]]
+binding = "CONNECTOR_STATUS"
+id = "ef7c584a2a354e94b840a8e1b72b58be"
+
+# Named environments do not inherit queue producers/consumers or DO bindings.
+[[env.test.queues.producers]]
+queue = "connector-sync-test"
+binding = "SYNC_QUEUE"
+
+[[env.test.queues.consumers]]
+queue = "connector-sync-test"
+max_batch_size = 10
+max_batch_timeout = 30
+
+[[env.test.durable_objects.bindings]]
+name = "SYNC_SCHEDULER"
+class_name = "SyncSchedulerDO"
+# The existing top-level v1 SQLite migration is inherited by TEST.

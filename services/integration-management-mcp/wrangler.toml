@@ -1,0 +1,71 @@
+name = "spineworkspace-integration-management-mcp"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+workers_dev = false
+main = "src/worker.ts"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Integration Management owns durable capability metadata in Neon platform.*.
+# Provider credentials/tokens are NOT stored here; DATABASE_URL is infrastructure
+# access to canonical control-plane metadata only.
+# [[secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+
+# Direct internal HTTP callers authenticate with the shared service secret.
+# Service-binding calls must supply the same secret; cf-worker is not authentication.
+# [[secrets_store_secrets]]
+# binding = "SERVICE_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SERVICE_SECRET"
+
+[env.dev]
+vars = { ENVIRONMENT = "development" }
+[[env.dev.secrets_store_secrets]]
+binding = "DATABASE_URL"
+store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+secret_name = "DATABASE_URL"
+[[env.dev.secrets_store_secrets]]
+binding = "SERVICE_SECRET"
+store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+secret_name = "SERVICE_SECRET"
+
+# customer-zero profile. Deploys as spineworkspace-integration-management-mcp-test
+# and is the INTEGRATION_MANAGEMENT target for spineworkspace-mcp-pool-test.
+[env.test]
+name = "spineworkspace-integration-management-mcp-test"
+vars = { ENVIRONMENT = "test" }
+# env.test uses plain Worker secrets (wrangler secret put). The secrets-store
+# bindings below do not resolve at runtime under wrangler 4.76 beta — store
+# secrets created without worker scope never reach the isolate.
+# [[env.test.secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+# [[env.test.secrets_store_secrets]]
+# binding = "SERVICE_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SERVICE_SECRET"
+
+[env.prod]
+name = "spineworkspace-integration-management-mcp"
+vars = { ENVIRONMENT = "production" }
+# env.prod uses plain Worker secrets (wrangler secret put).
+# [[env.prod.secrets_store_secrets]]
+# binding = "DATABASE_URL"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "DATABASE_URL"
+# [[env.prod.secrets_store_secrets]]
+# binding = "SERVICE_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "SERVICE_SECRET"

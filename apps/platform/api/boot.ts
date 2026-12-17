@@ -14,12 +14,15 @@ import { createOrganizationMemoryRoutes, organizationMemoryRoutes } from "./rout
 import { createGovernedExecutionRoutes, governedExecutionRoutes } from "./routes/governed-execution";
 import { ingestionRoutes } from "./routes/ingestion";
 import { marketplaceOnboardingRoutes } from "./routes/marketplace-onboarding";
+import { marketplaceCatalogRoutes } from "./routes/marketplace-catalog";
+import { createWorkbenchBffRoutes, createWorkbenchSessionRoutes } from "./routes/workbench-bff";
 import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
 import { mappingStudioRoutes } from "./routes/mapping-studio";
 import { profileToolkitRoutes } from "./routes/profile-toolkit";
 import { knowledgeReadRoutes } from "./routes/knowledge-read";
 import { repositorySyncRoutes } from "./routes/repository-sync";
+import { createSchemaContextRoutes, type SchemaContextOptions } from "./routes/schema-context";
 import { createRateLimit } from "./lib/rate-limit";
 import { workbenchCors } from "./lib/workbench-cors";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
@@ -30,6 +33,7 @@ export { createPlatformKnowledgeAuthority } from "./services/knowledge-authority
 export type PlatformAppOptions = {
   knowledge?: Pick<KnowledgeRuntime, 'routes' | 'status'>
   executionAuthority?: Parameters<typeof createGovernedExecutionRoutes>[0]
+  schemaContext?: SchemaContextOptions
 }
 
 // The same application factory serves production boot and isolated integration.
@@ -138,9 +142,13 @@ app.route("/api/organization-memory", options.executionAuthority ? createOrganiz
 app.route("/api/governed-execution", options.executionAuthority ? createGovernedExecutionRoutes(options.executionAuthority) : governedExecutionRoutes);
 app.route("/api/ingestion", ingestionRoutes);
 app.route("/api/marketplace-onboarding", marketplaceOnboardingRoutes);
+app.route("/api/marketplace-catalog", marketplaceCatalogRoutes);
+app.route("/api/session", createWorkbenchSessionRoutes(options.executionAuthority));
+app.route("/api/workbench", createWorkbenchBffRoutes(options.executionAuthority));
 app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
 app.route("/api/v1/mapping-studio", mappingStudioRoutes);
+app.route("/api/v1", createSchemaContextRoutes(options.schemaContext, options.executionAuthority?.membership));
 app.route("/api/profile-toolkit", profileToolkitRoutes);
 if (options.knowledge) app.route("/", options.knowledge.routes);
 else {

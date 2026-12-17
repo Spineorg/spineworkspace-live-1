@@ -1,0 +1,236 @@
+# Session Handover — May 28, 2026
+
+**From:** Kiro session (Twin → Ops bridge work)  
+**To:** Next agent/session  
+**Branch:** `feat/continuity-convergence`  
+**Repo:** `spineworkspace-live`
+
+---
+
+## What Was Completed This Session
+
+### 1. ZERO PYTHON — Fully Enforced Across All 22+ Workers ✅
+
+Every Python reference removed from the live runtime.
+
+**What was done:**
+
+- `services/intelligence/src/python-client.ts` — **deleted**
+- `callPythonIntelligence()` in normalizer — **deleted**, replaced with `SignalAnalyzer`
+- `proxyPythonAnalyze()` in workflow — **deleted**, replaced with `nativeAnalyze()` using `SignalAnalyzer`
+- Python fetch blocks in think service (health-score, churn-prediction) — **replaced** with `SignalAnalyzer`
+- `PYTHON_INTELLIGENCE_URL` and `ENABLE_PYTHON_ANALYSIS` removed from all `Env` interfaces and `wrangler.toml` files
+- `"python_intelligence"` removed from `entity360.ts` `generated_by` type → `"typescript_intelligence"`
+- `"python_intelligence"` removed from `notification-center.tsx` source check
+- Mock topic `"python"` in knowledge-bank-ui → `"cloudflare-workers"`
+
+**Canonical location:** `packages/types/src/signal-analyzer.ts` — single source of truth, exported from `@spineworkspace/types`
+
+**Services updated:** normalizer, pipeline, intelligence, think, workflow, apps/web
+
+---
+
+### 2. Governed Cognition Proposal — Architectural Completion ✅
+
+**The missing bridge between Twin cognition and operational reality is now built.**
+
+**The breakthrough:** `Twin now proposes, not writes.` `cognition ≠ mutation.`
+
+**Files created/modified:**
+
+| File                                                     | Change                                                                             |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `packages/types/src/proposal.ts`                         | NEW — canonical Proposal type + lifecycle state machine                            |
+| `services/govern/src/proposal.ts`                        | NEW — lifecycle engine (create, approve, reject, execute, complete, fail, lineage) |
+| `services/govern/src/index.ts`                           | MODIFIED — 9 new proposal routes added                                             |
+| `packages/spineDb/migrations/032_governed_proposals.sql` | NEW — DB schema with RLS, indexes, enum types                                      |
+| `services/intelligence/src/index.ts`                     | MODIFIED — Twin now calls `POST /v1/proposals` instead of writing flat actions     |
+| `docs/tech/GOVERNED_COGNITION_PROPOSAL_DOCTRINE.md`      | NEW — permanent architectural doctrine                                             |
+| `.kiro/steering/project-context.md`                      | UPDATED — v3.3, section 22b added                                                  |
+
+**The canonical loop:**
+
+```
+Twin cognition → Proposal → Triage governance → HITL queue → Human approval
+→ Operator execution → Continuity writeback → Spine persistence → Ops projection
+```
+
+**Proposal lifecycle states:**
+
+```
+draft → pending_review → approved | rejected → executing → completed | failed | superseded
+```
+
+**API surface (all under govern service):**
+
+```
+POST   /v1/proposals
+GET    /v1/proposals
+GET    /v1/proposals/:id
+POST   /v1/proposals/:id/approve
+POST   /v1/proposals/:id/reject
+POST   /v1/proposals/:id/execute
+POST   /v1/proposals/:id/complete
+POST   /v1/proposals/:id/fail
+GET    /v1/proposals/lineage/:lineage_id
+```
+
+---
+
+## What Is NOT Done Yet
+
+### A. DB Migration Not Applied
+
+`packages/spineDb/migrations/032_governed_proposals.sql` is written but **not yet applied** to the production Spine DB instance.
+
+**To apply:**
+
+```bash
+unset CLOUDFLARE_API_TOKEN
+# Apply via Spine DB dashboard SQL editor or spineDb CLI
+# File: packages/spineDb/migrations/032_governed_proposals.sql
+```
+
+### B. docs/ Sync (Task A) — Not Started
+
+The `docs/tech/` folder still describes v1.0 architecture. Code is at v3.0+.
+
+Files that need updating:
+
+- `docs/tech/SYSTEM_FLOW_DEFINITIVE.md` — needs Architecture v3.0 MCP-as-nervous-system thesis
+- `docs/tech/SPINEWORKSPACE_SYSTEM_OVERVIEW.md` — needs dual-product model
+- `docs/tech/ARCHITECTURE_DECISIONS.md` — needs v3.0 decisions
+
+Files missing entirely:
+
+- `docs/tech/ENTITY_INVENTORY.md`
+- `docs/tech/TRIAGE_BOT_SPEC.md`
+- `docs/tech/SCHEMA_ENHANCEMENT.md`
+- `docs/tech/AI_INFRASTRUCTURE.md`
+- `docs/tech/DOMAIN_FIELD_INVENTORY.md`
+
+### C. Ops Surface Wiring — Proposal Queue Not Yet Projected
+
+The `proposals` table exists and the API is live, but the Ops surface (spineworkspace-ops Vue3 app) does not yet consume `GET /v1/proposals` to render the governed proposal queue.
+
+**What needs to happen:**
+
+- Wire `GET /v1/proposals?status=pending_review` into the Ops approval queue view
+- Wire `POST /v1/proposals/:id/approve` and `/reject` into the approval action buttons
+- The `toOpsProjection()` shape is already defined — use it directly
+
+### D. Continuity Writeback — Partially Wired
+
+`writebackContinuity()` in `services/govern/src/proposal.ts` currently only logs intent. The actual Spine DB write (to `org_memory`) needs to be wired.
+
+**The correct path:** govern logs the intent → pipeline service picks it up from the `proposals` table WHERE `continuity_writeback->>'written' = 'false'` AND status IN ('completed', 'rejected', 'failed') → pipeline writes to `org_memory` via CF MCP Worker (the only credential holder).
+
+### E. Five Connections (from AGENTS.md) — Still Pending
+
+```
+Connection 1: Memory → Live (packages/connectors/memory-repo — does not exist yet)
+Connection 2: Folder Monitor → Live (services/folder-watcher — does not exist yet)
+Connection 3: CouchDB → Spine DB (services/continuity + services/think rewrite)
+Connection 4: Live → spineworkspace-ops (API wiring to ops controller board)
+Connection 5: Live → BrandDocumentations → spineworkspace-docs (publication pipeline)
+```
+
+---
+
+## Current Codebase State
+
+**Branch:** `feat/continuity-convergence`  
+**Working tree:** Dirty (uncommitted changes from this session)  
+**Commit before deploy:** Required — see item 11 in CONSOLIDATION_2026-05-12.md
+
+**Key architectural facts:**
+
+- `spineworkspace-live` is the engine — 22+ CF Workers
+- CF MCP Worker (`spineworkspace-mcp-connector`) is the ONLY Spine DB credential holder
+- All writes: CF Worker → CF MCP Worker → Spine DB
+- Triage Bot is the SOLE writer to `org_memory`
+- ZERO Python — TypeScript/Node.js only, no exceptions
+- Wrangler auth: `unset CLOUDFLARE_API_TOKEN` before any wrangler command
+
+**Services modified this session:**
+
+- `services/normalizer/src/index.ts`
+- `services/normalizer/wrangler.toml`
+- `services/pipeline/src/index.ts`
+- `services/pipeline/wrangler.toml`
+- `services/intelligence/src/index.ts`
+- `services/intelligence/package.json`
+- `services/think/src/index.ts`
+- `services/think/wrangler.toml`
+- `services/workflow/src/index.ts`
+- `services/workflow/wrangler.toml`
+- `services/govern/src/index.ts`
+- `services/govern/src/proposal.ts` (NEW)
+- `apps/web/src/components/l1/notifications/notification-center.tsx`
+- `packages/types/src/index.ts`
+- `packages/types/src/signal-analyzer.ts` (NEW)
+- `packages/types/src/proposal.ts` (NEW)
+- `packages/types/src/entity360.ts`
+- `packages/knowledge-bank-ui/services/api.ts`
+
+---
+
+## Priority Order for Next Session
+
+See `docs/operations/TASK_REGISTRY.md` for the full 58-task inventory with status tracking.
+
+**Start with P1 tasks 1–5:**
+
+1. **Apply migration 032** — `proposals` table must exist before any proposal routes work
+2. **Wire Ops surface** — `GET /v1/proposals` → approval queue view in spineworkspace-ops
+3. **Complete continuity writeback** — govern → pipeline → org_memory write path
+4. **docs/ sync (Task A)** — update docs/tech/ to reflect v3.0+ architecture
+5. **Connection 4** — Live → spineworkspace-ops REST API wiring
+
+---
+
+## Files to Read at Session Start
+
+```
+/Users/nirmal/Github/spineworkspace-live/AGENTS.md
+/Users/nirmal/Github/spineworkspace-live/.kiro/steering/project-context.md
+/Users/nirmal/Github/spineworkspace-live/packages/types/src/proposal.ts
+/Users/nirmal/Github/spineworkspace-live/services/govern/src/proposal.ts
+/Users/nirmal/Github/spineworkspace-live/packages/spineDb/migrations/032_governed_proposals.sql
+/Users/nirmal/Github/spineworkspace-live/docs/tech/GOVERNED_COGNITION_PROPOSAL_DOCTRINE.md
+```
+
+---
+
+_Handover written: May 28, 2026. Session closed. Doctrinal lock confirmed. Next session should start by reading AGENTS.md and this file._
+
+---
+
+## Doctrine Documents Written This Session
+
+| Document                    | File                                  | What It Records                                                                                              |
+| --------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Architecture v2.0           | `docs/ARCHITECTURE_V2.md`             | The boundary, components, unit economics, MCP's three roles, the full loop diagram                           |
+| Operator Loop Doctrine      | `docs/OPERATOR_LOOP_DOCTRINE.md`      | Three agents, handoff boundary, 7-phase loop, how results return automatically, OpenClaw demo script         |
+| Self-Demonstration Doctrine | `docs/SELF_DEMONSTRATION_DOCTRINE.md` | SpineWorkspace runs on SpineWorkspace. Handover Agent → Ops Agent → Hermes/Claw → MCP return → loop            |
+| Ops Ecosystem Doctrine      | `docs/OPS_ECOSYSTEM_DOCTRINE.md`      | The mind/hands boundary. `spineworkspace-ops` → IW OS. Two execution modes. Three return paths. API contract. |
+
+## The Boundary — Final State
+
+```
+SPINEWORKSPACE (the mind)          IW OS / spineworkspace-ops (the hands)
+────────────────────────          ─────────────────────────────────────
+Single source of truth            Where execution lives
+Intelligence, reasoning           Receives playbook
+Governance, memory                Surfaces actions, tracks outcomes
+What the customer buys            Internal operator surface
+
+Never executes.                   Two modes:
+Never writes to tools.            - Tool-mediated (MCP closes loop)
+Never attends meetings.           - Human-grounded (memory write closes loop)
+Never creates content.
+                                  Three return paths:
+                                  1. MCP sync — automatic
+                                  2. Memory write — semi-automatic
+                                  3. Manual log — human-initiated
+```

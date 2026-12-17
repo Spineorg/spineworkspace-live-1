@@ -1,0 +1,160 @@
+name = "spineworkspace-context-fetch"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# ─── D1: edge operational cache (view contracts + entity cache). Canonical ───
+# ─── Business Context lives in Neon; KV is never truth. ───
+[[d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+migrations_dir = "migrations"
+
+# ─── SPINE: canonical reads go to Neon through this binding, tenant-scoped ───
+[[services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+# ─── Vectorize: semantic retrieval over tenant memory/knowledge ───
+[[vectorize]]
+binding = "VECTORIZE"
+index_name = "spineworkspace-knowledge"
+
+# ─── Durable Object: session/user/workspace hot memory ───
+[durable_objects]
+bindings = [
+  { name = "MEMORY", class_name = "ContextMemoryDO" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ContextMemoryDO"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# ─── Test / Customer Zero deploy target (gateway-test binds CONTEXT_FETCH → this) ───
+# Bindings are NOT inherited from top-level or env.prod — must be explicit.
+# Isolation invariant: test must not share D1 / Spine / Pipeline / Vectorize with prod.
+[env.test]
+name = "context-fetch-test"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.test.vars]
+ENVIRONMENT = "test"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+migrations_dir = "migrations"
+
+# Canonical Spine path for test — matches services/spine/wrangler.toml [env.test]
+# and mcp-pool test SPINE target. Inventory snapshot may still list the legacy
+# integratewise-spine-test; deploy of spine --env=test publishes this name.
+[[env.test.services]]
+binding = "SPINE"
+service = "spineworkspace-spine-test"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+# Test Vectorize index already used by knowledge-test (not prod integratewise-knowledge).
+[[env.test.vectorize]]
+binding = "VECTORIZE"
+index_name = "spineworkspace-knowledge"
+
+# DO memory is worker-scoped: context-fetch-test gets an isolated MEMORY namespace.
+[env.test.durable_objects]
+bindings = [
+  { name = "MEMORY", class_name = "ContextMemoryDO" }
+]
+
+[[env.test.migrations]]
+tag = "v1-context-memory-do"
+new_sqlite_classes = ["ContextMemoryDO"]
+
+[env.test.observability]
+enabled = true
+[env.test.observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[env.test.observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Assertion secret: same Secrets Store + secret name pattern as gateway test
+# DESCOPE / GATEWAY_CONNECTOR_AUTH (store shared, binding declared per worker).
+# Operator must ensure the secret is provisioned before first live test deploy;
+# wrangler binding alone does not create the secret value.
+# [[env.test.secrets_store_secrets]]
+# binding = "CONTEXT_FETCH_ASSERTION_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "CONTEXT_FETCH_ASSERTION_SECRET"
+
+# ─── Production deploy target (gateway binds CONTEXT_FETCH → this name) ───
+# Bindings are NOT inherited from top-level — duplicate under env.prod (C00 deploy gap).
+[env.prod]
+name = "spineworkspace-context-fetch"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+
+[env.prod.vars]
+ENVIRONMENT = "production"
+
+[[env.prod.d1_databases]]
+binding = "DB"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+migrations_dir = "migrations"
+
+[[env.prod.vectorize]]
+binding = "VECTORIZE"
+index_name = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "SPINE"
+service = "spineworkspace-spine"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[env.prod.durable_objects]
+bindings = [
+  { name = "MEMORY", class_name = "ContextMemoryDO" }
+]
+
+# prod keeps its existing ContextMemoryDO class (created pre-sqlite);
+# new_sqlite_classes cannot apply to an existing class — migration stanza
+# intentionally absent for env.prod only.
+
+[env.prod.observability]
+enabled = true
+[env.prod.observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+[env.prod.observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Gateway signs context-fetch requests; context-fetch verifies the assertion.
+# [[env.prod.secrets_store_secrets]]
+# binding = "CONTEXT_FETCH_ASSERTION_SECRET"
+# store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+# secret_name = "CONTEXT_FETCH_ASSERTION_SECRET"

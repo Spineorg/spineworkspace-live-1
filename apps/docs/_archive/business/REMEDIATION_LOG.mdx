@@ -1,0 +1,146 @@
+# SpineWorkspace Remediation Log
+
+**Start Date:** August 5, 2026 (23:45 UTC)  
+**Repository:** spineworkspace/spineworkspace-live (main branch)  
+**Remediation Branch:** v0/integratewi-ec09669b
+
+---
+
+## Phase 1: Repository Integrity — COMPLETE ✅
+
+**Commit:** 1b05f78b  
+**Files Changed:** 8  
+**Lines Modified:** 3,667 removed, 394 added
+
+### Completed Actions
+
+#### 1.1 Resolve Merge Conflicts (9 markers → 0)
+
+- **files/api/src/db.ts:** 5 conflict markers
+  - Accepted remote branch (251ba7d) containing tenancy implementation
+  - Added `tenantId` parameter to createEntity, listEntities, getDashboardStats
+  - Enforced WHERE clause filtering on all queries: `WHERE tenant_id = ?`
+  - Result: Full tenant isolation in entity operations
+- **packages/api/src/index.ts:** 3 conflict markers
+  - Consolidated webhook handlers (HEAD) with onboarding/tenant config endpoints (remote)
+  - Added getTenantIdFromAuth helper for JWT validation
+  - Tenant-scoped all entity queries
+  - Result: All routes now require Authorization header with valid JWT
+- **packages/api/src/types.ts:** 1 conflict marker (Env interface)
+  - Added JWT_SECRET, billing/payment secrets, and onboarding types
+  - Result: Full environment support for multi-tenant auth
+
+#### 1.2 Remove Backup Files (4 → 0)
+
+- services/gateway/src/memory-governance.ts.bak
+- services/knowledge/src/synthesis/promotion-gate.ts.bak
+- services/knowledge/src/synthesis/triage-bot.ts.bak
+- services/pipeline/src/index.ts.bak
+
+**Reason:** These backup files in source tree pollute production builds and create ambiguity.
+
+#### 1.3 Create Repository Inventory (384 lines)
+
+**Location:** docs/internal/remediation/repository-inventory.md
+
+Comprehensive inventory includes:
+
+- 9 canonical applications (workspace, platform-console, marketing, docs, portfolio, desktop, mobile, web, one-access)
+- 34+ microservices (Gateway, Pipeline, Spine, MCP Pool, Hermes, Intelligence, Knowledge, Connectors, etc.)
+- 45 shared packages (db, spine, auth, tenancy, rbac, connectors, projection-engine, model-gateway, omni-router, etc.)
+- 35 Cloudflare Workers
+
+**Key Findings:**
+
+- Descope: 952 references vs Clerk: 199 references → identity conflict
+- Duplicate admin surfaces: apps/platform-console (shell) vs apps/platform (active)
+- 8 stop-ship invariants at risk (see inventory for details)
+
+---
+
+## Outstanding Issues (Blocking Next Phase)
+
+### High Priority
+
+1. **Identity Duplication:**
+   - Descope (952 refs) vs Clerk (199 refs)
+   - IMPLEMENTATION_CONTRACT_v1.1 declares Clerk authoritative
+   - Action: Phase 4 (Normalize Identity & Tenancy)
+
+2. **Admin Surface Duplication:**
+   - apps/platform-console (canonical per architecture, currently shell)
+   - apps/platform (active implementation)
+   - apps/web/admin/\* (embedded routes)
+   - Action: Phase 2 (Consolidate Administrative Surfaces)
+
+3. **Public MCP Tool Count:**
+   - Per contract: exactly 19 tools required
+   - Requires audit of services/mcp-connector/
+   - Action: Phase 3 or Phase 12 (Architecture Enforcement)
+
+### Medium Priority
+
+4. **L1/L2/L4/L7 in Customer UI:**
+   - Currently present in apps/workspace/ sidebar
+   - Contract forbids this
+   - Action: Phase 3 (Platform Management Console)
+
+5. **Provider Connector Duplication:**
+   - Unclear if packages/connectors/\* are copies of runtime implementations
+   - Action: Phase 9 (Consolidate Connector & Capability Administration)
+
+---
+
+## Preflight Command Status
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm run lint
+pnpm run test
+pnpm run build
+pnpm run test:e2e
+```
+
+**Status:** ⚠️ Requires execution to verify post-conflict resolution
+
+**Next Action:** Run after Phase 1 → before Phase 2
+
+---
+
+## Architecture Alignment
+
+**Governing Documents:**
+
+1. ✅ ARCHITECTURE_LOCK.md — Validated against inventory
+2. ✅ IMPLEMENTATION_CONTRACT_v1.1.md — Conflicts identified, fixes staged
+3. ✅ application-boundaries.md — Duplicates flagged
+
+**Canonical Path (Operational Truth):**
+
+- ✅ Neon Postgres owns canonical state
+- ✅ D1/KV bounded to caches and session state
+- ✅ Pipeline promotion is sole Spine writer
+- ⚠️ Execution path verification deferred to Phase 6
+
+---
+
+## Phase 2 Readiness
+
+**Milestone:** Consolidate Administrative Surfaces
+
+**Prerequisite:** Phase 1 (COMPLETE ✅)
+
+**Deliverables:**
+
+- Surface migration map: docs/internal/remediation/surface-migration-map.md
+- Canonical platform-console with real routing
+- Removal of duplicate admin implementations
+
+**Estimated Scope:** 3-4 hours
+
+---
+
+**Next Phase:** Phase 2 (Consolidate Administrative Surfaces)  
+**Branch:** v0/integratewi-ec09669b (continue)  
+**Status:** READY TO PROCEED

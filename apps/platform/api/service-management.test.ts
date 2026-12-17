@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
+import estate from "../../../config/infrastructure/estate.json";
 import { getServiceManagementInventory, probeService, probeServices } from "./services/service-management";
 
 const servers = new Set<Server>();
@@ -37,18 +38,13 @@ async function observationServer(handler: (path: string) => { status?: number; b
 describe("service management inventory", () => {
   it("includes every microservice, application, infrastructure resource, and runner", () => {
     const inventory = getServiceManagementInventory();
-    expect(inventory.services.filter((service) => service.kind === "microservice").map((service) => service.id)).toEqual([
-      "gateway",
-      "one-auth",
-      "marketplace",
-      "mcp-pool",
-      "spine-fabric",
-      "execution",
-      "mcp-connector",
-      "payment-gateway",
-      "spine-guide",
-    ]);
-    expect(inventory.services).toHaveLength(13);
+    const expectedIds = [
+      ...estate.services.map((service) => service.path.slice("services/".length)),
+      ...estate.applications.map((application) => application.surface),
+      ...estate.portableSurfaces.map((surface) => surface.surface),
+      "database",
+    ];
+    expect(inventory.services.map((service) => service.id).sort()).toEqual(expectedIds.sort());
     expect(inventory.runners.map((runner) => runner.id)).toContain("docker-compose-prod");
     expect(inventory.workloads.map((runner) => runner.id)).toContain("agent-runner");
   });
@@ -58,8 +54,13 @@ describe("service management inventory", () => {
     const ids = new Set(inventory.services.map((service) => service.id));
     for (const service of inventory.services) {
       for (const dependency of service.dependencies) expect(ids.has(dependency.serviceId)).toBe(true);
-      expect(service.runnerIds.length).toBeGreaterThan(0);
+      for (const runnerId of service.runnerIds) {
+        expect(inventory.runners.find((runner) => runner.id === runnerId)?.serviceIds).toContain(service.id);
+      }
     }
+    const workerRunner = inventory.runners.find((runner) => runner.id === "cloudflare-workers");
+    expect(workerRunner?.serviceIds).toEqual(estate.services.filter((service) => service.workerConfig).map((service) => service.path.slice("services/".length)));
+    expect(workerRunner?.evidence).toBe("declared");
     const aws = inventory.runners.find((runner) => runner.id === "aws-ecs-fargate")!;
     expect(aws.serviceIds).not.toContain("platform");
     expect(aws.coverage).toBe("partial");
@@ -83,6 +84,13 @@ describe("service observations", () => {
     expect(result.state).toBe("not_configured");
     expect(result.configured).toBe(false);
     expect(result.observedAt).toBeNull();
+  });
+
+  it("lists recovered Workers without inventing a health contract", async () => {
+    const service = getServiceManagementInventory().services.find((item) => item.id === "schema-ai");
+    expect(service?.runnerIds).toContain("cloudflare-workers");
+    expect(service?.health).toBeNull();
+    expect(await probeService("schema-ai")).toMatchObject({ state: "unsupported", configured: false, observedAt: null });
   });
 
   it("observes real health and readiness responses with latency and reported status", async () => {
