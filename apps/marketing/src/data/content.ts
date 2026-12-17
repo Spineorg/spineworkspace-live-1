@@ -4,7 +4,7 @@ export const contactHref =
 export const navigation = [
   { label: 'Platform', to: '/platform' },
   { label: 'Services', to: '/services' },
-  { label: 'Workbench', to: '/workbench' },
+  { label: 'Workspace', to: '/workbench' },
   { label: 'Solutions', to: '/solutions' },
   { label: 'Company', to: '/company' },
 ]

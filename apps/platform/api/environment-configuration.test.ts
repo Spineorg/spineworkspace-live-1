@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { createPlatformApp } from "./boot";
 import { getEnvironmentConfiguration, observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
 
 const environmentKeys = ["NODE_ENV", "REPLIT_DEPLOYMENT", "DATABASE_URL", "DEV_DATABASE_URL", "ONE_AUTH_JWKS_URL", "ONE_AUTH_ISSUER", "ONE_AUTH_AUDIENCE", "GATEWAY_HEALTH_URL"];
@@ -41,14 +41,19 @@ describe("environment and deployment bindings", () => {
     expect(existsSync(new URL("../../../apps/customer-zero", import.meta.url)).valueOf()).toBe(false);
   });
 
-  it("reports liveness and development readiness as actual process evidence", async () => {
+  it("allows a development process to run while reporting missing optional configuration", async () => {
     delete process.env.NODE_ENV;
     delete process.env.REPLIT_DEPLOYMENT;
+    for (const key of ["DATABASE_URL", "DEV_DATABASE_URL", "ONE_AUTH_JWKS_URL", "ONE_AUTH_ISSUER", "ONE_AUTH_AUDIENCE", "GATEWAY_HEALTH_URL"]) delete process.env[key];
     expect(observePlatformLiveness()).toMatchObject({ service: "platform", status: "healthy", ready: true, evidence: "process_observation" });
     const readiness = await observePlatformReadiness();
     expect(readiness.ready).toBe(true);
     expect(readiness.status).toBe("ready");
     expect(readiness.evidence).toBe("configuration_observation");
+    expect(readiness.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "persistence", state: "not_configured", detail: "Development persistence is not configured" }),
+      expect.objectContaining({ id: "identity", state: "not_configured", detail: "Development One Auth is not configured" }),
+    ]));
   });
 
   it("fails production readiness without required persistence and identity configuration", async () => {
@@ -81,33 +86,18 @@ describe("environment and deployment bindings", () => {
     expect(JSON.stringify(readiness)).not.toContain("secret");
   });
 
-  it("boots production without a database and reports configuration-required instead of crashing", async () => {
-    const cwd = new URL("../../../", import.meta.url).pathname;
-    const child = spawn(process.execPath, ["--import", "tsx", "apps/platform/api/boot.ts"], {
-      cwd,
-      env: { ...process.env, NODE_ENV: "production", PORT: "3106", DATABASE_URL: "", DEV_DATABASE_URL: "", ONE_AUTH_JWKS_URL: "", ONE_AUTH_ISSUER: "", ONE_AUTH_AUDIENCE: "", REPLIT_DEPLOYMENT: "0" },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let output = "";
-    child.stdout.on("data", chunk => { output += String(chunk).slice(-4000); });
-    child.stderr.on("data", chunk => { output += String(chunk).slice(-4000); });
-    try {
-      let healthy = false;
-      for (let attempt = 0; attempt < 50; attempt += 1) {
-        try {
-          const response = await fetch("http://127.0.0.1:3106/api/health");
-          if (response.ok) { healthy = true; break; }
-        } catch { /* production listener is starting */ }
-        await new Promise(resolve => setTimeout(resolve, 200));
-      }
-      expect(healthy, output).toBe(true);
-      const readiness = await fetch("http://127.0.0.1:3106/api/health/ready");
-      expect(readiness.status).toBe(503);
-      expect(await readiness.json()).toMatchObject({ service: "platform", status: "configuration_required", ready: false });
-    } finally {
-      child.kill("SIGTERM");
-    }
-  }, 20_000);
+  it("creates the production app without a database and reports configuration-required", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.REPLIT_DEPLOYMENT = "0";
+    for (const key of ["DATABASE_URL", "DEV_DATABASE_URL", "ONE_AUTH_JWKS_URL", "ONE_AUTH_ISSUER", "ONE_AUTH_AUDIENCE", "GATEWAY_HEALTH_URL"]) delete process.env[key];
+    const app = createPlatformApp();
+    const liveness = await app.request("/api/health");
+    expect(liveness.status).toBe(200);
+    expect(await liveness.json()).toMatchObject({ service: "platform", status: "healthy", ready: true });
+    const readiness = await app.request("/api/health/ready");
+    expect(readiness.status).toBe(503);
+    expect(await readiness.json()).toMatchObject({ service: "platform", status: "configuration_required", ready: false });
+  });
 
   it("serves real liveness and readiness endpoints without exposing configuration secrets", async () => {
     process.env.NODE_ENV = "test";

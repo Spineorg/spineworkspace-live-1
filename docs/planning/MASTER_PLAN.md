@@ -2,7 +2,7 @@
 
 **Status:** Binding combined plan. Approved 2026-12-13.
 **Repository:** `Spineorg/spineworkspace-live-1`, `main` at `d69ba91`.
-**Authority:** [decision register](../../config/architecture/decision-register.json), [ADR-2026-12-13-01](../canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md), [ADR-2026-12-13-02](../canonical/adr/ADR-2026-12-13-02-continuity-bridge-runtime-flow.md), [build sequence](BUILD_SEQUENCE.md).
+**Authority:** [decision register](../../config/architecture/decision-register.json), [ADR-2026-12-13-01](../canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md), [ADR-2026-12-13-02](../canonical/adr/ADR-2026-12-13-02-continuity-bridge-runtime-flow.md), [ADR-2026-12-15-01](../canonical/adr/ADR-2026-12-15-01-marketing-first-three-app-journey.md), [build sequence](BUILD_SEQUENCE.md).
 
 This is the combined view. It merges the approved runtime and topology decisions, the bottom-to-top build order, the Continuity Bridge operating model, the recovery inventory, and the evidence still owed. Where it conflicts with an older document, the decision register wins.
 
@@ -12,7 +12,7 @@ This is the combined view. It merges the approved runtime and topology decisions
 |---|---|
 | Release authority | GitHub `Spineorg/spineworkspace-live-1` and GitHub Actions only. Bitbucket and CircleCI are retired. |
 | Runtime | Cloudflare first for Platform and services: Workers, D1, KV, R2, Queues, Durable Objects. Google Cloud is dormant and opt-in. |
-| Applications | Exactly three deployables: Marketing, Platform, Docs. Workbench is a portable package (`packages/workbench-ui`). |
+| Applications | Three customer product apps: Marketing, Platform, and Workspace. Docs remains a separate supporting site; Workspace currently runs from the portable Workbench UI package. |
 | Surfaces | Service Management and Agentic Home are Platform surfaces unless a later decision makes them independent deployables. |
 | Data | Neon PostgreSQL is the fortress database and canonical business truth. Cloudflare owns operational state. MySQL migrations are frozen historical references. |
 | Identity | Clerk is the One Auth issuer behind the existing `ONE_AUTH_*` contract. |
@@ -24,7 +24,7 @@ This is the combined view. It merges the approved runtime and topology decisions
 
 Verified on `main`:
 
-- **Applications:** `apps/marketing`, `apps/platform`, `apps/docs`. Workbench at `packages/workbench-ui`.
+- **Applications:** Marketing and Platform are under `apps/`; Workspace runs separately from `packages/workbench-ui`. The supporting Docs site remains at `apps/docs`.
 - **Services (21):** conformance, connector, continuity, execution, gateway, govern, hermes, intelligence, knowledge, loader, marketplace, mcp-connector, mcp-pool, normalizer, one-auth, payment-gateway, pipeline, shared, spine-fabric, spine-guide, tenants.
 - **Packages (35):** including capability, contracts, database, mapping-studio, model-gateway, models.dev, projection-engine, secrets, spine-schema, workbench-config.
 - **Decisions:** 20 register entries; four new decisions carry implementation status and pending evidence.
