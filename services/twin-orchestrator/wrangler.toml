@@ -1,0 +1,216 @@
+# Twin Orchestrator — Cognitive Orchestration Layer
+# NOT an AI infrastructure worker — this is the reasoning/coordination layer
+
+name = "spineworkspace-twin-orchestrator"
+account_id = "3b815e3cd31a7ce892c2c65ea8873387"
+main = "src/index.ts"
+compatibility_date = "2026-06-09"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+# Custom domain
+route = { pattern = "twin.dev.spineworkspace.com", custom_domain = true }
+
+# Scheduled orchestration loop (every 5 minutes)
+[triggers]
+# crons = ["*/5 * * * *"]  # account 5-cron cap; legacy twin-orchestrator owns schedule until cutover
+
+[vars]
+ENVIRONMENT = "dev"
+LOG_LEVEL = "debug"
+OBSERVE_INTERVAL_MINUTES = "5"
+TWIN_SERVICE_PRINCIPAL_ID = "svc:twin-orchestrator"
+
+# Service bindings — Twin orchestrates via these
+[[services]]
+binding = "GATEWAY"
+service = "spineworkspace-gateway"
+
+[[services]]
+binding = "MCP_CONNECTOR"
+service = "spineworkspace-mcp-connector"
+
+[[services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+# D1 for Twin state + proposals
+[[d1_databases]]
+binding = "D1"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# KV for Twin context cache
+[[kv_namespaces]]
+binding = "CACHE"
+id = "16c5d1dcbfc2460882d8b8f72ee8abc9"
+
+# Vectorize for semantic search over memory/knowledge
+[[vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "spineworkspace-knowledge"
+
+# AI Search for semantic search (uses same index)
+[[vectorize]]
+binding = "AI_SEARCH"
+index_name = "spineworkspace-knowledge"
+
+# Workflows — Phase 4 (placeholders, not yet implemented)
+# [[workflows]]
+# name = "morning-brief-workflow"
+# binding = "MORNING_BRIEF"
+# class_name = "MorningBriefWorkflow"
+#
+# [[workflows]]
+# name = "signal-workflow"
+# binding = "SIGNAL_WORKFLOW"
+# class_name = "SignalWorkflow"
+#
+# [[workflows]]
+# name = "act-workflow"
+# binding = "ACT_WORKFLOW"
+# class_name = "ActWorkflow"
+
+# Test environment
+[env.test]
+name = "twin-orchestrator-test"
+route = { pattern = "twin.test.spineworkspace.com", custom_domain = true }
+
+[env.test.vars]
+ENVIRONMENT = "test"
+LOG_LEVEL = "info"
+TWIN_SERVICE_PRINCIPAL_ID = "svc:twin-orchestrator"
+
+[[env.test.services]]
+binding = "GATEWAY"
+service = "gateway-test"
+
+[[env.test.secrets_store_secrets]]
+binding = "GATEWAY_CONNECTOR_AUTH_SECRET"
+store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+secret_name = "GATEWAY_CONNECTOR_AUTH_SECRET"
+
+[[env.test.services]]
+binding = "MCP_CONNECTOR"
+service = "mcp-connector-test"
+
+[[env.test.services]]
+binding = "INTELLIGENCE"
+service = "intelligence-test"
+
+[[env.test.services]]
+binding = "PIPELINE"
+service = "pipeline-test"
+
+[[env.test.services]]
+binding = "KNOWLEDGE"
+service = "knowledge-test"
+
+[[env.test.services]]
+binding = "CONTINUITY"
+service = "continuity-test"
+
+[[env.test.d1_databases]]
+binding = "D1"
+# Twin tenant eligibility reads the same operational membership store as Gateway.
+database_name = "spineworkspace-spine-test"
+database_id = "6d70293f-713a-4545-98be-0f45a3b339d4"
+
+# Vectorize for semantic search over memory/knowledge
+[[env.test.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "integratewise-knowledge"
+
+[[env.test.vectorize]]
+binding = "AI_SEARCH"
+index_name = "integratewise-knowledge"
+
+# Workers AI binding for embeddings
+[env.test.ai]
+binding = "AI"
+
+# Workers AI binding for embeddings
+[ai]
+binding = "AI"
+
+# Production environment
+[env.prod]
+name = "spineworkspace-twin-orchestrator"
+route = { pattern = "twin.spineworkspace.com", custom_domain = true }
+
+[env.prod.vars]
+ENVIRONMENT = "prod"
+LOG_LEVEL = "warn"
+TWIN_SERVICE_PRINCIPAL_ID = "svc:twin-orchestrator"
+
+[[env.prod.services]]
+binding = "GATEWAY"
+service = "spineworkspace-gateway"
+
+[[env.prod.secrets_store_secrets]]
+binding = "GATEWAY_CONNECTOR_AUTH_SECRET"
+store_id = "1fd83fc5881e4cd296ae3c2fbe80693c"
+secret_name = "GATEWAY_CONNECTOR_AUTH_SECRET"
+
+[[env.prod.services]]
+binding = "MCP_CONNECTOR"
+service = "spineworkspace-mcp-connector"
+
+[[env.prod.services]]
+binding = "INTELLIGENCE"
+service = "spineworkspace-intelligence"
+
+[[env.prod.services]]
+binding = "PIPELINE"
+service = "spineworkspace-pipeline"
+
+[[env.prod.services]]
+binding = "KNOWLEDGE"
+service = "spineworkspace-knowledge"
+
+[[env.prod.services]]
+binding = "CONTINUITY"
+service = "spineworkspace-continuity"
+
+[[env.prod.d1_databases]]
+binding = "D1"
+database_name = "spineworkspace-spine-cache"
+database_id = "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+
+# Vectorize for semantic search over memory/knowledge
+[[env.prod.vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "integratewise-knowledge"
+
+[[env.prod.vectorize]]
+binding = "AI_SEARCH"
+index_name = "integratewise-knowledge"
+
+# Workers AI binding for embeddings
+[env.prod.ai]
+binding = "AI"
+
+
+[dev]
+port = 8810
+inspector_port = 9274

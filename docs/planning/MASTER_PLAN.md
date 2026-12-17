@@ -40,21 +40,57 @@ Assets to recover or reconcile together, not rebuild separately:
 
 | Asset | Source | Status here |
 |---|---|---|
-| Schema AI | `services/schema-ai` | Absent |
-| Webhook ingress | `services/webhook-ingress` | Absent (logic partly in loader/pipeline) |
-| Connector sync | `services/connector-sync` | Absent (logic in connector) |
-| Projection service | `services/projection` | Absent (engine is a package) |
-| Workflow | `services/workflow` | Absent |
-| Signals | `services/signals` | Absent (evaluators in spine-schema) |
-| Billing service | `services/billing` | Absent (route + payment gateway exist) |
-| One Access | `services/one-access` | Absent (gateway verifies; no separate resolver) |
-| Agent registry | `services/agent-registry` | Absent (registry data exists) |
-| Agent runtime | `services/iw-agent-runtime` | Absent (intelligence exists) |
-| Twin orchestrator | `services/twin-orchestrator` | Absent (Twin actions exist) |
-| Docs app | `apps/docs` | Rebuilt independently; reconcile versions |
-| Agentic Home | `apps/agentic-home` | Absent (surface exists inside Platform) |
+| Schema AI | `services/schema-ai` | Recovered (service) |
+| Webhook ingress | `services/webhook-ingress` | Recovered (service) |
+| Connector sync | `services/connector-sync` | Recovered (service) |
+| Projection service | `services/projection` | Recovered (service) |
+| Workflow | `services/workflow` | Recovered (service) |
+| Signals | `services/signals` | Recovered (service) |
+| Billing service | `services/billing` | Recovered (service) |
+| One Access | `services/one-access` | Recovered (service) |
+| Agent registry | `services/agent-registry` | Recovered (service) |
+| Agent runtime | `services/iw-agent-runtime` | Recovered (service) |
+| Twin orchestrator | `services/twin-orchestrator` | Recovered (service) |
+| Docs app | `apps/docs` | Main's Vite Docs kept (founder decision, 17 Dec); the recovered Next.js Docs stays in history at `3721c85`, not merged |
+| Agentic Home | `apps/agentic-home` | Not recovered as an app; the surface remains inside Platform |
 
 Recovery rule: import behind the Bridge contract with tests, record the source revision, and do not create a second implementation beside an existing one.
+
+### 3.1 Recovery execution record — 13 December 2026
+
+Recovered on `feat/source-recovery-20261213` from `/Users/nirmal/Github/spineworkspace-live` (the source revision is the checked-out tree at recovery time; commit the exact source SHA with the merge).
+
+**Services recovered (26):** `ai-provider-mcp`, `agent-registry`, `billing`, `capability`, `connector-sync`, `context-fetch`, `deployment-mcp`, `dev-mcp`, `folder-watcher`, `huggingface-inference`, `integration-management-mcp`, `iw-agent-runtime`, `marketplace-installation`, `mcp-gateway`, `one-access`, `projection`, `provider-management-mcp`, `schema-ai`, `session-logs`, `signals`, `store`, `task-management`, `telemetry`, `twin-orchestrator`, `webhook-ingress`, `workflow`.
+
+**Packages recovered (29):** `adapters`, `analytics`, `api`, `auth`, `bootstrap`, `context`, `core`, `db`, `discovery-fabric`, `gateway-sdk`, `handoff-adapters`, `hermes-spine-memory`, `host-platform-connector`, `integration-tests`, `intelligence`, `kernel`, `loader`, `mcp-bridge`, `memory`, `operator-auth`, `orchestrator`, `rbac`, `skills`, `spine-entities`, `spine-network`, `spine-schema-generator`, `spineworkspace-mcp-tool-connector`, `tenancy`, `webhooks`.
+
+**Apps:** `apps/docs` recovered from the source Next.js application; its old `@spineworkspace/ui` and `@spineworkspace/design-system` imports were replaced with local primitives and inlined tokens, and React was aligned to 19.
+
+**Renamed in place, not missing:** `services/gateway` (`@spineworkspace/gateway-service`), `services/mcp-connector` (`@spineworkspace/mcp-connector-service`), `services/mcp-pool` (`@spineworkspace/mcp-pool-service`).
+
+**Deliberately not recovered:**
+
+| Source asset | Reason |
+|---|---|
+| `packages/ui`, `packages/design-system`, `auth-connectors-mfe`, `auth-onboarding-mfe`, `knowledge-bank-ui`, `one-access-ui`, `platform-mfe` | Old UI; the Workbench comes from `Kimi_Agent_Spine Workspace (2)/spineworkspace-live-1/apps/workbench` and its `packages/workbench-ui` |
+| `packages/descope-mcp` | Descope is retired; identity is Clerk |
+| `services/workbench` (`workbench-edge`) | Old Workbench BFF/shell |
+| `services/core-engine` | Refusal-only health surface; governance and execution already own the behavior |
+| `services/context` | One-file stub; `packages/context` and `services/continuity` own context |
+| `services/spine` | Monolith routes already split across `services/spine-fabric`, `knowledge`, `memory`, `connector` |
+| `services/admin` | Legacy Neon-direct admin worker; `apps/platform` and `services/tenants` own administration |
+| `services/twin-local` | Local Mac development Twin, not a deployed platform service |
+
+`config/infrastructure/estate.json` now declares all 47 services and 3 applications; `node tools/infra-estate.mjs` passes.
+
+### 3.2 Consolidation amendment — 17 December 2026
+
+`feat/source-recovery-20261213` is merged into the consolidation branch with two exceptions, recorded here rather than rewriting 3.1:
+
+- **Docs:** the founder kept main's Vite Docs (`apps/docs`), which the architecture atlas builds on. The recovered Next.js/Mintlify Docs, including its `_archive` and `internal-docs` trees, is not in the merged tree; it remains in git history at `3721c85`.
+- **Overlapping services:** `dev-mcp`, `integration-management-mcp` and `webhook-ingress` were also imported on `claude/keen-dirac-amyutk` from `spineworkspace-live@85430ae` and then fixed there. The fixed copies are kept; the recovery copies matched the unfixed import.
+
+The estate now declares 48 services (the 47 above plus `service-management-api` from the keen-dirac line). Recovered is not proven: every recovered service still owes the Bridge-contract tests named in the recovery rule. The recovery branch did not record the exact source SHA; it remains unknown.
 
 ## 4. Target operating model
 
@@ -80,11 +116,11 @@ Recovery rule: import behind the Bridge contract with tests, record the source r
 | 1 | One Auth, tenant/workspace/principal, deny-wins policy, service and runner registries | One-auth and Clerk wiring exist | Tenant A cannot reach Tenant B by ID, token, host or projection |
 | 2 | Service Management surface | Platform page only; source console not recovered | Independent preview with real inventory, probes and API readback |
 | 3 | Host connectors, managed providers, capability resolver, connection projections | Connector, marketplace, MCP Pool declaration | Host capability reused without duplicate integration or credential copy |
-| 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity exist; Schema AI absent | Host data becomes a validated canonical revision without manual mapping |
+| 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity and Schema AI exist | Host data becomes a validated canonical revision without manual mapping |
 | 5 | Memory fabric: Postgres, D1, R2, DO, KV, Queues, Workflows, Vectorize | D1 continuity and R2 contracts; MySQL frozen; Postgres baseline pending | Record, artifact and memory item persist with exact revision and evidence |
 | 6 | Entity360, KPI dependencies, deterministic evaluation, role projections | Spine-schema evaluators, projection engine, Entity360 contracts | New coverage activates applicable KPIs automatically |
-| 7 | models.dev, domain and specialized agent registries, agent runtime | models.dev and registry data exist; runtime absent | Twin delegates to a domain or specialized agent and the scoped run returns a real response within its autonomy cap |
-| 8 | Agentic Home surface | Inside Platform; source app absent | Consumes shared registries without duplicating them |
+| 7 | models.dev, domain and specialized agent registries, agent runtime | models.dev, agent registry and agent runtime exist; not proven as one runtime | Twin delegates to a domain or specialized agent and the scoped run returns a real response within its autonomy cap |
+| 8 | Agentic Home surface | Inside Platform; no separate app by decision | Consumes shared registries without duplicating them |
 | 9 | Spine Network MCP, continuity edge, cross-host routing, approval and reconciliation | 29 tools and continuity exchange exist | Host A uses Host B's capability without credential transfer, then readback |
 | 10 | Adaptive Workbench, role/domain solutions | `packages/workbench-ui`; Founder Ops first | Same entity and KPI correct for two roles |
 | 11 | Onboarding, billing, entitlements, migrations, observability, RLS, recovery | Billing routes, release gates, freeze policy | Customer Zero completes the full loop before external production |

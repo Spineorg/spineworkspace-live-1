@@ -29,7 +29,7 @@ function configuration(env: string | undefined): {
       env,
     },
     { hideWarnings: true },
-  );
+  ) as unknown as { queues: QueueConfiguration };
 }
 
 beforeEach(() => {
