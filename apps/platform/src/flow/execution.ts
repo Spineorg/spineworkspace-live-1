@@ -1,6 +1,6 @@
 import { getSessionToken } from '../providers/auth'
 import { workbenchPlatformUrl } from '../workbench/api-origin'
-import type { Connection, Execution, Proposal } from './context'
+import type { Connection, Execution, Proposal, ServiceRead, WorkspaceScope } from './context'
 import type { GovernedActionPlan, GovernedExecutionReceipt, TenantConnectorBinding } from '../../../../contracts/governed-execution'
 
 async function headers(): Promise<Headers> {
@@ -12,9 +12,30 @@ async function headers(): Promise<Headers> {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${workbenchPlatformUrl}${path}`, { ...init, headers: await headers(), cache: 'no-store' })
-  const payload = await response.json() as T & { reason?: string }
-  if (!response.ok) throw new Error(payload.reason || `governed_execution_${response.status}`)
+  const payload = await response.json().catch(() => null) as (T & { reason?: string; state?: string }) | null
+  if (!response.ok || !payload) throw new ExecutionRequestError(payload?.reason || `governed_execution_${response.status}`, response.status, payload?.state)
   return payload
+}
+
+class ExecutionRequestError extends Error {
+  readonly status: number
+  readonly serviceState?: string
+
+  constructor(message: string, status: number, serviceState?: string) {
+    super(message)
+    this.status = status
+    this.serviceState = serviceState
+  }
+}
+
+export function executionReadError(error: unknown): ServiceRead {
+  const reason = error instanceof Error ? error.message : 'Request failed'
+  if (error instanceof ExecutionRequestError) {
+    if (error.status === 401) return { state: 'sign-in required', reason }
+    if (error.status === 403) return { state: 'forbidden', reason }
+    if (error.serviceState === 'configuration_required') return { state: 'configuration required', reason }
+  }
+  return { state: 'failed', reason }
 }
 
 function toConnection(binding: TenantConnectorBinding): Connection {
@@ -26,12 +47,15 @@ function toConnection(binding: TenantConnectorBinding): Connection {
     custody: binding.oauthCustody,
     readback: binding.readbackState,
     health: binding.lifecycleStage,
+    tenantId: binding.tenantId,
+    workspaceId: binding.workspaceId,
+    transport: binding.transport,
   }
 }
 
-export async function fetchConnections(): Promise<Connection[]> {
-  const result = await request<{ bindings: TenantConnectorBinding[] }>('/api/governed-execution/bindings')
-  return result.bindings.map(toConnection)
+export async function fetchConnections() {
+  const result = await request<{ bindings: TenantConnectorBinding[]; scope?: WorkspaceScope; evidence: 'development_sample' | 'observed' }>('/api/governed-execution/bindings')
+  return { ...result, bindings: result.bindings.map(toConnection) }
 }
 
 export async function authorizeConnection(input: { providerId: TenantConnectorBinding['providerId']; subjectType: 'user' | 'organization'; subjectId: string; oauthCustody: string }): Promise<Connection> {
@@ -44,9 +68,10 @@ export function toProposal(plan: GovernedActionPlan): Proposal {
     id: plan.planHash,
     title: String(plan.payload.intent || plan.operation),
     capability: plan.capabilityId,
+    operation: plan.operation,
     planHash: plan.planHash,
     correlation: plan.correlationId,
-    status: plan.state === 'proposal' ? 'Pending' : plan.state === 'approved' || plan.state === 'reconciled' ? 'Approved' : 'Rejected',
+    status: plan.state === 'proposal' ? 'Pending' : plan.state === 'rejected' ? 'Rejected' : 'Approved',
     reason: plan.auditReason || '',
     risk: 'High',
     summary: `${plan.operation} through the authorized ${plan.bindingId} connection. Independent provider readback is required before reconciliation.`,
@@ -54,13 +79,28 @@ export function toProposal(plan: GovernedActionPlan): Proposal {
 }
 
 function toExecution(receipt: GovernedExecutionReceipt): Execution {
+  const stages: Record<GovernedExecutionReceipt['stage'], Execution['stage']> = {
+    proposal: 'Proposal', approved: 'Approved', rejected: 'Rejected', executing: 'Executing',
+    verifying_readback: 'Verifying Readback', reconciled: 'Reconciled',
+    readback_failed: 'Readback Failed', execution_failed: 'Execution Failed',
+  }
+  const readback: Partial<Record<GovernedExecutionReceipt['stage'], string>> = {
+    reconciled: receipt.evidence === 'development_sample' ? 'Sample readback matched' : 'Independent readback matched',
+    readback_failed: 'Readback mismatch · not reconciled',
+    execution_failed: 'Execution failed · not reconciled',
+    verifying_readback: 'Independent readback pending',
+  }
   return {
     id: receipt.id,
     planHash: receipt.planHash,
     provider: receipt.provider,
-    stage: receipt.stage === 'reconciled' ? 'Reconciled' : receipt.stage === 'executing' ? 'Executing' : receipt.stage === 'readback_failed' ? 'Readback Failed' : receipt.stage === 'execution_failed' ? 'Execution Failed' : 'Verifying Readback',
-    match: receipt.stage === 'reconciled' ? 'Independent provider readback matched' : receipt.stage === 'readback_failed' ? 'Readback mismatch · not reconciled' : 'Independent readback pending',
-    version: receipt.canonicalVersion || 'Not incremented',
+    stage: stages[receipt.stage],
+    match: readback[receipt.stage] ?? 'Independent readback not observed',
+    version: receipt.canonicalVersion ?? 'Not reported',
+    evidence: receipt.evidence,
+    hasProviderReceipt: receipt.providerReceipt != null,
+    hasIndependentReadback: receipt.independentReadback != null,
+    updatedAt: receipt.updatedAt,
   }
 }
 
