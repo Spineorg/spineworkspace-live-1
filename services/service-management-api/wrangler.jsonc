@@ -10,18 +10,40 @@
   "observability": { "enabled": true },
   "vars": {
     "ENVIRONMENT": "production",
-    "UI_ORIGINS": "https://spine-service-management.pages.dev",
+    "UI_ORIGINS": "https://spine-service-management.pages.dev,https://platform.spineworkspace.com",
+    "ONE_AUTH_AUDIENCE": "spine-runtime",
     "CLOUDFLARE_ACCOUNT_ID": "3b815e3cd31a7ce892c2c65ea8873387",
+    "CLOUDFLARE_CONTROL_ENABLED": "0",
     "INFISICAL_PROJECT_ID": "6b21acb7-79c9-48bf-82e7-bf1a4dc9c031",
     "INFISICAL_ENVIRONMENT": "prod"
+    // Operator identity & probe targets supplied via Wrangler vars/secrets outside Git (Atlas Stage 01):
+    //   ONE_AUTH_JWKS_URL, ONE_AUTH_ISSUER, OPERATOR_TENANT_ID, OPERATOR_WORKSPACE_ID
+    //   SERVICE_MANAGEMENT_SERVICE_MANAGEMENT_API_URL
+    //   SERVICE_MANAGEMENT_CONNECTOR_URL, SERVICE_MANAGEMENT_CONTINUITY_URL, SERVICE_MANAGEMENT_GOVERN_URL
+    //   SERVICE_MANAGEMENT_HERMES_URL, SERVICE_MANAGEMENT_INTELLIGENCE_URL, SERVICE_MANAGEMENT_KNOWLEDGE_URL
+    //   SERVICE_MANAGEMENT_LOADER_URL, SERVICE_MANAGEMENT_NORMALIZER_URL, SERVICE_MANAGEMENT_PIPELINE_URL
   },
   // Spine Fabric SQL plane: Neon (spineworkspace-neon-test), the canonical store, through Hyperdrive.
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "833d7d40b45b4c529fd98e43cadbe4fa" }]
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "833d7d40b45b4c529fd98e43cadbe4fa" }],
   // Infisical machine identity (Universal Auth). Cloudflare refuses a deploy whose Secrets Store bindings name
   // secrets that do not exist yet, so these stay off until both secrets are in default_secrets_store with
   // Workers scope. Until then the API reports its secrets as not_configured.
   // "secrets_store_secrets": [
   //   { "binding": "INFISICAL_CLIENT_ID", "store_id": "0be1d3541f7b4e259d71a988f867e968", "secret_name": "SERVICE_MANAGEMENT_INFISICAL_CLIENT_ID" },
   //   { "binding": "INFISICAL_CLIENT_SECRET", "store_id": "0be1d3541f7b4e259d71a988f867e968", "secret_name": "SERVICE_MANAGEMENT_INFISICAL_CLIENT_SECRET" }
-  // ]
+  // ],
+  "env": {
+    "dev": {
+      "name": "spine-service-management-api-dev",
+      "vars": {
+        "ENVIRONMENT": "development",
+        "UI_ORIGINS": "http://localhost:3000,http://localhost:5173",
+        "ONE_AUTH_AUDIENCE": "spine-runtime",
+        "CLOUDFLARE_ACCOUNT_ID": "3b815e3cd31a7ce892c2c65ea8873387",
+        "CLOUDFLARE_CONTROL_ENABLED": "0",
+        "INFISICAL_PROJECT_ID": "6b21acb7-79c9-48bf-82e7-bf1a4dc9c031",
+        "INFISICAL_ENVIRONMENT": "dev"
+      }
+    }
+  }
 }

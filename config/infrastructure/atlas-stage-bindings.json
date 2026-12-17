@@ -1,0 +1,212 @@
+{
+  "version": "spine-atlas-stage-bindings.v1",
+  "state": "declared",
+  "description": "Repository configuration bindings mapped from the 12-stage Spine Architecture Atlas. Declared configuration only; never implies live provider readiness, active secrets, or observed deployment.",
+  "releaseAuthority": "github:Spineorg/spineworkspace-live-1",
+  "cloudflareAccountId": "3b815e3cd31a7ce892c2c65ea8873387",
+  "infisical": {
+    "projectId": "6b21acb7-79c9-48bf-82e7-bf1a4dc9c031",
+    "environment": "prod",
+    "secretsStoreId": "0be1d3541f7b4e259d71a988f867e968",
+    "requiredSecretNames": [
+      "SERVICE_MANAGEMENT_INFISICAL_CLIENT_ID",
+      "SERVICE_MANAGEMENT_INFISICAL_CLIENT_SECRET"
+    ]
+  },
+  "stores": {
+    "fortressPostgres": {
+      "provider": "neon-postgres",
+      "hyperdriveBindings": {
+        "serviceManagementApi": "833d7d40b45b4c529fd98e43cadbe4fa",
+        "pipeline": "41b0649f6f274b589bccc9d2e6690637"
+      }
+    },
+    "d1": {
+      "canonicalSpine": {
+        "name": "spineworkspace-canonical-spine",
+        "id": "49434cc3-9378-40e5-85ba-f5d6be5d9352"
+      },
+      "spineCache": {
+        "name": "spineworkspace-spine-cache",
+        "id": "782ba037-7c68-4ac8-ad0a-9e7f2ceab63a"
+      },
+      "spineTest": {
+        "name": "spineworkspace-spine-test",
+        "id": "6d70293f-713a-4545-98be-0f45a3b339d4"
+      }
+    },
+    "kv": {
+      "cacheAndIdempotency": "16c5d1dcbfc2460882d8b8f72ee8abc9",
+      "signalCache": "5afa97f0b0b548e99d7c9cf92e84cf00",
+      "metrics": "60991805587b49cbbc0fc3f66d928217"
+    },
+    "queues": [
+      "pipeline-process",
+      "knowledge-ingest",
+      "accelerator-trigger",
+      "intelligence-events",
+      "signals",
+      "memory-promote",
+      "ops-dlq"
+    ]
+  },
+  "stages": [
+    {
+      "stage": "01",
+      "id": "service-management",
+      "name": "Service Management",
+      "workers": [
+        { "service": "services/service-management-api", "workerName": "spine-service-management-api", "config": "services/service-management-api/wrangler.jsonc" }
+      ],
+      "apps": [
+        { "app": "apps/service-management", "pagesProject": "spine-service-management", "config": "apps/service-management/wrangler.jsonc" }
+      ],
+      "migrations": ["packages/service-management/migrations/0001_control_plane.sql"],
+      "contracts": ["contracts/service-management-endpoints.json", "docs/RUNTIME_AUTH.md"],
+      "requiredRuntimeVars": [
+        "ONE_AUTH_JWKS_URL",
+        "ONE_AUTH_ISSUER",
+        "ONE_AUTH_AUDIENCE",
+        "OPERATOR_TENANT_ID",
+        "OPERATOR_WORKSPACE_ID",
+        "UI_ORIGINS",
+        "SERVICE_MANAGEMENT_SERVICE_MANAGEMENT_API_URL"
+      ]
+    },
+    {
+      "stage": "02",
+      "id": "base-schema",
+      "name": "Base Schema",
+      "workers": [
+        { "service": "services/schema-ai", "workerName": "spineworkspace-schema-ai", "config": "services/schema-ai/wrangler.toml" },
+        { "service": "services/gateway", "workerName": "spine-platform", "config": "infra/cloudflare/wrangler.toml" }
+      ],
+      "apps": [{ "app": "apps/platform" }],
+      "migrations": [
+        "packages/database/migrations/0003_living_memory.sql",
+        "packages/database/migrations/0006_billing_pg.sql"
+      ],
+      "requiredRuntimeVars": [
+        "DATABASE_URL",
+        "VITE_CLERK_PUBLISHABLE_KEY",
+        "ONE_AUTH_JWKS_URL",
+        "ONE_AUTH_ISSUER",
+        "ONE_AUTH_AUDIENCE",
+        "SCHEMA_AI_URL",
+        "INTERNAL_SERVICE_TOKEN"
+      ]
+    },
+    {
+      "stage": "03",
+      "id": "connector-setup",
+      "name": "Connector Setup",
+      "workers": [
+        { "service": "services/connector", "workerName": "spineworkspace-connector", "config": "services/connector/wrangler.toml" },
+        { "service": "services/marketplace-installation", "workerName": "spineworkspace-marketplace-installation", "config": "services/marketplace-installation/wrangler.toml" }
+      ],
+      "nodeAdaptersPending": ["services/mcp-pool", "services/marketplace"],
+      "migrations": ["packages/database/migrations/0005_marketplace_onboarding.sql"],
+      "requiredRuntimeVars": ["NANGO_SECRET_KEY", "TOKEN_ENCRYPTION_KEY"]
+    },
+    {
+      "stage": "04",
+      "id": "ingress-and-loader",
+      "name": "Ingress & Loader",
+      "workers": [
+        { "service": "services/connector", "workerName": "spineworkspace-connector", "config": "services/connector/wrangler.toml" },
+        { "service": "services/loader", "workerName": "spineworkspace-loader", "config": "services/loader/wrangler.toml" },
+        { "service": "services/webhook-ingress", "workerName": "spineworkspace-webhook-ingress", "config": "services/webhook-ingress/wrangler.toml" }
+      ],
+      "queues": ["pipeline-process", "knowledge-ingest"],
+      "tables": ["sync_journal_events"]
+    },
+    {
+      "stage": "05",
+      "id": "normalization",
+      "name": "Normalization",
+      "workers": [
+        { "service": "services/normalizer", "workerName": "spineworkspace-normalizer-worker", "config": "services/normalizer/wrangler.toml" },
+        { "service": "services/schema-ai", "workerName": "spineworkspace-schema-ai", "config": "services/schema-ai/wrangler.toml" }
+      ],
+      "apps": [{ "app": "apps/platform", "route": "/api/v1/mapping-studio" }]
+    },
+    {
+      "stage": "06",
+      "id": "kpi-pipelines",
+      "name": "KPI Pipelines",
+      "workers": [
+        { "service": "services/pipeline", "workerName": "spineworkspace-pipeline", "config": "services/pipeline/wrangler.toml" },
+        { "service": "services/signals", "workerName": "spineworkspace-signals", "config": "services/signals/wrangler.toml" }
+      ],
+      "queues": ["pipeline-process", "accelerator-trigger", "signals", "memory-promote", "ops-dlq"]
+    },
+    {
+      "stage": "07",
+      "id": "evidence-linking",
+      "name": "Evidence Linking",
+      "workers": [
+        { "service": "services/knowledge", "workerName": "spineworkspace-knowledge", "config": "services/knowledge/wrangler.toml" },
+        { "service": "services/store", "workerName": "spineworkspace-store", "config": "services/store/wrangler.toml" }
+      ],
+      "migrations": ["packages/database/migrations/0007_fabric.sql"],
+      "requiredRuntimeVars": ["SPINE_FABRIC_OBJECT_PROVIDER", "SPINE_FABRIC_OBJECT_BUCKET"]
+    },
+    {
+      "stage": "08",
+      "id": "spine-fabric",
+      "name": "Spine Fabric",
+      "workers": [
+        { "service": "services/continuity", "workerName": "spineworkspace-continuity", "config": "services/continuity/wrangler.toml" },
+        { "service": "services/knowledge", "workerName": "spineworkspace-knowledge", "config": "services/knowledge/wrangler.toml" }
+      ],
+      "nodeAdaptersPending": ["services/spine-fabric"],
+      "migrations": ["packages/database/migrations/0007_fabric.sql"],
+      "requiredRuntimeVars": ["SPINE_FABRIC_DATABASE_URL", "SPINE_FABRIC_DATABASE_ENGINE"]
+    },
+    {
+      "stage": "09",
+      "id": "projections",
+      "name": "Projections",
+      "workers": [
+        { "service": "services/projection", "workerName": "spineworkspace-projection-worker", "config": "services/projection/wrangler.toml" },
+        { "service": "services/mcp-gateway", "workerName": "spineworkspace-mcp-gateway", "config": "services/mcp-gateway/wrangler.toml" }
+      ],
+      "nodeAdaptersPending": ["services/mcp-connector"],
+      "portableSurfaces": ["packages/workbench-ui"],
+      "requiredRuntimeVars": ["WORKBENCH_ORIGINS", "VITE_PLATFORM_API_URL"]
+    },
+    {
+      "stage": "10",
+      "id": "twin-and-work",
+      "name": "Twin & Work",
+      "workers": [
+        { "service": "services/intelligence", "workerName": "spineworkspace-intelligence", "config": "services/intelligence/wrangler.toml" },
+        { "service": "services/continuity", "workerName": "spineworkspace-continuity", "config": "services/continuity/wrangler.toml" },
+        { "service": "services/twin-orchestrator", "workerName": "spineworkspace-twin-orchestrator", "config": "services/twin-orchestrator/wrangler.toml" }
+      ],
+      "apps": [{ "app": "apps/workbench" }, { "app": "apps/agentic-home" }]
+    },
+    {
+      "stage": "11",
+      "id": "governed-action",
+      "name": "Governed Action",
+      "workers": [
+        { "service": "services/govern", "workerName": "spineworkspace-govern", "config": "services/govern/wrangler.toml" },
+        { "service": "services/hermes", "workerName": "spineworkspace-hermes", "config": "services/hermes/wrangler.toml" }
+      ],
+      "nodeAdaptersPending": ["services/execution"],
+      "tables": ["governed_action_plans", "execution_receipts", "sync_journal_events"]
+    },
+    {
+      "stage": "12",
+      "id": "reconciliation",
+      "name": "Reconciliation",
+      "workers": [
+        { "service": "services/hermes", "workerName": "spineworkspace-hermes", "config": "services/hermes/wrangler.toml" },
+        { "service": "services/connector", "workerName": "spineworkspace-connector", "config": "services/connector/wrangler.toml" },
+        { "service": "services/loader", "workerName": "spineworkspace-loader", "config": "services/loader/wrangler.toml" }
+      ],
+      "contracts": ["docs/WORKBENCH_LOOP.md", "tools/verify-workbench-loop.mjs"]
+    }
+  ]
+}
