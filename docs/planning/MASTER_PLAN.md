@@ -114,7 +114,7 @@ The estate now declares 48 services (the 47 above plus `service-management-api` 
 |---|---|---|---|
 | 0 | Contracts, Base Spine Schema, envelopes, evidence states, registries | Contracts and schema exist | Two apps cannot describe the same record differently |
 | 1 | One Auth, tenant/workspace/principal, deny-wins policy, service and runner registries | One-auth and Clerk wiring exist | Tenant A cannot reach Tenant B by ID, token, host or projection |
-| 2 | Service Management surface | Platform page only; source console not recovered | Independent preview with real inventory, probes and API readback |
+| 2 | Service Management surface | Platform Services module and `services/service-management-api` exist (consolidation step 1); not proven | Independent preview with real inventory, probes and API readback |
 | 3 | Host connectors, managed providers, capability resolver, connection projections | Connector, marketplace, MCP Pool declaration | Host capability reused without duplicate integration or credential copy |
 | 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity and Schema AI exist | Host data becomes a validated canonical revision without manual mapping |
 | 5 | Memory fabric: Postgres, D1, R2, DO, KV, Queues, Workflows, Vectorize | D1 continuity and R2 contracts; MySQL frozen; Postgres baseline pending | Record, artifact and memory item persist with exact revision and evidence |
