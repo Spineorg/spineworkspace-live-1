@@ -15,6 +15,10 @@ function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 /**
  * Recovered from SpineInnovTech/spineworkspace-live's Gateway. The caller
  * verifies current membership and supplies the organization's primary workspace
@@ -30,8 +34,8 @@ export async function handleOnboardingSchema(
   }
   if (new URL(request.url).search) return reply({ error: "invalid_schema_request" }, 400);
   if (request.method === "POST") {
-    const body = await request.json().catch(() => null);
-    if (!body || body.action !== "bootstrap" || Object.keys(body).length !== 1) {
+    const body: unknown = await request.json().catch(() => null);
+    if (!isRecord(body) || body.action !== "bootstrap" || Object.keys(body).length !== 1) {
       return reply({ error: "schema_bootstrap_required" }, 400);
     }
   }
@@ -64,13 +68,18 @@ export async function handleOnboardingSchema(
     if (upstream.status === 404 && operation === "current") return reply({ error: "schema_not_applied" }, 404);
     if (!upstream.ok) return reply({ error: "schema_service_unavailable", retryable: true }, 503);
 
-    const payload = await upstream.json();
-    const record = payload?.record;
-    if (record?.tenantId !== scope.tenantId || record?.workspaceId !== workspaceId ||
-        record?.status !== "validated" || typeof record?.schemaId !== "string" ||
-        !Number.isSafeInteger(record?.version) || record.version < 1 ||
-        ![record.schema?.entityTypes, record.schema?.domains, record.schema?.capabilities].every(Array.isArray) ||
-        (record.adaptiveState && (record.adaptiveState.tenantId !== scope.tenantId || record.adaptiveState.workspaceId !== workspaceId))) {
+    const payload: unknown = await upstream.json();
+    const record = isRecord(payload) ? payload.record : null;
+    if (!isRecord(record) || record.tenantId !== scope.tenantId || record.workspaceId !== workspaceId ||
+        record.status !== "validated" || typeof record.schemaId !== "string" ||
+        typeof record.version !== "number" || !Number.isSafeInteger(record.version) || record.version < 1 ||
+        !isRecord(record.schema) ||
+        ![record.schema.entityTypes, record.schema.domains, record.schema.capabilities].every(Array.isArray)) {
+      return reply({ error: "schema_readback_invalid" }, 502);
+    }
+    const adaptiveState = record.adaptiveState;
+    if (adaptiveState !== undefined &&
+        (!isRecord(adaptiveState) || adaptiveState.tenantId !== scope.tenantId || adaptiveState.workspaceId !== workspaceId)) {
       return reply({ error: "schema_readback_invalid" }, 502);
     }
     return reply(payload, upstream.status);
