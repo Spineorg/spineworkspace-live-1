@@ -2,6 +2,8 @@
 
 Canonical integration branch: `integrate/consolidated-codebase-20261217`, based on GitHub `main` at `b70d650`. The [build sequence](../planning/BUILD_SEQUENCE.md) defines engineering gates; the [user journey](../planning/USER_JOURNEY.md) defines customer-facing acceptance.
 
+Follow-up imports from the original GitHub repository are recorded in [Base repository gaps and imports](BASE_SOURCE_GAPS_2026-12-17.md).
+
 ## Merge order
 
 1. **December 13 — original source recovery** (`987e5ec`, merge `639b8f3`): recovered 26 services and 29 packages, restored portable Workbench source and Docs assets, and retained infrastructure declarations. The recovered schema includes the adaptive manager, canonical object inventory, KPI coverage and evaluator; Schema AI includes the original normalizer and organization schema versioning.
