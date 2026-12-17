@@ -46,4 +46,5 @@ Recovered from the Kimi conversation; see `docs/evidence/2026-12-14/kimi-session
 
 ## Open proposals
 
+- [ADR-2026-12-13-04](ADR-2026-12-13-04-customer-zero-canonical-identity.md) — one Customer Zero identity (`iw-customer-zero` / `ws-iw-customer-zero`). Awaiting the founder's decision.
 - [ADR-2026-12-13-06](ADR-2026-12-13-06-customer-success-domain-boundary.md) — one Customer Success domain (`account-success`, with `cs` as an alias). Awaiting the founder's decision.
