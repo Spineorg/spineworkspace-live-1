@@ -4,7 +4,7 @@
 **Repository:** `Spineorg/spineworkspace-live-1`, `main` at `d69ba91`.
 **Authority:** [decision register](../../config/architecture/decision-register.json), [ADR-2026-12-13-01](../canonical/adr/ADR-2026-12-13-01-cloudflare-first-runtime-github-authority.md), [ADR-2026-12-13-02](../canonical/adr/ADR-2026-12-13-02-continuity-bridge-runtime-flow.md), [ADR-2026-12-15-01](../canonical/adr/ADR-2026-12-15-01-marketing-first-three-app-journey.md), [build sequence](BUILD_SEQUENCE.md).
 
-This is the combined view. It merges the approved runtime and topology decisions, the bottom-to-top build order, the Continuity Bridge operating model, the recovery inventory, and the evidence still owed. Where it conflicts with an older document, the decision register wins.
+This is the combined view. It merges the approved runtime and topology decisions, the bottom-to-top build order, the Continuity Bridge operating model, the recovery inventory, and the evidence still owed. The [Customer Zero user journey](USER_JOURNEY.md) tracks the customer steps separately from engineering dependencies. Where sources conflict, the decision register wins.
 
 ## 1. Locked decisions
 
@@ -105,7 +105,7 @@ Recovered on `feat/source-recovery-20261213` from `/Users/nirmal/Github/spinewor
 |---|---|---|---|
 | 0 | Contracts, Base Spine Schema, envelopes, evidence states, registries | Contracts and schema exist | Two apps cannot describe the same record differently |
 | 1 | One Auth, tenant/workspace/principal, deny-wins policy, service and runner registries | One-auth and Clerk wiring exist | Tenant A cannot reach Tenant B by ID, token, host or projection |
-| 2 | Service Management surface | Platform page only; source console not recovered | Independent preview with real inventory, probes and API readback |
+| 2 | Service Management surface | Platform inventory reads the declared estate and runner bindings | Independent preview with configured probes, operator authority and API readback |
 | 3 | Host connectors, managed providers, capability resolver, connection projections | Connector, marketplace, MCP Pool declaration | Host capability reused without duplicate integration or credential copy |
 | 4 | Continuity Bridge and Schema AI | Pipeline, loader, normalizer, continuity and Schema AI exist | Host data becomes a validated canonical revision without manual mapping |
 | 5 | Memory fabric: Postgres, D1, R2, DO, KV, Queues, Workflows, Vectorize | D1 continuity and R2 contracts; MySQL frozen; Postgres baseline pending | Record, artifact and memory item persist with exact revision and evidence |

@@ -225,11 +225,13 @@ export function ServiceManagementPage() {
     return matchesQuery && matchesKind && matchesState;
   });
 
-  const topologyServices = services.filter((service) => {
+  const visibleServices = services.filter((service) => {
     if (service.kind === "application") return showApplications;
     if (service.kind === "infrastructure") return showInfrastructure;
     return true;
   });
+  const topologyServices = visibleServices.filter((service) => Object.hasOwn(positions, service.id));
+  const inventoryOnlyServices = visibleServices.filter((service) => !Object.hasOwn(positions, service.id));
   const topologyIds = new Set(topologyServices.map((service) => service.id));
   const observedCount = services.filter((service) => ["healthy", "reachable", "degraded"].includes(service.observation.state)).length;
   const issueCount = services.filter((service) => ["degraded", "unavailable", "mismatch", "configuration_invalid"].includes(service.observation.state)).length;
@@ -268,8 +270,8 @@ export function ServiceManagementPage() {
         Health probes use only operator-configured server-side URLs. No arbitrary browser URL input, credential forwarding, process control, or fabricated runner state.
       </Notice>
       <div className="metric-grid">
-        <Metric label="Microservices" value={String(services.filter((service) => service.kind === "microservice").length)} note={`${services.filter((service) => service.kind === "microservice").length} service manifests`} source="Service inventory" />
-        <Metric label="Applications" value={String(services.filter((service) => service.kind === "application").length)} note="Platform, Marketing, Workbench" source="Application inventory" />
+        <Metric label="Microservices" value={String(services.filter((service) => service.kind === "microservice").length)} note="Repository declarations" source="Service inventory" />
+        <Metric label="Applications" value={String(services.filter((service) => service.kind === "application").length)} note="Platform, Marketing, Workspace, Docs" source="Application inventory" />
         <Metric label="Observed reachable" value={String(observedCount)} note={`${issueCount} needing attention`} source="On-demand probes" />
         <Metric label="Runner bindings" value={String(inventory?.runners.length ?? 0)} note={`${inventory?.workloads.length ?? 0} internal workloads`} source="Deployment declarations" />
       </div>
@@ -315,7 +317,11 @@ export function ServiceManagementPage() {
             <div className="service-topology-legend">
               <span><i className="healthy" />Healthy</span><span><i className="reachable" />Reachable</span><span><i className="pending" />Attention</span><span><i />Not observed</span>
             </div>
-            <div className="service-topology-counts"><strong>{topologyServices.length}</strong><span>visible nodes</span><strong>{services.reduce((count, service) => count + service.dependencies.filter((dependency) => topologyIds.has(dependency.serviceId)).length, 0)}</strong><span>declared links</span></div>
+            <div className="service-topology-counts"><strong>{topologyServices.length}</strong><span>visible nodes</span><strong>{topologyServices.reduce((count, service) => count + service.dependencies.filter((dependency) => topologyIds.has(dependency.serviceId)).length, 0)}</strong><span>declared links</span></div>
+            {inventoryOnlyServices.length > 0 && <details>
+              <summary>{inventoryOnlyServices.length} inventory entries outside the map</summary>
+              <ul>{inventoryOnlyServices.map((service) => <li key={service.id}><Button size="sm" onClick={() => setSelectedId(service.id)}>{service.id}</Button></li>)}</ul>
+            </details>}
           </aside>
           <section className="service-topology-canvas" aria-label="Service dependency map">
             <svg className="service-topology-links" viewBox="0 0 1080 600" preserveAspectRatio="none" aria-hidden="true">

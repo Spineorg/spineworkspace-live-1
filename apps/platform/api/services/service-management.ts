@@ -7,11 +7,14 @@ import executionManifest from "../../../../services/execution/service.json";
 import mcpConnectorManifest from "../../../../services/mcp-connector/service.json";
 import paymentGatewayManifest from "../../../../services/payment-gateway/service.json";
 import spineGuideManifest from "../../../../services/spine-guide/service.json";
+import estate from "../../../../config/infrastructure/estate.json";
 import {
   deploymentRunners,
   serviceBlueprints,
   workloadRunners,
+  type DeploymentRunner,
   type EndpointProbe,
+  type ServiceBlueprint,
   type ServiceManagementInventory,
   type ServiceObservation,
   type ServiceProbeResult,
@@ -42,15 +45,47 @@ const manifests: Record<string, ServiceManifest> = {
 const applicationManifests: Record<string, ServiceManifest> = {
   platform: { name: "platform", owner: "Platform Experience", contract: "platform-api.v1", version: "workspace", entry: "apps/platform/api/boot.ts", health: "/health", readiness: "/health/ready" },
   marketing: { name: "marketing", owner: "Product Experience", contract: "static-web.v1", version: "workspace", entry: "apps/marketing", health: "/", readiness: "/" },
-  workbench: { name: "workbench", owner: "Product Experience", contract: "workbench-projection.v1", version: "workspace", entry: "apps/workbench", health: "/", readiness: "/" },
+  workbench: { name: "workbench", owner: "Product Experience", contract: "workbench-projection.v1", version: "workspace", entry: "packages/workbench-ui", health: "/", readiness: "/" },
   database: { name: "database", owner: "Data Platform", contract: "mysql.v8.4", version: "8.4", entry: "infra/docker/docker-compose.prod.yml" },
 };
 
-const serviceOrder = ["platform", "marketing", "workbench", "gateway", "one-auth", "marketplace", "mcp-pool", "spine-fabric", "execution", "mcp-connector", "payment-gateway", "spine-guide", "database"];
+const estateServices = new Map(estate.services.map((service) => [service.path.slice("services/".length), service]));
+const serviceOrder = [...new Set([...Object.keys(serviceBlueprints), "docs", ...estateServices.keys()])];
+const workerRunner: DeploymentRunner = {
+  id: "cloudflare-workers",
+  label: "Cloudflare Workers",
+  kind: "cloud_runtime",
+  environment: "Cloudflare",
+  serviceIds: [...estateServices].filter(([, service]) => service.workerConfig).map(([id]) => id),
+  coverage: "partial",
+  evidence: "declared",
+  note: "Services with a declared Worker configuration. Deployments and health are not inferred.",
+};
+const runners = [...deploymentRunners, workerRunner];
+
+function getBlueprint(id: string): ServiceBlueprint {
+  if (Object.hasOwn(serviceBlueprints, id)) return serviceBlueprints[id];
+  const service = estateServices.get(id);
+  return {
+    kind: id === "docs" ? "application" : service?.runtime === "cloudflare-worker" ? "microservice" : "infrastructure",
+    layer: id === "docs" ? "Experience" : "Infrastructure",
+    description: service
+      ? `Declared estate entry · ${service.runtime} · ${service.portability}.`
+      : "Supporting documentation site. Hosting targets are declared in the infrastructure estate.",
+    packageName: "Not declared",
+    port: null,
+    contract: "Not declared",
+    version: "Not declared",
+    health: null,
+    readiness: null,
+    source: "deployment_manifest",
+    dependencies: [],
+  };
+}
 
 function emptyObservation(serviceId: string): ServiceObservation {
-  const blueprint = serviceBlueprints[serviceId];
-  const unsupported = blueprint ? !blueprint.health && !blueprint.readiness : false;
+  const blueprint = getBlueprint(serviceId);
+  const unsupported = !blueprint.health && !blueprint.readiness;
   return {
     serviceId,
     state: unsupported ? "unsupported" : "not_configured",
@@ -65,29 +100,29 @@ export function getServiceManagementInventory(): ServiceManagementInventory {
   return {
     schemaVersion: "service-management.v1",
     services: serviceOrder.map((id) => {
-      const blueprint = serviceBlueprints[id];
+      const blueprint = getBlueprint(id);
       const manifest = manifests[id] ?? applicationManifests[id];
-      if (!blueprint || !manifest) throw new Error(`service_declaration_missing:${id}`);
+      const estateService = estateServices.get(id);
       return {
         ...blueprint,
         id,
-        owner: manifest.owner,
-        contract: manifest.contract,
-        version: manifest.version,
-        entry: manifest.entry,
-        health: manifest.health ?? blueprint.health,
-        readiness: manifest.readiness ?? blueprint.readiness,
-        runnerIds: deploymentRunners.filter((runner) => runner.serviceIds.includes(id)).map((runner) => runner.id),
+        owner: manifest?.owner ?? "Not declared",
+        contract: manifest?.contract ?? blueprint.contract,
+        version: manifest?.version ?? blueprint.version,
+        entry: manifest?.entry ?? estateService?.workerConfig ?? estateService?.path ?? "apps/docs",
+        health: manifest?.health ?? blueprint.health,
+        readiness: manifest?.readiness ?? blueprint.readiness,
+        runnerIds: runners.filter((runner) => runner.serviceIds.includes(id)).map((runner) => runner.id),
         observation: emptyObservation(id),
       };
     }),
-    runners: deploymentRunners.map((runner) => ({ ...runner, serviceIds: [...runner.serviceIds] })),
+    runners: runners.map((runner) => ({ ...runner, serviceIds: [...runner.serviceIds] })),
     workloads: workloadRunners.map((runner) => ({ ...runner })),
     observationPolicy: {
       mode: "on_demand",
       history: "not_persisted",
       control: "read_only",
-      note: "Declarations come from repository manifests. Health is observed only through explicit on-demand probes of operator-configured service URLs. Probe history is not persisted and no runner control is inferred.",
+      note: "Declarations come from repository manifests and the infrastructure estate. Health is observed only through explicit on-demand probes with declared paths and operator-configured URLs. Probe history is not persisted and no runner control is inferred.",
     },
   };
 }
@@ -150,8 +185,8 @@ async function probeEndpoint(raw: string, endpoint: "health" | "readiness", path
 }
 
 export async function probeService(serviceId: string): Promise<ServiceObservation> {
-  const blueprint = serviceBlueprints[serviceId];
-  if (!blueprint) throw new Error("service_not_found");
+  if (!serviceOrder.includes(serviceId)) throw new Error("service_not_found");
+  const blueprint = getBlueprint(serviceId);
   if (!blueprint.health && !blueprint.readiness) return { ...emptyObservation(serviceId), state: "unsupported" };
   const raw = configuredBaseUrl(serviceId);
   if (!raw) return emptyObservation(serviceId);
@@ -192,7 +227,6 @@ export async function probeService(serviceId: string): Promise<ServiceObservatio
 }
 
 export async function probeServices(serviceId?: string): Promise<ServiceProbeResult> {
-  if (serviceId && !serviceBlueprints[serviceId]) throw new Error("service_not_found");
   const ids = serviceId ? [serviceId] : serviceOrder;
   const observations = await Promise.all(ids.map((id) => probeService(id)));
   return {
