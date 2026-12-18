@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { tsImport } from 'tsx/esm/api'
 
 const root = new URL('..', import.meta.url).pathname
 const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
@@ -34,11 +36,79 @@ test('application surfaces and registered runtime services exist', () => {
   assert.equal(read('packages/workbench-ui/package.json').name, '@spineworkspace/workbench-ui')
 })
 
-test('role mappings preserve authorized domain projections', () => {
-  const contract = readFileSync(join(root, 'contracts/role-domains.ts'), 'utf8')
-  for (const role of ['Founder / Executive', 'CTO / Integration Architect', 'Platform Administrator', 'Customer Success Manager', 'Developer', 'Team Member']) assert(contract.includes(`'${role}'`))
-  for (const domain of ['account-success', 'cs', 'support', 'sales', 'engineering', 'product', 'operations', 'business-intelligence', 'ops', 'knowledge-management', 'book-of-records']) assert(contract.includes(`'${domain}'`))
-  assert(contract.includes("['account-success', 'cs', 'support', 'sales']"))
+const roleContract = () => tsImport(pathToFileURL(join(root, 'contracts/role-domains.ts')).href, import.meta.url)
+const businessRoleGrants = [
+  ['Founder Ops', 'founder-ops', 'executive', null],
+  ['Sales manager', 'sales-manager', 'sales', ['sales', 'revops', 'account-success', 'business-intelligence']],
+  ['Revenue operations lead', 'revenue-operations-lead', 'revenue-operations', ['revops', 'sales', 'finance', 'campaigns', 'business-intelligence']],
+  ['Customer success manager', 'customer-success-manager', 'customer-success', ['account-success', 'cs', 'support', 'technical-account-success']],
+  ['Support lead', 'support-lead', 'customer-support', ['support', 'cs', 'knowledge-management']],
+  ['Marketing manager', 'marketing-manager', 'marketing', ['marketing', 'campaigns', 'brandstore', 'business-intelligence']],
+  ['Finance controller', 'finance-controller', 'finance', ['finance', 'revops', 'book-of-records', 'business-intelligence']],
+  ['Operations lead', 'operations-lead', 'operations', ['operations', 'ops', 'knowledge-management', 'business-intelligence']],
+  ['Product manager', 'product-manager', 'product', ['product', 'engineering', 'cs', 'business-intelligence']],
+  ['Engineering lead', 'engineering-lead', 'engineering', ['engineering', 'product', 'operations', 'technical-account-success']],
+  ['Recruiter', 'recruiter', 'people', ['ops', 'knowledge-management']],
+  ['Legal reviewer', 'legal-reviewer', 'legal', ['book-of-records', 'knowledge-management']],
+  ['Tenant administrator', 'tenant-administrator', 'platform-administration', ['ops', 'knowledge-management', 'book-of-records', 'business-intelligence']],
+]
+const businessRoleLabels = businessRoleGrants.map(([label]) => label)
+const legacyRoleNames = {
+  'Founder / Executive': 'Founder Ops',
+  'CTO / Integration Architect': 'Engineering lead',
+  'Platform Administrator': 'Tenant administrator',
+  'Customer Success Manager': 'Customer success manager',
+  Developer: 'Engineering lead',
+}
+
+test('role mappings preserve authorized domain projections', async () => {
+  const { businessRoles, domainViews, fallbackRole, getWorkbenchProjection, legacyRoleAliases, resolveBusinessRole, roleDefaults, roleDomains } = await roleContract()
+  const allDomains = Object.keys(domainViews)
+  assert.equal(allDomains.length, 18)
+  assert.deepEqual(businessRoles.map(role => [role.label, role.id, role.domainPack]), businessRoleGrants.map(([label, id, pack]) => [label, id, pack]))
+  const marketplacePacks = read('apps/platform/contracts/marketplace-companion-collections.json').collections.domain.map(item => item.id.replace(/^domain-/, ''))
+  assert.deepEqual(businessRoles.map(role => role.domainPack), marketplacePacks, 'one business role per published Marketplace domain pack')
+  for (const [label, , , domains] of businessRoleGrants) {
+    const role = businessRoles.find(item => item.label === label)
+    assert.deepEqual(role.domains, domains ?? allDomains, `${label} grants`)
+    assert.equal(new Set(role.domains).size, role.domains.length, `${label} grants are unique`)
+    for (const domain of role.domains) assert(Object.hasOwn(domainViews, domain), `${label} grants unknown Workbench domain ${domain}`)
+    assert.equal(roleDomains[label], role.domains)
+    assert.equal(roleDefaults[label], role.defaults)
+    assert.deepEqual(getWorkbenchProjection(label).domains, role.domains)
+    assert.equal(resolveBusinessRole(label), label)
+    assert.equal(resolveBusinessRole(role.id), label)
+  }
+  assert.deepEqual(roleDomains['Founder Ops'], allDomains)
+  assert.equal(fallbackRole, 'Team Member')
+  assert.deepEqual(roleDomains['Team Member'], ['ops', 'cs'])
+  assert.deepEqual(Object.keys(roleDomains), [...businessRoleLabels, 'Team Member'], 'enumeration lists only business roles and the fallback')
+  assert.deepEqual(Object.keys(roleDefaults), [...businessRoleLabels, 'Team Member'])
+  assert.deepEqual({ ...legacyRoleAliases }, legacyRoleNames)
+  for (const [legacy, label] of Object.entries(legacyRoleNames)) {
+    assert.equal(resolveBusinessRole(legacy), label)
+    assert.equal(roleDomains[legacy], roleDomains[label], `${legacy} keeps resolving through roleDomains`)
+    assert.equal(roleDefaults[legacy], roleDefaults[label])
+    assert.deepEqual(getWorkbenchProjection(legacy).domains, roleDomains[label])
+  }
+  for (const value of ['Team Member', 'Unknown role', 'founder ops', 'FOUNDER-OPS', '', 'constructor', '__proto__', 'toString', undefined, null, 42, {}, ['Founder Ops']]) {
+    assert.equal(resolveBusinessRole(value), 'Team Member', `${String(value)} falls back to the least-privileged role`)
+  }
+  assert.deepEqual(getWorkbenchProjection('Unknown role').domains, ['ops', 'cs'])
+  assert.deepEqual(getWorkbenchProjection('constructor').domains, ['ops', 'cs'])
+})
+
+test('role defaults reuse the onboarding operating profile and focus options', async () => {
+  const { roleDefaults } = await roleContract()
+  const page = readFileSync(join(root, 'apps/platform/src/flow/OnboardingPage.tsx'), 'utf8')
+  const profiles = [...page.match(/<Field label="Operating profile">(.*?)<\/select>/s)[1].matchAll(/<option>([^<]+)<\/option>/g)].map(match => match[1])
+  const focuses = [...page.match(/const focusOptions = \[(.*?)\] as const/s)[1].matchAll(/\['([^']+)',/g)].map(match => match[1])
+  assert.deepEqual(profiles, ['Business Operations', 'Platform Engineering', 'Customer Success', 'Revenue Operations', 'Custom'])
+  assert.deepEqual(focuses, ['Executive & Strategy', 'Platform Control Plane', 'Integrations & MCP', 'Agentic AI', 'Governance'])
+  for (const [role, defaults] of Object.entries(roleDefaults)) {
+    assert(profiles.includes(defaults.operatingProfile), `${role} operating profile ${defaults.operatingProfile}`)
+    assert(focuses.includes(defaults.focus), `${role} focus ${defaults.focus}`)
+  }
 })
 
 test('Customer Zero and multimodal Fabric contracts are present and provider scoped', () => {
