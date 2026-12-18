@@ -591,9 +591,16 @@ export async function dispatchTool(
       const vector = emb.data?.[0] ?? [];
       const out: ToolResult = { dimensions: vector.length };
       if (str(args.vector_id) && env.VECTORIZE_INDEX) {
+        const vectorId = String(args.vector_id);
+        // The index is shared and keyed by id alone, so an upsert would replace a vector
+        // that another tenant stored under the same id. Only the owning tenant may update it.
+        const [existing] = await env.VECTORIZE_INDEX.getByIds([vectorId]);
+        if (existing && existing.metadata?.["tenant_id"] !== principal.tenantId) {
+          return { error: "vector_id is not available to this tenant", status: "forbidden" };
+        }
         await env.VECTORIZE_INDEX.upsert([
           {
-            id: String(args.vector_id),
+            id: vectorId,
             values: vector,
             // Caller metadata goes first so it can never replace the tenant key.
             metadata: { ...((args.metadata as object) ?? {}), tenant_id: principal.tenantId },

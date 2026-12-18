@@ -31,4 +31,31 @@ describe("fabric_embed tenant isolation", () => {
     expect(upsert).toHaveBeenCalledOnce();
     expect(upsert.mock.calls[0][0][0].metadata).toEqual({ topic: "kpi", tenant_id: "tenant-a" });
   });
+
+  it("refuses a vector id that another tenant already owns", async () => {
+    const { env, upsert } = fabricBindings([{ id: "vector-1", metadata: { tenant_id: "tenant-b" } }]);
+
+    const result = await dispatchTool("fabric_embed", { text: "replacement", vector_id: "vector-1" }, principal, env);
+
+    expect(result).toMatchObject({ status: "forbidden" });
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("refuses a vector id already stored without a tenant key", async () => {
+    const { env, upsert } = fabricBindings([{ id: "vector-1" }]);
+
+    const result = await dispatchTool("fabric_embed", { text: "replacement", vector_id: "vector-1" }, principal, env);
+
+    expect(result).toMatchObject({ status: "forbidden" });
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("lets a tenant update a vector it already owns", async () => {
+    const { env, upsert } = fabricBindings([{ id: "vector-1", metadata: { tenant_id: "tenant-a" } }]);
+
+    const result = await dispatchTool("fabric_embed", { text: "updated", vector_id: "vector-1" }, principal, env);
+
+    expect(result).toMatchObject({ upserted: "vector-1" });
+    expect(upsert).toHaveBeenCalledOnce();
+  });
 });
