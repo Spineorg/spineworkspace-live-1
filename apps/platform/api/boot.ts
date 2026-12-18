@@ -27,6 +27,7 @@ import { createRateLimit } from "./lib/rate-limit";
 import { workbenchCors } from "./lib/workbench-cors";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
 import { createPlatformMembershipResolver } from "./services/current-membership";
+import type { OnboardingProvisioner } from "./services/onboarding-provisioning";
 import type { KnowledgeRuntime } from "./services/knowledge-runtime";
 export { createKnowledgeRuntime } from "./services/knowledge-runtime";
 export { createPlatformKnowledgeAuthority } from "./services/knowledge-authority";
@@ -35,6 +36,8 @@ export type PlatformAppOptions = {
   knowledge?: Pick<KnowledgeRuntime, 'routes' | 'status'>
   executionAuthority?: Parameters<typeof createGovernedExecutionRoutes>[0]
   schemaContext?: SchemaContextOptions
+  /** First-owner onboarding provisioning; absent keeps provisioning unavailable. */
+  onboarding?: OnboardingProvisioner
 }
 
 // The same application factory serves production boot and isolated integration.
@@ -136,7 +139,8 @@ app.use("/api/trpc/*", async (c) => {
     endpoint: "/api/trpc",
     req: c.req.raw,
     router: appRouter,
-    createContext: opts => createContext(opts, options.executionAuthority?.membership),
+    createContext: opts => createContext(opts, options.executionAuthority?.membership,
+      options.onboarding && { provisioner: options.onboarding, schema: options.schemaContext?.schema }),
   });
 });
 app.route("/api/organization-memory", options.executionAuthority ? createOrganizationMemoryRoutes(options.executionAuthority) : organizationMemoryRoutes);
