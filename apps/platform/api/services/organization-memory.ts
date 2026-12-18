@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createOrganizationMemoryStore } from '../../../../packages/database/src/organization-memory'
-import { getWorkbenchProjection } from '../../../../contracts/role-domains'
+import { getWorkbenchProjection, resolveBusinessRole } from '../../../../contracts/role-domains'
 import type { AddOrganizationConnectorInput, OrganizationMemoryEvent, OrganizationMemoryProjection } from '../../../../contracts/organization-memory'
 
 function buildProjection(profile: Awaited<ReturnType<ReturnType<typeof createOrganizationMemoryStore>['getProfile']>>, events: OrganizationMemoryEvent[]): OrganizationMemoryProjection {
@@ -64,7 +64,8 @@ function buildProjection(profile: Awaited<ReturnType<ReturnType<typeof createOrg
   return {
     version: 'spine-living-memory.v1',
     living: true,
-    profile,
+    // Stored labels may predate the 13 business roles; clients always receive the resolved label.
+    profile: { ...profile, role: resolveBusinessRole(profile.role) },
     revision: latest?.revision ?? 0,
     updatedAt: latest?.occurredAt ?? new Date(0).toISOString(),
     evidence: 'development_sample',

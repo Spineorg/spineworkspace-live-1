@@ -38,6 +38,7 @@ const members = [
   membershipRow({ membershipId: 'mbr-owner', ...scope, principalId: 'user_owner_no_business_role', role: 'owner' }),
   membershipRow({ membershipId: 'mbr-unknown', ...scope, principalId: 'user_unknown_role', role: 'admin', businessRole: 'Chief Everything Officer' }),
   membershipRow({ membershipId: 'mbr-prototype', ...scope, principalId: 'user_prototype_role', role: 'member', businessRole: 'constructor' }),
+  membershipRow({ membershipId: 'mbr-support', ...scope, principalId: 'user_support_lead', role: 'member', businessRole: 'support-lead' }),
 ]
 
 function workbench() {
@@ -55,19 +56,28 @@ describe('Workbench role comes from the current membership', () => {
     expect(await scopeFor(request, { membership })).toEqual({ ...scope, actor: 'user_csm', role: 'member', businessRole: 'Customer Success Manager' })
   })
 
-  it('uses a business role that the role catalogue defines', async () => {
+  it('resolves a stored earlier role name to its business role label', async () => {
     const app = workbench()
     const session = await app.request('/api/session', { headers: await headers('user_csm') })
     expect(session.status).toBe(200)
-    expect(await session.json()).toMatchObject({ role: 'Customer Success Manager', membershipRole: 'member', permittedDomains: roleDomains['Customer Success Manager'] })
+    expect(await session.json()).toMatchObject({ role: 'Customer success manager', membershipRole: 'member', permittedDomains: roleDomains['Customer success manager'] })
     const bootstrap = await app.request('/api/workbench?op=bootstrap', { headers: await headers('user_csm') })
     expect(bootstrap.status).toBe(200)
-    expect(await bootstrap.json()).toMatchObject({ role: 'Customer Success Manager', membershipRole: 'member', permittedDomains: roleDomains['Customer Success Manager'] })
+    expect(await bootstrap.json()).toMatchObject({ role: 'Customer success manager', membershipRole: 'member', permittedDomains: roleDomains['Customer success manager'] })
   })
 
-  it('grants every domain only to a stored Founder / Executive business role', async () => {
+  it('resolves a stored business role id to its label', async () => {
+    const app = workbench()
+    for (const path of ['/api/session', '/api/workbench?op=bootstrap']) {
+      const response = await app.request(path, { headers: await headers('user_support_lead') })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ role: 'Support lead', membershipRole: 'member', permittedDomains: roleDomains['Support lead'] })
+    }
+  })
+
+  it('grants every domain only to the Founder Ops business role, stored under its earlier name', async () => {
     const session = await workbench().request('/api/session', { headers: await headers('user_founder') })
-    expect(await session.json()).toMatchObject({ role: 'Founder / Executive', membershipRole: 'owner', permittedDomains: roleDomains['Founder / Executive'] })
+    expect(await session.json()).toMatchObject({ role: 'Founder Ops', membershipRole: 'owner', permittedDomains: roleDomains['Founder Ops'] })
   })
 
   it.each([
@@ -81,7 +91,7 @@ describe('Workbench role comes from the current membership', () => {
       expect(response.status).toBe(200)
       const body = await response.json() as { role: string; membershipRole: string; permittedDomains: string[] }
       expect(body).toMatchObject({ role: 'Team Member', membershipRole, permittedDomains: roleDomains['Team Member'] })
-      expect(body.permittedDomains).not.toEqual(roleDomains['Founder / Executive'])
+      expect(body.permittedDomains).not.toEqual(roleDomains['Founder Ops'])
     }
   })
 })

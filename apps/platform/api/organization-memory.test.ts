@@ -30,11 +30,12 @@ describe('organization living memory projection', () => {
   it('projects the seeded organization, connectors, objectives, and role-authorized views', async () => {
     const projection = await getOrganizationMemoryProjection(tenantId, workspaceId)
     expect(projection.profile.organization).toBe('Example Technologies')
-    expect(projection.profile.role).toBe('CTO / Integration Architect')
+    // The seed still stores the earlier name "CTO / Integration Architect"; clients receive the resolved business role.
+    expect(projection.profile.role).toBe('Engineering lead')
     expect(projection.revision).toBe(4)
     expect(projection.sourceSummary).toEqual({ total: 3, proposed: 1, readbackMatched: 2, pendingReadback: 1 })
     expect(projection.workbench.kpis).toHaveLength(3)
-    // The seed still stores the legacy role name, which projects the Engineering lead grants.
+    // The earlier role name projects the Engineering lead grants.
     expect(projection.workbench.domains).toEqual(['engineering', 'product', 'operations', 'technical-account-success'])
     expect(projection.workbench.views.every(view => projection.workbench.domains.includes(view.domainId))).toBe(true)
     expect(projection.workbench.views.find(view => view.title === 'Integration health')?.metric).toBe('3 living connectors')
@@ -49,7 +50,7 @@ describe('organization living memory projection', () => {
         for (const stored of [role.label, role.id]) {
           developmentOrganizationProfile.role = stored
           const projection = await getOrganizationMemoryProjection(tenantId, workspaceId)
-          expect(projection.profile.role).toBe(stored)
+          expect(projection.profile.role).toBe(role.label)
           expect(projection.workbench.domains).toEqual(role.domains)
           expect(projection.workbench.views.every(view => role.domains.includes(view.domainId))).toBe(true)
         }
@@ -57,7 +58,9 @@ describe('organization living memory projection', () => {
       const legacyNames: Record<string, string> = { 'Founder / Executive': 'Founder Ops', 'CTO / Integration Architect': 'Engineering lead', 'Platform Administrator': 'Tenant administrator', 'Customer Success Manager': 'Customer success manager', Developer: 'Engineering lead' }
       for (const [legacy, label] of Object.entries(legacyNames)) {
         developmentOrganizationProfile.role = legacy
-        expect((await getOrganizationMemoryProjection(tenantId, workspaceId)).workbench.domains).toEqual(businessRoles.find(role => role.label === label)?.domains)
+        const projection = await getOrganizationMemoryProjection(tenantId, workspaceId)
+        expect(projection.profile.role).toBe(label)
+        expect(projection.workbench.domains).toEqual(businessRoles.find(role => role.label === label)?.domains)
       }
       // Business intelligence without knowledge management still receives the organization source coverage view.
       developmentOrganizationProfile.role = 'Finance controller'
@@ -67,7 +70,9 @@ describe('organization living memory projection', () => {
       expect(result.projection.workbench.views.find(view => view.title === 'Daily control')?.metric).toBe('2 connector proposals')
       for (const stored of ['Team Member', 'Unknown role']) {
         developmentOrganizationProfile.role = stored
-        expect((await getOrganizationMemoryProjection(tenantId, workspaceId)).workbench.domains).toEqual(['ops', 'cs'])
+        const projection = await getOrganizationMemoryProjection(tenantId, workspaceId)
+        expect(projection.profile.role).toBe('Team Member')
+        expect(projection.workbench.domains).toEqual(['ops', 'cs'])
       }
     } finally {
       developmentOrganizationProfile.role = seededRole
@@ -77,7 +82,8 @@ describe('organization living memory projection', () => {
   it('keeps Customer Zero isolated from the development organization', async () => {
     const projection = await getOrganizationMemoryProjection('tenant-customer-zero', 'workspace-customer-zero')
     expect(projection.profile.organization).toBe('Spine InnovTech Private Limited')
-    expect(projection.profile.role).toBe('Founder / Executive')
+    // The blueprint stores the earlier name "Founder / Executive", which resolves to Founder Ops.
+    expect(projection.profile.role).toBe('Founder Ops')
     expect(projection.revision).toBe(5)
     expect(projection.workbench.domains).toHaveLength(18)
     expect(projection.workbench.views.find(view => view.title === 'Source coverage')?.metric).toBe('5 memory events')

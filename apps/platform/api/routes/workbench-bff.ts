@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { roleDomains } from '../../../../contracts/role-domains'
+import { resolveBusinessRole, roleDomains } from '../../../../contracts/role-domains'
 import { workbenchCors } from '../lib/workbench-cors'
 import { scopeFor } from './governed-execution'
 import type { ExecutionAuthorityOptions } from '../services/execution-authority'
@@ -53,13 +53,11 @@ const decideBodySchema = z.object({
 
 const postBodySchema = z.discriminatedUnion('op', [askBodySchema, proposeBodySchema, decideBodySchema])
 
-const leastPrivilegedRole = 'Team Member'
-
-/** The member's stored business role selects Workbench domains. An absent or
- * unknown business role gets the least-privileged projection, never Founder. */
+/** The member's stored business role selects Workbench domains. Labels, ids and
+ * earlier role names resolve to one of the 13 business roles; an absent or
+ * unknown role gets the least-privileged Team Member projection, never Founder. */
 function workbenchRole(scope: { businessRole?: string | null }) {
-  const businessRole = scope.businessRole
-  return typeof businessRole === 'string' && Object.hasOwn(roleDomains, businessRole) ? businessRole : leastPrivilegedRole
+  return resolveBusinessRole(scope.businessRole)
 }
 
 function authFailure(c: Context, error: { error: string; status?: 401 | 403 | 503 }) {
