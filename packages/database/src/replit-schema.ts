@@ -1,4 +1,5 @@
-import { bigint, boolean, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
 
 export const replitOrganizationProfiles = pgTable('organization_profiles', {
   id: varchar('id', { length: 160 }).primaryKey(),
@@ -376,3 +377,44 @@ export const replitAgentRuns = pgTable('agent_runs', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+// Current workspace membership owned by the fortress database. One row binds a
+// verified identity subject to one tenant workspace. `role` is the permission
+// role that authorizes Platform operations; `business_role` is the person's
+// business role used only for Workbench projection. Rows are re-read on every
+// authorized call; nothing here is copied from token claims or request headers.
+export const replitWorkspaceMemberships = pgTable('workspace_memberships', {
+  id: varchar('id', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  principalId: varchar('principal_id', { length: 128 }).notNull(),
+  email: varchar('email', { length: 320 }).notNull(),
+  role: varchar('role', { length: 16 }).notNull(),
+  businessRole: varchar('business_role', { length: 96 }),
+  status: varchar('status', { length: 16 }).notNull(),
+  policyVersion: varchar('policy_version', { length: 64 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+}, table => ({
+  scopePrincipal: uniqueIndex('workspace_membership_scope_principal_unique').on(table.tenantId, table.workspaceId, table.principalId),
+  principalStatus: index('workspace_membership_principal_status').on(table.principalId, table.status),
+  roleCheck: check('workspace_membership_role_check', sql`role in ('owner', 'admin', 'manager', 'approver', 'member')`),
+  statusCheck: check('workspace_membership_status_check', sql`status in ('active', 'invited', 'suspended', 'revoked')`),
+}))
+
+// Frozen onboarding plans, keyed by plan hash. A plan is stored under the
+// tenant and workspace of the verified One Auth token that froze it; the
+// Platform keeps no tenant or workspace tables, and the organization and
+// workspace names inside `plan` are plan data, never a scope.
+export const replitOnboardingPlans = pgTable('onboarding_plans', {
+  planHash: varchar('plan_hash', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  state: varchar('state', { length: 32 }).notNull().default('plan_frozen'),
+  plan: jsonb('plan').notNull(),
+  provisioned: boolean('provisioned').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+}, table => ({
+  scope: index('onboarding_plan_scope').on(table.tenantId, table.workspaceId),
+}))

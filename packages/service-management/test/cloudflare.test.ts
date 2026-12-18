@@ -117,6 +117,49 @@ describe("Cloudflare governed actions", () => {
     expect(JSON.stringify(result)).not.toContain("test-only-token");
   });
 
+  it("stores a new binding as not observed and records matched only after an independent readback matches", async () => {
+    const store = memoryGovernedExecutionStore();
+    let enabled = false;
+    const fetchImpl = apiFetch((url, init) => {
+      if (url.pathname.endsWith("/subdomain") && init?.method === "POST") { enabled = true; return { result: { enabled: true } }; }
+      if (url.pathname.endsWith("/subdomain")) return { result: { enabled } };
+      return { result: { status: "active" } };
+    });
+    const prepared = await planCloudflareAction(config({ controlEnabled: true }), principal, { operation: "cloudflare.worker.subdomain.set", scriptName: "worker-one", enabled: true }, store, fetchImpl);
+    const binding = () => store.getBinding("tenant-test", "workspace-test", prepared.plan!.bindingId);
+    expect((await binding())?.readbackState).toBe("not_observed");
+    const result = await executeCloudflareAction(config({ controlEnabled: true }), principal, prepared.plan!.planHash, "Enable the documented preview hostname", store, fetchImpl);
+    expect(result.readback).toBe("matched");
+    expect((await binding())?.readbackState).toBe("matched");
+  });
+
+  it("records an observed mismatch and leaves the binding unobserved without a readback", async () => {
+    const mismatchStore = memoryGovernedExecutionStore();
+    const mismatchFetch = apiFetch((url, init) => {
+      if (url.pathname.endsWith("/retry") && init?.method === "POST") return { result: { id: "deployment-new" } };
+      if (url.pathname.endsWith("/deployments/deployment-new")) return { result: { id: "deployment-new", latest_stage: { status: "failure" } } };
+      if (url.pathname.endsWith("/deployments/deployment-old")) return { result: { id: "deployment-old" } };
+      return { result: { status: "active" } };
+    });
+    const retry = await planCloudflareAction(config({ controlEnabled: true }), principal, { operation: "cloudflare.pages.deployment.retry", projectName: "pages-one", deploymentId: "deployment-old" }, mismatchStore, mismatchFetch);
+    expect((await executeCloudflareAction(config({ controlEnabled: true }), principal, retry.plan!.planHash, "Retry the reviewed deployment", mismatchStore, mismatchFetch)).readback).toBe("mismatch");
+    expect((await mismatchStore.getBinding("tenant-test", "workspace-test", retry.plan!.bindingId))?.readbackState).toBe("mismatch");
+
+    for (const failure of ["execution", "readback"] as const) {
+      const store = memoryGovernedExecutionStore();
+      let posted = false;
+      const fetchImpl = apiFetch((url, init) => {
+        if (url.pathname.endsWith("/subdomain") && init?.method === "POST") { posted = true; return failure === "execution" ? { status: 403, success: false } : { result: { enabled: true } }; }
+        if (url.pathname.endsWith("/subdomain")) return posted ? { status: 500, success: false } : { result: { enabled: false } };
+        return { result: { status: "active" } };
+      });
+      const prepared = await planCloudflareAction(config({ controlEnabled: true }), principal, { operation: "cloudflare.worker.subdomain.set", scriptName: "worker-one", enabled: true }, store, fetchImpl);
+      const result = await executeCloudflareAction(config({ controlEnabled: true }), principal, prepared.plan!.planHash, "Attempt the reviewed change", store, fetchImpl);
+      expect(result.readback).toBe("not_observed");
+      expect((await store.getBinding("tenant-test", "workspace-test", prepared.plan!.bindingId))?.readbackState).toBe("not_observed");
+    }
+  });
+
   it("does not create a plan for a no-op Worker setting", async () => {
     const result = await planCloudflareAction(config({ controlEnabled: true }), principal, { operation: "cloudflare.worker.subdomain.set", scriptName: "worker-one", enabled: true }, memoryGovernedExecutionStore(), apiFetch((url) => ({ result: url.pathname.endsWith("/subdomain") ? { enabled: true } : { status: "active" } })));
     expect(result.state).toBe("no_change_required");

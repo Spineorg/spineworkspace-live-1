@@ -13,6 +13,9 @@ export * from './billing'
 export * from './fabric'
 export * from './knowledge'
 export * from './knowledge-delivery'
+export * from './workspace-membership'
+export * from './workspace-provisioning'
+export * from './onboarding-plans'
 
 export function databaseConfig(profile: RuntimeProfile) {
   const environment = profile === 'development' ? 'DEV' : 'PROD'

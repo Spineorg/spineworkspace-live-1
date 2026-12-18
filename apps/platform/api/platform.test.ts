@@ -83,7 +83,11 @@ describe("One Auth and onboarding", () => {
     expect(plan.runtimeProfileVerified).toBe(false);
     expect(plan.tenantId).toBe("tenant-acme-test");
     expect(plan.workspaceId).toBe("workspace-revenue");
-    expect((await getOnboardingReadiness(plan.planHash)).checks.some(check => check.id === "readback" && check.state === "not_observed")).toBe(true);
+    // Without a verified principal of the plan's workspace, readiness shows the plan view only.
+    const readiness = await getOnboardingReadiness(plan.planHash, request);
+    expect(readiness).toMatchObject({ state: "readiness_required", view: "plan" });
+    expect(readiness).not.toHaveProperty("provisioned");
+    expect(readiness.checks.map(check => check.id)).toEqual(["identity", "scope", "discovery", "runtime"]);
   });
   it("refuses real provisioning without One Auth", async () => {
     const request = new Request("http://localhost/api/trpc/platform.onboarding.provision", { method: "POST" });

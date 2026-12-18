@@ -1,8 +1,9 @@
-import { domainViews, roleDomains, type WorkbenchView } from '@contracts/role-domains'
+import { businessRoles, domainViews, resolveBusinessRole, roleDomains, type WorkbenchView } from '@contracts/role-domains'
 
-export { domainViews, roleDomains }
+export { domainViews, resolveBusinessRole, roleDomains }
 export type { WorkbenchView }
-export const roles = Object.keys(roleDomains)
+/** The business roles a person can pick. Legacy names and the fallback role stay lookups in roleDomains only. */
+export const roles = businessRoles.map(role => role.label)
 export const objectives = {
   product: [
     { id: 'grr', label: 'Gross revenue retention', target: '95%' },

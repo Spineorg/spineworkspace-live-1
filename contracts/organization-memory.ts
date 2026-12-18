@@ -45,6 +45,9 @@ export type OrganizationMemoryEvent = {
     sourceRevision?: string
     evidenceRefs?: string[]
     host?: string
+    /** Owning principal of a User-scoped event. Required for personal visibility;
+     * never present on Organization or Workspace events. */
+    ownerPrincipalId?: string
   }
 }
 

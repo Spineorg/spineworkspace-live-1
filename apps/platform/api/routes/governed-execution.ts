@@ -22,13 +22,14 @@ const bindingSchema = z.object({
   oauthCustody: z.enum(['Spine Broker', 'AI Host']),
 })
 
-type Scope = { tenantId: string; workspaceId: string; actor: string }
+/** `role` is the current membership permission role; `businessRole` the member's business role. The preview scope carries neither. */
+type Scope = { tenantId: string; workspaceId: string; actor: string; role?: string; businessRole?: string | null }
 
 export async function scopeFor(request: Request, options?: ExecutionAuthorityOptions): Promise<Scope | { error: string; status?: 401 | 403 | 503 }> {
   if (isGovernedExecutionPreview() && !options) return { tenantId: 'tenant-development', workspaceId: 'workspace-development', actor: 'preview-user' }
   const result = await resolveCurrentAuthority(request, options?.membership, 'work:read')
   if (!result.ok) return result.code === 'one_auth_not_configured' ? { error: result.code } : { error: result.code, status: result.status }
-  return { tenantId: result.context.tenantId, workspaceId: result.context.workspaceId, actor: result.context.actorId }
+  return { tenantId: result.context.tenantId, workspaceId: result.context.workspaceId, actor: result.context.actorId, role: result.context.roles[0], businessRole: result.businessRole }
 }
 
 function failure(c: Context, error: unknown) {

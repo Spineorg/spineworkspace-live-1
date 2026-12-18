@@ -53,7 +53,9 @@ function pushPayload(overrides: Record<string, unknown> = {}) {
   return JSON.stringify({
     ref: "refs/heads/main",
     after: "abc123def4567890abc123def4567890abc123de",
-    repository: { full_name: "SpineInnovTech/spineworkspace-live" },
+    // The canonical source is the GitHub release-authority repository
+    // (decision github-release-authority).
+    repository: { full_name: "Spineorg/spineworkspace-live-1" },
     pusher: { name: "founder" },
     head_commit: {
       id: "abc123def4567890abc123def4567890abc123de",
@@ -211,33 +213,56 @@ describe("Canonical Repository Synchronization Coordinator", () => {
     expect(db.table("repo_sync_jobs")[0].status).toBe("completed");
   });
 
-  it("ignores non-main pushes, docs-only commits, backend-only changes, and sync-loop markers", async () => {
+  it("ignores non-main pushes, other repositories, docs-only commits, backend-only changes, and sync-loop markers", async () => {
     const { env, queued } = makeEnv();
 
-    for (const variant of [
-      pushPayload({ ref: "refs/heads/feat/branch" }),
-      pushPayload({ repository: { full_name: "EvilFork/spineworkspace-live" } }),
-      pushPayload({
-        head_commit: {
-          id: "111",
-          message: "chore: sync [skip-canonical-sync]",
-          modified: ["packages/contracts/src/index.ts"],
-        },
-        commits: [{ modified: ["packages/contracts/src/index.ts"] }],
-      }),
-      pushPayload({
-        head_commit: { id: "222", message: "docs: update guide", modified: ["docs/README.md"] },
-        commits: [{ modified: ["docs/README.md"] }],
-      }),
-      pushPayload({
-        head_commit: {
-          id: "333",
-          message: "fix(pipeline): runtime handler",
-          modified: ["services/pipeline/src/index.ts"],
-        },
-        commits: [{ modified: ["services/pipeline/src/index.ts"] }],
-      }),
-    ]) {
+    // Each variant must be ignored for its own reason, not merely ignored.
+    const cases: Array<{ variant: string; reason: string }> = [
+      {
+        variant: pushPayload({ ref: "refs/heads/feat/branch" }),
+        reason: "non_canonical_branch:refs/heads/feat/branch",
+      },
+      {
+        variant: pushPayload({ repository: { full_name: "EvilFork/spineworkspace-live" } }),
+        reason: "unexpected_repository:EvilFork/spineworkspace-live",
+      },
+      {
+        // The historical recovery source is a reference, not the canonical source.
+        variant: pushPayload({ repository: { full_name: "SpineInnovTech/spineworkspace-live" } }),
+        reason: "unexpected_repository:SpineInnovTech/spineworkspace-live",
+      },
+      {
+        variant: pushPayload({
+          head_commit: {
+            id: "111",
+            message: "chore: sync [skip-canonical-sync]",
+            modified: ["packages/contracts/src/index.ts"],
+          },
+          commits: [{ modified: ["packages/contracts/src/index.ts"] }],
+        }),
+        reason: "sync_loop_marker",
+      },
+      {
+        variant: pushPayload({
+          head_commit: { id: "222", message: "docs: update guide", modified: ["docs/README.md"] },
+          commits: [{ modified: ["docs/README.md"] }],
+        }),
+        reason: "docs_only_change",
+      },
+      {
+        variant: pushPayload({
+          head_commit: {
+            id: "333",
+            message: "fix(pipeline): runtime handler",
+            modified: ["services/pipeline/src/index.ts"],
+          },
+          commits: [{ modified: ["services/pipeline/src/index.ts"] }],
+        }),
+        reason: "backend_or_unmapped_change",
+      },
+    ];
+
+    for (const { variant, reason } of cases) {
       const res = await app.request(
         "/webhooks/github/canonical-sync",
         {
@@ -252,7 +277,7 @@ describe("Canonical Repository Synchronization Coordinator", () => {
         env
       );
       expect(res.status).toBe(202);
-      expect(await res.json()).toMatchObject({ ok: true, ignored: true });
+      expect(await res.json()).toMatchObject({ ok: true, ignored: true, reason });
     }
     expect(queued).toHaveLength(0);
   });

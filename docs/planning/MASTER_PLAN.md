@@ -10,8 +10,8 @@ This is the combined view. It merges the approved runtime and topology decisions
 
 | Area | Decision |
 |---|---|
-| Release authority | GitHub `Spineorg/spineworkspace-live-1` and GitHub Actions only. Bitbucket and CircleCI are retired. |
-| Runtime | Cloudflare first for Platform and services: Workers, D1, KV, R2, Queues, Durable Objects. Google Cloud is dormant and opt-in. |
+| Release authority | Pushed release commits on GitHub `Spineorg/spineworkspace-live-1`. Cloudflare Workers deploy locally through the traceable tool. Bitbucket and CircleCI are retired. |
+| Runtime | Cloudflare first for Platform and services: Workers, D1, KV, Queues, Durable Objects. Spine does not use R2. Google Cloud is dormant and opt-in. |
 | Applications | Three customer product apps: Marketing, Platform, and Workspace. Docs remains a separate supporting site; Workspace currently runs from the portable Workbench UI package. |
 | Surfaces | Service Management and Agentic Home are Platform surfaces unless a later decision makes them independent deployables. |
 | Data | Neon PostgreSQL is the fortress database and canonical business truth. Cloudflare owns operational state. MySQL migrations are frozen historical references. |
@@ -186,3 +186,32 @@ Recovery evidence and remaining gates:
 - [Missing implementation and production-readiness report](../recovery/PRODUCTION_READINESS.md)
 
 Full build, root regression, production API checks, and desktop/mobile browser checks pass in this increment. Production activation and every item in section 8 remain subject to their own evidence.
+
+## 11. Proposed order of proof — 2026-12-18 (amendment; proposed, not binding)
+
+The founder's proposal in [ADR-2026-12-18-01](../canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md) sets out an order of proof. This section records it beside the binding order and lists the differences. The binding order in [BUILD_SEQUENCE.md](BUILD_SEQUENCE.md) and sections 5 and 6 above stays in force until the founder accepts or amends this proposal.
+
+The order below follows the accepted "no R2" rule of [ADR-2026-12-18-02](../canonical/adr/ADR-2026-12-18-02-one-home-per-record.md).
+
+| Step | Proposed proof | Build-sequence phases |
+|---|---|---|
+| 1 | Service Management preview and inventory | 2 |
+| 2 | One signed, isolated file, image or media ingestion. The bytes stay in their source system and exact source readback checks the digest. D1 holds intake state and an explicitly owned Neon canonical revision holds the reference, with no field duplicated. | 5 |
+| 3 | One authorized knowledge revision, including withdrawal, plus one read-only Composio binding | 4 and 5 (knowledge); 3 (binding) |
+| 4 | One real, persisted model run | 7 |
+| 5 | Agentic Home consumes the registry and the runs, and the same entity renders in two domain-role projections | 8, 6 and 10 |
+| 6 | Approved cross-host writeback, readback, re-ingestion and revocation, before production | 9 and the Bridge acceptance cycle |
+
+**Differences from the binding order:**
+
+1. Phases 0 and 1 are not steps; they are prerequisites. The Clerk acceptance tests in [`config/identity/clerk.json`](../../config/identity/clerk.json) are the phase 1 proof.
+2. The storage slice (phase 5) comes before connectivity (phase 3) and the Continuity Bridge and Schema AI proof (phase 4).
+3. Step 3 proves a knowledge revision (phases 4 and 5) together with one Composio binding (phase 3).
+4. The persisted model run (phase 7) comes before business context and projections (phase 6).
+5. Step 5 combines Agentic Home (phase 8) with the two-role projection proof (phases 6 and 10).
+6. Phase 11 (commercial and production readiness) is outside the six steps, which end "before production".
+7. The section 6 workstream order (PostgreSQL baseline, source recovery, Bridge contract, then the inbound, outbound and memory loop proofs) and the build sequence's "Current position" (PostgreSQL baseline, then the Bridge loop proof) are not reflected. The proposal starts with Service Management and a storage slice.
+8. The build sequence starts a phase only when the previous phase's proof passes. The proposal is a series of vertical slices. Whether the six steps replace the phase gates or run as proofs inside them is open.
+9. Phase 5 of the build sequence lists R2. Spine does not use R2 (ADR-2026-12-18-02); the build-sequence text is not edited here.
+
+The founder's document says an existing local D1/R2 branch is evidence for the first storage slice only, and that staging identity, policy and bindings are not proven. That branch is not identified in this repository (ADR-2026-12-18-01, OQ-23).
