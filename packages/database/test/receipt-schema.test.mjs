@@ -54,7 +54,8 @@ test('Postgres journal and snapshots form a linear chain including the new recei
     assert(read(`../migrations/replit/${entry.tag}.sql`).trim())
     previous = snapshot.id
   }
-  assert.equal(journal.entries.at(-1).tag, '0004_governed_execution_receipts')
+  assert.deepEqual(journal.entries.map(entry => entry.idx), journal.entries.map((_, index) => index))
+  assert.equal(journal.entries.find(entry => entry.idx === 4)?.tag, '0004_governed_execution_receipts')
   const snapshot = JSON.parse(read('../migrations/replit/meta/0004_snapshot.json'))
   assert(snapshot.tables['public.execution_receipts'])
   assert(snapshot.tables['public.governed_execution_receipts'].foreignKeys.governed_receipt_plan_fk)
