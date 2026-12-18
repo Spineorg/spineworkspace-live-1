@@ -71,18 +71,20 @@ describe('first owner provisioning from a verified interactive session', () => {
 
     const result = await provisionOnboarding(plan.planHash, owner, onboarding)
     const membershipId = bootstrapOwnerMembershipId(northwind.tenantId, northwind.workspaceId)
+    // The plan uses the earlier role name; the membership stores its business role label.
     expect(result).toEqual({
       state: 'provisioned', provisioned: true, planHash: plan.planHash, planApplied: true,
-      membership: { membershipId, role: 'owner', businessRole: 'Customer Success Manager', created: true, evidence: 'read_back' },
+      membership: { membershipId, role: 'owner', businessRole: 'Customer success manager', created: true, evidence: 'read_back' },
       profile: { evidence: 'read_back', written: true },
       schema: { state: 'not_configured' },
     })
     expect(memberships()).toEqual([{
       id: membershipId, ...{ tenant_id: northwind.tenantId, workspace_id: northwind.workspaceId }, principal_id: 'user_founder', email: 'user_founder@example.invalid',
-      role: 'owner', business_role: 'Customer Success Manager', status: 'active', policy_version: workspaceMembershipPolicyVersion,
+      role: 'owner', business_role: 'Customer success manager', status: 'active', policy_version: workspaceMembershipPolicyVersion,
     }])
     // The resolver that authorizes every later request now has a row to read.
-    expect(await resolveCurrentAuthority(owner, database.membership)).toMatchObject({ ok: true, businessRole: 'Customer Success Manager', context: { ...northwind, actorId: 'user_founder', roles: ['owner'] } })
+    expect(await resolveCurrentAuthority(owner, database.membership)).toMatchObject({ ok: true, businessRole: 'Customer success manager', context: { ...northwind, actorId: 'user_founder', roles: ['owner'] } })
+    // The profile keeps the plan's role as written; organization memory resolves it when read.
     expect(await createOrganizationMemoryStore().getProfile(northwind.tenantId, northwind.workspaceId)).toEqual({
       ...northwind, organization: 'Northwind Labs', businessModel: 'service', industry: 'Professional Services', role: 'Customer Success Manager',
       objectives: [{ id: 'grr', label: 'Gross revenue retention', target: '95%' }], applications: ['Salesforce'],

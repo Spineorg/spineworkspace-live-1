@@ -1,6 +1,6 @@
 import type { OnboardingPlan } from '../../contracts/platform'
 import type { OrganizationMemoryEvent, OrganizationProfile } from '../../../../contracts/organization-memory'
-import { roleDomains } from '../../../../contracts/role-domains'
+import { fallbackRole, resolveBusinessRole } from '../../../../contracts/role-domains'
 import { createOrganizationMemoryStore, type OrganizationMemoryStore } from '../../../../packages/database/src/organization-memory'
 import type { WorkspaceMembershipStore } from '../../../../packages/database/src/workspace-membership'
 import { bootstrapOwnerMembershipId, type WorkspaceOwnerBootstrap } from '../../../../packages/database/src/workspace-provisioning'
@@ -46,9 +46,12 @@ const membershipRef = 'workspace-membership:'
 const provisioningOrigin = (planHash: string) => `${planHash}:provisioned`
 const scopeIdentifier = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 64 && value === value.trim()
 
-/** The plan's role is a business role only when the existing role catalogue defines it. */
+/** The plan's role resolved to one of the 13 business roles: labels, ids and earlier role
+ * names resolve to their label. A role the catalogue does not define is stored as no business
+ * role, which projects the least-privileged Team Member view. */
 function businessRoleFor(role: string) {
-  return Object.hasOwn(roleDomains, role) ? role : null
+  const resolved = resolveBusinessRole(role)
+  return resolved === fallbackRole ? null : resolved
 }
 
 /** The issuer's email claim, when present and well formed; never used for authorization. */
