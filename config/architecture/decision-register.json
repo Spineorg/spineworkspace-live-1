@@ -127,7 +127,8 @@
         "No fallback into another credential route"
       ],
       "requirementIds": [
-        "REQ-003"
+        "REQ-003",
+        "REQ-017"
       ]
     },
     {
@@ -147,7 +148,8 @@
         "Internal bridge tools never enter the public registry"
       ],
       "requirementIds": [
-        "REQ-003"
+        "REQ-003",
+        "REQ-017"
       ]
     },
     {
@@ -593,6 +595,60 @@
       ],
       "requirementIds": [
         "REQ-009"
+      ]
+    },
+    {
+      "id": "canonical-business-roles",
+      "date": "2026-12-18",
+      "status": "accepted",
+      "title": "Thirteen business roles match the Marketplace domain packs",
+      "decision": "Members carry one of 13 business roles, one per Marketplace domain pack: Founder Ops, Sales manager, Revenue operations lead, Customer success manager, Support lead, Marketing manager, Finance controller, Operations lead, Product manager, Engineering lead, Recruiter, Legal reviewer and Tenant administrator. Labels, ids and earlier role names resolve through resolveBusinessRole; an absent or unknown role resolves to the least-privileged Team Member. The business role selects Workbench domains; administrative authority comes from the membership role.",
+      "evidence": [
+        "contracts/role-domains.ts",
+        "apps/platform/api/routes/workbench-bff.ts",
+        "apps/platform/api/services/onboarding-provisioning.ts",
+        "apps/platform/api/workbench-roles.test.ts",
+        "tests/contracts.test.mjs"
+      ],
+      "invariants": [
+        "An absent or unknown business role resolves to Team Member, never Founder Ops",
+        "The business role selects Workbench domains only; owner and admin authority comes from the membership role",
+        "The 13 roles stay aligned, in order, with the Marketplace domain packs"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "The development seed, the Customer Zero blueprint and migration 0003 still store earlier role names, which resolve through aliases",
+        "People, Legal and Platform Administration Workbench domains do not exist yet",
+        "Observe each of the 13 roles' Workbench projection under deployed current membership"
+      ],
+      "requirementIds": [
+        "REQ-018"
+      ]
+    },
+    {
+      "id": "retire-legacy-admin-console",
+      "date": "2026-12-18",
+      "status": "proposed",
+      "title": "Retire the separate admin console in favour of Platform admin views",
+      "decision": "Retire apps/admin, a separate application on Neon Auth, instead of migrating it to Clerk. Operator work moves to the Platform admin views behind Clerk-backed One Auth with server-side owner or admin checks.",
+      "evidence": [
+        "config/runtime-ownership.json",
+        "apps/admin/wrangler.jsonc",
+        "docs/canonical/adr/ADR-2026-12-15-01-marketing-first-three-app-journey.md"
+      ],
+      "invariants": [
+        "One identity provider: Clerk-backed One Auth",
+        "No second operator application backend",
+        "Operator views check owner or admin membership on the server"
+      ],
+      "implementationStatus": "declared",
+      "pendingEvidence": [
+        "Founder acceptance of this proposal",
+        "Inventory the apps/admin features that the Platform admin views do not yet cover",
+        "Remove the apps/admin deployment once the Platform admin views cover them"
+      ],
+      "requirementIds": [
+        "REQ-016"
       ]
     }
   ]
