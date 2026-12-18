@@ -256,4 +256,6 @@ export const CURATED_MCP_SERVERS: readonly CuratedMcpServer[] = [
   {"id":"bigquery-mcp","name":"BigQuery","linkedConnector":"bigquery","vetting":"to-review"},
   {"id":"coupler-mcp","name":"Coupler.io","linkedConnector":"coupler","vetting":"to-review"},
   {"id":"cdata-mcp","name":"CData Connect AI","linkedConnector":"cdata","vetting":"to-review"},
+  {"id":"tana","name":"Tana","linkedConnector":null,"vetting":"to-review"},
+  {"id":"superhuman-docs","name":"Superhuman Docs","linkedConnector":null,"vetting":"to-review"},
 ];
