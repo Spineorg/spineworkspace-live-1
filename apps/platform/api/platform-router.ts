@@ -4,7 +4,7 @@ import { createRouter, memberProcedure, operatorProcedure, publicQuery } from ".
 import { evaluateRuntimeBinding } from "../contracts/marketplace-bindings/runtime-binding.mjs";
 import { getCompiledIndex, getCompiledListing, getCompiledProfile, observeGateway, observeOneAuthDiscovery } from "./services/marketplace";
 import { oneAuthConfiguration, resolveOneAuthPrincipal } from "./services/one-auth";
-import { freezeOnboardingPlan, getOnboardingReadiness, provisionOnboarding } from "./services/onboarding";
+import { freezeOnboardingPlan, getOnboardingReadiness, OnboardingPlanRefusal, provisionOnboarding } from "./services/onboarding";
 import { getSchemaVersions, listSchemas } from "./services/schema-registry";
 import { resolvePersistedBinding } from "./services/governed-execution";
 import { mappingCatalog, mappingPreview, mappingPreviewSchema, resolveKpiMappingAuthority } from "./services/mapping-studio";
@@ -35,7 +35,7 @@ const cloudflareActionSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.enum(["cloudflare.pages.deployment.retry", "cloudflare.pages.deployment.rollback"]), projectName: z.string().trim().min(1).max(120), deploymentId: z.string().trim().min(1).max(160) }),
 ]);
 
-const provisioningErrors = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 409: "CONFLICT", 503: "SERVICE_UNAVAILABLE" } as const;
+const onboardingErrors = { 400: "BAD_REQUEST", 401: "UNAUTHORIZED", 403: "FORBIDDEN", 409: "CONFLICT", 503: "SERVICE_UNAVAILABLE" } as const;
 
 const modelDelegationSchema = z.object({
   agentId: z.string().trim().min(1).max(120),
@@ -144,13 +144,27 @@ export const platformRouter = createRouter({
   }),
   identity: createRouter({ configuration: publicQuery.query(() => oneAuthConfiguration()), discovery: publicQuery.query(() => observeOneAuthDiscovery()) }),
   onboarding: createRouter({
-    plan: publicQuery.input(onboardingSchema).mutation(({ ctx, input }) => freezeOnboardingPlan(input, ctx.req)),
-    readiness: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).query(async ({ ctx, input }) => getOnboardingReadiness(input.planHash, ctx.onboarding)),
+    // With the Platform database, a plan is frozen only under the verified
+    // token's tenant and workspace; a refusal is an HTTP error.
+    plan: publicQuery.input(onboardingSchema).mutation(async ({ ctx, input }) => {
+      try {
+        return await freezeOnboardingPlan(input, ctx.req);
+      } catch (error) {
+        if (error instanceof OnboardingPlanRefusal) throw new TRPCError({ code: onboardingErrors[error.status], message: error.reason, cause: error });
+        throw error;
+      }
+    }),
+    // Public and keyed by plan hash; provisioning details are shown only to the
+    // workspace's own signed-in principal, so the answer is never cached.
+    readiness: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).query(async ({ ctx, input }) => {
+      ctx.resHeaders.set("Cache-Control", "private, no-store");
+      return getOnboardingReadiness(input.planHash, ctx.req, ctx.onboarding);
+    }),
     // Pre-provisioning states (no identity, profile or scope match, no adapter)
     // stay results; a refusal from configured provisioning is an HTTP error.
     provision: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).mutation(async ({ ctx, input }) => {
       const result = await provisionOnboarding(input.planHash, ctx.req, ctx.onboarding);
-      if ("status" in result && result.status !== undefined) throw new TRPCError({ code: provisioningErrors[result.status], message: result.reason });
+      if ("status" in result && result.status !== undefined) throw new TRPCError({ code: onboardingErrors[result.status], message: result.reason });
       return result;
     }),
   }),

@@ -58,8 +58,8 @@ function provisioning(schema?: OnboardingSchemaDeps) {
 }
 const provisioningEvents = async (scope: { tenantId: string; workspaceId: string }) =>
   (await createOrganizationMemoryStore().listEvents(scope.tenantId, scope.workspaceId)).filter(event => event.originEventId?.endsWith(':provisioned'))
-const check = async (planHash: string, id: string, onboarding?: OnboardingProvisioningContext) =>
-  (await getOnboardingReadiness(planHash, onboarding)).checks.find(item => item.id === id)?.state
+const check = async (planHash: string, id: string, request: Request, onboarding?: OnboardingProvisioningContext) =>
+  (await getOnboardingReadiness(planHash, request, onboarding)).checks.find(item => item.id === id)?.state
 
 describe('first owner provisioning from a verified interactive session', () => {
   it('provisions the first owner, writes the organization profile and reads both back', async () => {
@@ -67,7 +67,7 @@ describe('first owner provisioning from a verified interactive session', () => {
     const owner = await signedIn('user_founder')
     const plan = await freezeOnboardingPlan(input(), owner)
     expect(plan).toMatchObject({ ...northwind, runtimeProfileVerified: true })
-    expect(await check(plan.planHash, 'provisioning', onboarding)).toBe('required')
+    expect(await check(plan.planHash, 'provisioning', owner, onboarding)).toBe('required')
 
     const result = await provisionOnboarding(plan.planHash, owner, onboarding)
     const membershipId = bootstrapOwnerMembershipId(northwind.tenantId, northwind.workspaceId)
@@ -90,8 +90,8 @@ describe('first owner provisioning from a verified interactive session', () => {
       objectives: [{ id: 'grr', label: 'Gross revenue retention', target: '95%' }], applications: ['Salesforce'],
     })
 
-    const readiness = await getOnboardingReadiness(plan.planHash, onboarding)
-    expect(readiness.provisioned).toBe(true)
+    const readiness = await getOnboardingReadiness(plan.planHash, owner, onboarding)
+    expect(readiness).toMatchObject({ view: 'workspace', provisioned: true })
     expect(readiness.checks).toEqual(expect.arrayContaining([
       { id: 'provisioning', label: 'Platform workspace provisioned', state: 'verified' },
       { id: 'readback', label: 'Independent provisioning readback reconciled', state: 'observed' },
@@ -158,8 +158,8 @@ describe('first owner provisioning from a verified interactive session', () => {
     const unavailable = { state: 'unavailable', planHash: plan.planHash, provisioned: false, reason: 'onboarding_execution_authority_unconfigured' }
     expect(await provisionOnboarding(plan.planHash, owner)).toEqual(unavailable)
     expect(await appRouter.createCaller({ req: owner, resHeaders: new Headers() }).platform.onboarding.provision({ planHash: plan.planHash })).toEqual(unavailable)
-    expect(await check(plan.planHash, 'provisioning')).toBe('not_configured')
-    expect(await check(plan.planHash, 'readback')).toBe('not_observed')
+    expect(await check(plan.planHash, 'provisioning', owner)).toBe('not_configured')
+    expect(await check(plan.planHash, 'readback', owner)).toBe('not_observed')
   })
 
   it('updates the profile from a later owner plan and never overwrites another workspace', async () => {
@@ -226,7 +226,7 @@ describe('first owner provisioning from a verified interactive session', () => {
     database.setStatus(bootstrapOwnerMembershipId(northwind.tenantId, northwind.workspaceId), 'suspended')
     expect(await provisionOnboarding(plan.planHash, owner, onboarding)).toMatchObject({ state: 'forbidden', status: 403, reason: 'current_membership_inactive' })
     expect(memberships()[0]).toMatchObject({ status: 'suspended' })
-    expect(await check(plan.planHash, 'provisioning', onboarding)).toBe('required')
+    expect(await check(plan.planHash, 'provisioning', owner, onboarding)).toBe('required')
   })
 
   it('stores no business role outside the role catalogue and no email the token does not carry', async () => {
@@ -251,7 +251,7 @@ describe('first owner provisioning from a verified interactive session', () => {
       schema: { state: 'not_permitted' },
     })
     expect(await createOrganizationMemoryStore().getProfile(northwind.tenantId, northwind.workspaceId)).toMatchObject({ industry: 'Professional Services' })
-    expect(await check(memberPlan.planHash, 'provisioning', onboarding)).toBe('required')
+    expect(await check(memberPlan.planHash, 'provisioning', member, onboarding)).toBe('required')
     expect(memberships()).toHaveLength(2)
   })
 })

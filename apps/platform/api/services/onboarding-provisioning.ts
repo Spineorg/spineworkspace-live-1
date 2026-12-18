@@ -44,7 +44,8 @@ export type OnboardingProvisioningContext = { provisioner: OnboardingProvisioner
 
 const membershipRef = 'workspace-membership:'
 const provisioningOrigin = (planHash: string) => `${planHash}:provisioned`
-const scopeIdentifier = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 64 && value === value.trim()
+/** A tenant or workspace id the membership and onboarding plan tables can hold. */
+export const scopeIdentifier = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 64 && value === value.trim()
 
 /** The plan's role resolved to one of the 13 business roles: labels, ids and earlier role
  * names resolve to their label. A role the catalogue does not define is stored as no business
