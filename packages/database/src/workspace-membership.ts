@@ -35,6 +35,8 @@ export type WorkspaceMembershipStore = {
   kind: 'postgres' | 'sql'
   /** The exact membership of one principal in one tenant workspace, whatever its status. */
   getMembership(scope: WorkspaceMembershipScope): Promise<WorkspaceMembershipRecord | null>
+  /** One membership by its id, only when it belongs to the given tenant workspace. */
+  getMembershipById(scope: { tenantId: string; workspaceId: string }, membershipId: string): Promise<WorkspaceMembershipRecord | null>
   /** Active memberships the principal holds across tenants and workspaces, bounded. */
   listActiveMemberships(principalId: string): Promise<WorkspaceMembershipRecord[]>
   close(): Promise<void>
@@ -79,6 +81,14 @@ export function createSqlWorkspaceMembershipStore(query: MembershipQuery, close:
       if (!rows[0]) return null
       const found = membershipRecord(rows[0])
       if (found.tenantId !== scope.tenantId || found.workspaceId !== scope.workspaceId || found.principalId !== scope.principalId) throw new Error('workspace_membership_scope_mismatch')
+      return found
+    },
+    async getMembershipById(scope, membershipId) {
+      const rows = await query(`SELECT ${columns} FROM workspace_memberships WHERE id = $1 AND tenant_id = $2 AND workspace_id = $3 LIMIT 2`, [membershipId, scope.tenantId, scope.workspaceId])
+      if (rows.length > 1) throw new Error('workspace_membership_ambiguous')
+      if (!rows[0]) return null
+      const found = membershipRecord(rows[0])
+      if (found.membershipId !== membershipId || found.tenantId !== scope.tenantId || found.workspaceId !== scope.workspaceId) throw new Error('workspace_membership_scope_mismatch')
       return found
     },
     async listActiveMemberships(principalId) {
