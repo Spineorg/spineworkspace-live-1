@@ -100,11 +100,20 @@ export class FakeD1 {
       let rows = [...self.table(table)];
       if (whereClause) {
         const conditions = whereClause.split(" AND ").map((part) => part.trim());
-        conditions.forEach((condition, index) => {
+        // Only `?` placeholders consume a bound value; `IS NULL` does not.
+        let nextParam = 0;
+        conditions.forEach((condition) => {
+          const isNull = condition.match(/^(\w+) IS NULL$/);
+          if (isNull) {
+            const [, column] = isNull;
+            rows = rows.filter((row) => row[column] === null || row[column] === undefined);
+            return;
+          }
           const match = condition.match(/^(\w+)\s*(>=|<=|=|>|<)\s*\?$/);
           if (!match) throw new Error(`FakeD1: unsupported condition: ${condition}`);
           const [, column, operator] = match;
-          const expected = params[index];
+          const expected = params[nextParam];
+          nextParam += 1;
           rows = rows.filter((row) => {
             const actual = row[column];
             switch (operator) {

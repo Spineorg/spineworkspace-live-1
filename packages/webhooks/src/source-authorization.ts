@@ -9,10 +9,13 @@
 
 import type {
   HmacAuthDescriptor,
+  HubSpotSignatureAuthDescriptor,
   IngressAuthDescriptor,
+  IngressReasonCode,
   IngressSourceDescriptor,
   SourceAuthorizationDecision,
 } from "./contracts";
+import { sha256Hex } from "./delivery-key";
 
 export interface AuthorizeSourceInput {
   descriptor?: IngressSourceDescriptor;
@@ -22,6 +25,8 @@ export interface AuthorizeSourceInput {
   url: string;
   environment: string;
   resolveSecret: (ref: string) => Promise<string | undefined>;
+  /** Current time in Unix milliseconds for timestamped schemes. Defaults to Date.now. */
+  clock_ms?: () => number;
 }
 
 function readHeader(headers: Record<string, string>, name: string): string | undefined {
@@ -32,13 +37,38 @@ function readHeader(headers: Record<string, string>, name: string): string | und
   return undefined;
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
+/**
+ * Compare two strings without stopping at the first differing character. Only
+ * a length difference returns early, so use it on values of a fixed length
+ * (signatures, digests) or through `credentialMatches`.
+ */
+export function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let mismatch = 0;
   for (let i = 0; i < a.length; i += 1) {
     mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return mismatch === 0;
+}
+
+/**
+ * Check a presented credential against the configured one in constant time.
+ *
+ * Both values are hashed first, so the comparison always runs over two digests
+ * of the same length and never returns early. How long it takes does not
+ * depend on how much of a guess matches the secret, or on whether the guess
+ * has the secret's length. A missing or empty credential never matches.
+ */
+export async function credentialMatches(
+  presented: string | null | undefined,
+  expected: string
+): Promise<boolean> {
+  const [presentedDigest, expectedDigest] = await Promise.all([
+    sha256Hex(presented ?? ""),
+    sha256Hex(expected),
+  ]);
+  const matches = timingSafeEqual(presentedDigest, expectedDigest);
+  return matches && Boolean(presented) && expected.length > 0;
 }
 
 async function hmac(
@@ -92,6 +122,129 @@ function buildSignedPayload(
 
 type SchemeResult = { ok: true } | { ok: false; reason: SourceAuthorizationDecision };
 
+function schemeFailure(reasonCode: IngressReasonCode, reasonDetail: string): SchemeResult {
+  return {
+    ok: false,
+    reason: { authorized: false, reason_code: reasonCode, reason_detail: reasonDetail },
+  };
+}
+
+/** HubSpot documents rejecting a v3 request whose timestamp is more than five minutes old. */
+const HUBSPOT_V3_TOLERANCE_SECONDS = 300;
+
+/** Percent-escapes HubSpot decodes in the query string before computing a v3 signature. */
+const HUBSPOT_V3_QUERY_DECODES: Record<string, string> = {
+  "%3A": ":",
+  "%2F": "/",
+  "%3F": "?",
+  "%40": "@",
+  "%21": "!",
+  "%24": "$",
+  "%27": "'",
+  "%28": "(",
+  "%29": ")",
+  "%2A": "*",
+  "%2C": ",",
+  "%3B": ";",
+};
+
+/**
+ * The request URI as HubSpot signs it for v3: any fragment dropped and, in the
+ * query string only, the documented escapes decoded.
+ */
+function hubSpotV3Uri(url: string): string {
+  const [withoutFragment] = url.split("#");
+  const queryStart = withoutFragment.indexOf("?");
+  if (queryStart === -1) return withoutFragment;
+  const query = withoutFragment
+    .slice(queryStart + 1)
+    .replace(/%3A|%2F|%3F|%40|%21|%24|%27|%28|%29|%2A|%2C|%3B/g, (escape) => HUBSPOT_V3_QUERY_DECODES[escape]);
+  return `${withoutFragment.slice(0, queryStart + 1)}${query}`;
+}
+
+/**
+ * Verify a HubSpot request by the signature version it carries. v3 is preferred:
+ * when `X-HubSpot-Signature-v3` is present it alone decides, so an older
+ * signature on the same request cannot stand in for a v3 that fails. Otherwise
+ * `X-HubSpot-Signature-Version` must name v1 or v2. Every comparison is
+ * constant-time and anything unrecognised is rejected.
+ */
+async function verifyHubSpotSignature(
+  auth: HubSpotSignatureAuthDescriptor,
+  input: AuthorizeSourceInput
+): Promise<SchemeResult> {
+  const v3Signature = readHeader(input.headers, "x-hubspot-signature-v3")?.trim();
+  const legacySignature = readHeader(input.headers, "x-hubspot-signature")?.trim();
+  if (!v3Signature && !legacySignature) {
+    return schemeFailure(
+      "signature_missing",
+      "Missing X-HubSpot-Signature-v3 and X-HubSpot-Signature headers."
+    );
+  }
+
+  const secret = await input.resolveSecret(auth.secret_ref);
+  if (!secret) {
+    return schemeFailure(
+      "secret_unavailable",
+      `Credential "${auth.secret_ref}" is not configured; the source cannot be verified.`
+    );
+  }
+
+  if (v3Signature) {
+    const timestamp = readHeader(input.headers, "x-hubspot-request-timestamp")?.trim();
+    if (!timestamp) {
+      return schemeFailure(
+        "signature_missing",
+        "Missing X-HubSpot-Request-Timestamp header for the v3 signature."
+      );
+    }
+    if (!/^\d{1,16}$/.test(timestamp)) {
+      return schemeFailure(
+        "signature_invalid",
+        "X-HubSpot-Request-Timestamp is not a Unix timestamp in milliseconds."
+      );
+    }
+    const toleranceMs = (auth.tolerance_seconds ?? HUBSPOT_V3_TOLERANCE_SECONDS) * 1000;
+    const nowMs = (input.clock_ms ?? Date.now)();
+    if (Math.abs(nowMs - Number(timestamp)) > toleranceMs) {
+      return schemeFailure(
+        "signature_invalid",
+        "HubSpot request timestamp is outside the accepted window."
+      );
+    }
+    const expected = await hmac(
+      secret,
+      `${input.method}${hubSpotV3Uri(input.url)}${input.raw_body}${timestamp}`,
+      "base64"
+    );
+    return timingSafeEqual(expected, v3Signature)
+      ? { ok: true }
+      : schemeFailure("signature_invalid", "X-HubSpot-Signature-v3 did not match the request.");
+  }
+
+  if (!legacySignature) {
+    return schemeFailure("signature_missing", "Missing X-HubSpot-Signature header.");
+  }
+  const version = readHeader(input.headers, "x-hubspot-signature-version")?.trim().toLowerCase();
+  if (!version) {
+    return schemeFailure(
+      "signature_missing",
+      "Missing X-HubSpot-Signature-Version header; it must name v1 or v2."
+    );
+  }
+  if (version !== "v1" && version !== "v2") {
+    return schemeFailure("signature_invalid", "X-HubSpot-Signature-Version must be v1 or v2.");
+  }
+  const signed =
+    version === "v1"
+      ? `${secret}${input.raw_body}`
+      : `${secret}${input.method}${input.url}${input.raw_body}`;
+  const expected = await sha256Hex(signed);
+  return timingSafeEqual(expected, legacySignature.toLowerCase())
+    ? { ok: true }
+    : schemeFailure("signature_invalid", `X-HubSpot-Signature (${version}) did not match the request.`);
+}
+
 async function verifyScheme(
   auth: IngressAuthDescriptor,
   input: AuthorizeSourceInput
@@ -119,6 +272,10 @@ async function verifyScheme(
       };
     }
     return { ok: true };
+  }
+
+  if (auth.mode === "hubspot_signature") {
+    return verifyHubSpotSignature(auth, input);
   }
 
   const presented = readHeader(input.headers, auth.header);

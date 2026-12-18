@@ -61,6 +61,10 @@ export type IngressReasonCode =
   | "signature_invalid"
   | "secret_unavailable"
   | "tenant_unresolved"
+  /** No verified provider-account mapping attributes the delivery to a tenant. */
+  | "tenant_unverified"
+  /** A tenant named by the request disagrees with the mapped tenant, or mappings disagree. */
+  | "tenant_conflict"
   | "malformed_payload"
   | "payload_not_object"
   | "handoff_unconfirmed"
@@ -79,6 +83,33 @@ export interface IngressReplayProvenance {
   checkpoint_id: string;
   replayed_at: string;
   original_trace_id?: string;
+  /** The operator's stated reason for the replay. Absent only on older records. */
+  reason?: string;
+}
+
+/**
+ * How a delivery's tenant was established.
+ *
+ * A provider signs with one secret for every tenant, so a valid signature proves
+ * which provider sent a delivery, not which tenant it belongs to. A tenant counts
+ * only when a verified mapping resolves it from the provider account named in the
+ * signed body (a portal, org, workspace, installation or customer). A tenant named
+ * by the request URL or a header is a claim: it is kept for operators and checked
+ * against the mapping, and it is never used to attribute the delivery.
+ */
+export interface TenantAttribution {
+  /**
+   * `verified`: exactly one tenant was resolved by the mappings and no claim
+   * disagrees with it. `unverified`: no mapping resolved a tenant. `conflict`:
+   * the mappings disagree with each other or with the claimed tenant.
+   */
+  status: "verified" | "unverified" | "conflict";
+  /** Mapping keys consulted, for example `hubspot:portal:123:tenant`. */
+  mapping_keys: string[];
+  /** Tenants the mappings resolved to. Exactly one when verified. */
+  mapped_tenant_ids: string[];
+  /** Tenant named by the request URL or a header. Recorded, never authoritative. */
+  claimed_tenant_id?: string;
 }
 
 /** The normalized inbound unit. Everything downstream keys off this. */
@@ -87,7 +118,17 @@ export interface IngressEnvelope {
   provider: string;
   /** Provider-assigned delivery identity, when the provider supplies one. */
   delivery_id?: string | null;
+  /**
+   * The tenant the delivery is credited to. When `tenant_attribution` is present
+   * this is honoured only if the attribution is verified for this tenant;
+   * otherwise ingress treats the delivery as unattributed.
+   */
   tenant_id?: string | null;
+  /**
+   * Set by callers that resolve the tenant from a provider delivery. Callers that
+   * already run inside one tenant's scope (a connector sync or loader job) omit it.
+   */
+  tenant_attribution?: TenantAttribution;
   event_type: string;
   raw_body: string;
   headers: Record<string, string>;
@@ -160,6 +201,7 @@ export type IngressAuthMode =
   | "hmac_sha256"
   | "stripe_signature"
   | "slack_signature"
+  | "hubspot_signature"
   | "shared_secret"
   | "none";
 
@@ -201,6 +243,27 @@ export interface SlackSignatureAuthDescriptor {
   tolerance_seconds?: number;
 }
 
+/**
+ * HubSpot's request signatures, checked by the version the request carries
+ * (HubSpot developer documentation, "Validating requests"):
+ *
+ * - v3, whenever `X-HubSpot-Signature-v3` is present: base64 HMAC-SHA256, keyed
+ *   with the app's client secret, over method + URI + body +
+ *   `X-HubSpot-Request-Timestamp`. The URI has its fragment dropped and the
+ *   documented percent-escapes decoded in the query string. The timestamp is in
+ *   Unix milliseconds and must fall within the tolerance window.
+ * - Otherwise `X-HubSpot-Signature`, by `X-HubSpot-Signature-Version`:
+ *   v1 is hex SHA-256 of client secret + body; v2 is hex SHA-256 of
+ *   client secret + method + URI + body.
+ */
+export interface HubSpotSignatureAuthDescriptor {
+  mode: "hubspot_signature";
+  /** Binding holding the HubSpot app's client secret. */
+  secret_ref: string;
+  /** Allowed age and clock skew of a v3 timestamp, in seconds. HubSpot documents 300. */
+  tolerance_seconds?: number;
+}
+
 export interface SharedSecretAuthDescriptor {
   mode: "shared_secret";
   secret_ref: string;
@@ -220,6 +283,7 @@ export type IngressAuthDescriptor =
   | HmacAuthDescriptor
   | StripeSignatureAuthDescriptor
   | SlackSignatureAuthDescriptor
+  | HubSpotSignatureAuthDescriptor
   | SharedSecretAuthDescriptor
   | NoAuthDescriptor;
 
@@ -309,6 +373,8 @@ export interface IngressProvenance {
   correlation_id?: string;
   causation_id?: string;
   work_id?: string | null;
+  /** How the tenant was or was not established, including any claimed tenant. */
+  tenant_attribution?: TenantAttribution;
   replay?: IngressReplayProvenance;
 }
 
