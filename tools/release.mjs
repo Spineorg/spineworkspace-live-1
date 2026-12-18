@@ -7,9 +7,9 @@ const root = new URL('..', import.meta.url).pathname
 const check = process.argv.includes('--check')
 const profiles = ['development', 'customer_zero', 'external']
 const packages = [
-  'apps/marketing', 'apps/platform', 'apps/docs', 'packages/workbench-ui',
-  'packages/runtime-profiles', 'packages/database', 'packages/models.dev', 'packages/agents', 'packages/integrations', 'packages/mapping-studio', 'packages/spine-fabric', 'packages/observability',
-  'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution', 'services/mcp-connector', 'services/payment-gateway',
+  'apps/marketing', 'apps/platform', 'apps/docs', 'apps/service-management', 'packages/workbench-ui',
+  'packages/runtime-profiles', 'packages/database', 'packages/models.dev', 'packages/agents', 'packages/integrations', 'packages/mapping-studio', 'packages/spine-fabric', 'packages/observability', 'packages/service-management',
+  'services/gateway', 'services/one-auth', 'services/marketplace', 'services/mcp-pool', 'services/spine-fabric', 'services/execution', 'services/mcp-connector', 'services/payment-gateway', 'services/service-management-api',
 ]
 const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`
 const fileDigest = path => digest(readFileSync(join(root, path), 'utf8'))
@@ -60,6 +60,9 @@ const manifestFor = profile => {
       selfHostedRuntime: fileDigest('infra/selfhosted/docker-compose.yml'),
       secretsResolver: fileDigest('packages/secrets/src/index.ts'),
       secretsBinding: fileDigest('tools/bind-secrets.mjs'),
+      serviceManagementEndpoints: fileDigest('contracts/service-management-endpoints.json'),
+      serviceManagementWorker: fileDigest('services/service-management-api/wrangler.jsonc'),
+      serviceManagementMigration: fileDigest('packages/service-management/migrations/0001_control_plane.sql'),
     },
     publication: {
       npm: { state: 'credentials_required', published: false },
@@ -72,11 +75,11 @@ const index = { version: 'spine-release-index.v1', profiles: profiles.map(profil
 for (const profile of profiles) {
   const path = join(root, `release/${profile}.json`)
   const content = JSON.stringify(manifestFor(profile), null, 2) + '\n'
-  if (check && existsSync(path) && readFileSync(path, 'utf8') !== content) throw new Error(`Release manifest drift: ${profile}`)
+  if (check && (!existsSync(path) || readFileSync(path, 'utf8') !== content)) throw new Error(`Release manifest drift: ${profile}`)
   if (!check) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content) }
 }
 const indexPath = join(root, 'release/index.json')
 const indexContent = JSON.stringify(index, null, 2) + '\n'
-if (check && existsSync(indexPath) && readFileSync(indexPath, 'utf8') !== indexContent) throw new Error('Release index drift')
+if (check && (!existsSync(indexPath) || readFileSync(indexPath, 'utf8') !== indexContent)) throw new Error('Release index drift')
 if (!check) writeFileSync(indexPath, indexContent)
 console.log(JSON.stringify({ checked: check, profiles: index.profiles }, null, 2))
