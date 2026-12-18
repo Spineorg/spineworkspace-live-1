@@ -7,11 +7,21 @@ if [ "$RUN_DEPLOY" != "1" ]; then
   exit 0
 fi
 case "$DEPLOY_TARGET" in
-  docker) docker compose -f infra/docker/docker-compose.prod.yml up -d --build ;;
+  docker|selfhosted)
+    file=infra/docker/docker-compose.prod.yml
+    if [ "$DEPLOY_TARGET" = selfhosted ]; then file=infra/selfhosted/docker-compose.yml; fi
+    set -- docker compose
+    env_file=${SPINE_COMPOSE_ENV_FILE:-infra/docker/.env.production}
+    if [ -f "$env_file" ] || [ -n "${SPINE_COMPOSE_ENV_FILE:-}" ]; then
+      set -- "$@" --env-file "$env_file"
+    fi
+    set -- "$@" -f "$file"
+    "$@" config --quiet
+    "$@" up -d --build
+    ;;
   cloudflare) RUN_CLOUDFLARE_DEPLOY=1 node tools/cloudflare-validate.mjs && npx --yes wrangler deploy ;;
   aws) terraform -chdir=infra/aws apply -auto-approve ;;
   digitalocean) doctl apps update --spec infra/digitalocean/app.yaml ;;
-  selfhosted) docker compose -f infra/selfhosted/docker-compose.yml up -d --build ;;
   gcp) RUN_GCP_DEPLOY=1 sh infra/hooks/gcp.sh ;;
   composio) node tools/composio-sync.mjs ;;
   *) printf 'unsupported deployment target: %s\n' "$DEPLOY_TARGET" >&2; exit 1 ;;
