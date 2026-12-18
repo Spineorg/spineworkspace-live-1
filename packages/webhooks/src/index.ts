@@ -58,6 +58,7 @@ export {
   createD1DeliveryLedger,
   createMemoryDeliveryLedger,
   type D1Like,
+  type DeliveryFilter,
   type DeliveryLedger,
 } from "./idempotency-ledger";
 

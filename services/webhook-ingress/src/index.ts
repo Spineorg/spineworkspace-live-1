@@ -1023,35 +1023,42 @@ async function requireServiceSecret(c: Context<AppEnv>): Promise<Response | null
   return null;
 }
 
-app.get("/admin/quarantine", async (c) => {
-  const denied = await requireServiceSecret(c);
-  if (denied) return denied;
+type ListingScope = { tenant_id: string } | { unattributed: true };
 
-  // A listing is scoped to one tenant, or explicitly to the entries no tenant was
-  // attributed to. It never returns every tenant's quarantined payloads at once.
+/**
+ * The tenant scope of an operator listing: one tenant, or explicitly the records
+ * no tenant was attributed to. A listing never spans every tenant at once.
+ */
+function listingScope(c: Context<AppEnv>, records: string): ListingScope | Response {
   const tenantId = c.req.query("tenantId")?.trim() || undefined;
   const unattributed = c.req.query("unattributed") === "true";
-  if (!tenantId && !unattributed) {
-    return json(
-      c,
-      {
-        status: "rejected",
-        reason_detail:
-          "tenantId is required. Pass unattributed=true instead to list deliveries no verified mapping attributed to a tenant.",
-      },
-      400
-    );
-  }
   if (tenantId && unattributed) {
     return json(c, { status: "rejected", reason_detail: "Pass tenantId or unattributed=true, not both." }, 400);
   }
+  if (tenantId) return { tenant_id: tenantId };
+  if (unattributed) return { unattributed: true };
+  return json(
+    c,
+    {
+      status: "rejected",
+      reason_detail: `tenantId is required. Pass unattributed=true instead to list ${records} that no verified mapping attributed to a tenant.`,
+    },
+    400
+  );
+}
+
+app.get("/admin/quarantine", async (c) => {
+  const denied = await requireServiceSecret(c);
+  if (denied) return denied;
+  const scope = listingScope(c, "quarantined deliveries");
+  if (scope instanceof Response) return scope;
 
   const runtime = runtimeFor(c);
   if (!runtime.deps) {
     return json(c, { status: "unknown", reason_code: "store_unavailable" }, 503);
   }
   const entries = await runtime.deps.quarantine.list({
-    ...(unattributed ? { unattributed: true } : { tenant_id: tenantId }),
+    ...scope,
     provider: c.req.query("provider") ?? undefined,
     reason_code: c.req.query("reasonCode") ?? undefined,
     limit: Number(c.req.query("limit") ?? 50),
@@ -1078,12 +1085,15 @@ app.post("/admin/quarantine/:id/resolve", async (c) => {
 app.get("/admin/deliveries", async (c) => {
   const denied = await requireServiceSecret(c);
   if (denied) return denied;
+  const scope = listingScope(c, "deliveries");
+  if (scope instanceof Response) return scope;
+
   const runtime = runtimeFor(c);
   if (!runtime.deps) {
     return json(c, { status: "unknown", reason_code: "store_unavailable" }, 503);
   }
   const deliveries = await runtime.deps.ledger.list({
-    tenant_id: c.req.query("tenantId") ?? undefined,
+    ...scope,
     provider: c.req.query("provider") ?? undefined,
     limit: Number(c.req.query("limit") ?? 50),
   });

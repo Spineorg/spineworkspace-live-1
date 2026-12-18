@@ -473,6 +473,46 @@ describe("operator credential comparison", () => {
   });
 });
 
+describe("delivery listing", () => {
+  it("lists deliveries no tenant was attributed to only when asked explicitly", async () => {
+    const h = harness();
+    await ingest(
+      {
+        envelope: await envelope(JSON.stringify({ objectId: 1 }), {
+          tenant_id: null,
+          tenant_attribution: {
+            status: "unverified",
+            mapping_keys: [],
+            mapped_tenant_ids: [],
+            claimed_tenant_id: TENANT,
+          },
+        }),
+        method: "POST",
+        url: "https://ingress.test/webhooks/hubspot",
+      },
+      h.deps
+    );
+    await ingest(
+      {
+        envelope: await envelope(JSON.stringify({ objectId: 2 }), { delivery_id: "delivery-2" }),
+        method: "POST",
+        url: "https://ingress.test/webhooks/hubspot",
+      },
+      h.deps
+    );
+
+    const unattributed = await h.deps.ledger.list({ unattributed: true });
+    const alpha = await h.deps.ledger.list({ tenant_id: TENANT });
+
+    expect(unattributed.map((row) => row.delivery_key)).toEqual([
+      "webhook:hubspot:unattributed:id:delivery-1",
+    ]);
+    expect(alpha.map((row) => row.delivery_key)).toEqual([
+      "webhook:hubspot:tenant:tenant-alpha:id:delivery-2",
+    ]);
+  });
+});
+
 describe("quarantine listing", () => {
   it("lists entries no tenant was attributed to only when asked explicitly", async () => {
     let sequence = 0;

@@ -626,6 +626,69 @@ describe("webhook-ingress — operator surface", () => {
     expect(unattributedPayload.entries[0].tenant_id).toBeUndefined();
   });
 
+  it("rejects a wrong operator secret of a different length on the delivery listing", async () => {
+    const h = harness();
+
+    for (const presented of ["x", `${OPERATOR_SECRET}-but-longer`]) {
+      const response = await app.request(
+        "/admin/deliveries?tenantId=tenant-alpha",
+        { method: "GET", headers: { "x-service-secret": presented } },
+        h.env
+      );
+      expect(response.status).toBe(401);
+    }
+  });
+
+  it("requires an explicit tenant scope to list deliveries", async () => {
+    const h = harness();
+
+    const unscoped = await app.request(
+      "/admin/deliveries",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+    const blank = await app.request(
+      "/admin/deliveries?tenantId=%20",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+    const both = await app.request(
+      "/admin/deliveries?tenantId=tenant-alpha&unattributed=true",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+
+    expect(unscoped.status).toBe(400);
+    expect(blank.status).toBe(400);
+    expect(both.status).toBe(400);
+  });
+
+  it("lists one tenant's deliveries, and unattributed deliveries only when asked", async () => {
+    const h = harness();
+    await postHubSpot(h, JSON.stringify([hubSpotEvent("evt-a", ALPHA_PORTAL)]));
+    await postHubSpot(h, JSON.stringify([hubSpotEvent("evt-b", BETA_PORTAL)]));
+    await postHubSpot(h, JSON.stringify([hubSpotEvent("evt-u", UNMAPPED_PORTAL)]));
+
+    const list = async (query: string) => {
+      const response = await app.request(
+        `/admin/deliveries?${query}`,
+        { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+        h.env
+      );
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as { deliveries: Array<{ delivery_key: string }> };
+      return payload.deliveries.map((delivery) => delivery.delivery_key);
+    };
+
+    expect(await list("tenantId=tenant-alpha")).toEqual([
+      "webhook:hubspot:tenant:tenant-alpha:id:evt-a",
+    ]);
+    expect(await list("tenantId=tenant-beta")).toEqual([
+      "webhook:hubspot:tenant:tenant-beta:id:evt-b",
+    ]);
+    expect(await list("unattributed=true")).toEqual(["webhook:hubspot:unattributed:id:evt-u"]);
+  });
+
   it("closes the operator surface when SERVICE_SECRET is unset", async () => {
     const h = harness({ SERVICE_SECRET: undefined });
     const response = await app.request(

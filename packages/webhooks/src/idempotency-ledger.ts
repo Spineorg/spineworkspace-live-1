@@ -31,13 +31,21 @@ export interface DeliveryLedger {
   reclaim(deliveryKey: string, updatedAt: string): Promise<boolean>;
   release(deliveryKey: string): Promise<void>;
   get(deliveryKey: string): Promise<DeliveryRecord | null>;
-  list(filter: {
-    tenant_id?: string;
-    provider?: string;
-    source_kind?: IngressSourceKind;
-    since?: string;
-    limit?: number;
-  }): Promise<DeliveryRecord[]>;
+  list(filter: DeliveryFilter): Promise<DeliveryRecord[]>;
+}
+
+export interface DeliveryFilter {
+  tenant_id?: string;
+  /**
+   * Only deliveries no tenant was attributed to: rejected requests and
+   * deliveries quarantined before a verified mapping named a tenant. Takes
+   * precedence over `tenant_id`.
+   */
+  unattributed?: boolean;
+  provider?: string;
+  source_kind?: IngressSourceKind;
+  since?: string;
+  limit?: number;
 }
 
 export function createMemoryDeliveryLedger(): DeliveryLedger {
@@ -71,7 +79,13 @@ export function createMemoryDeliveryLedger(): DeliveryLedger {
     async list(filter) {
       const limit = filter.limit ?? 100;
       return Array.from(rows.values())
-        .filter((row) => (filter.tenant_id ? row.tenant_id === filter.tenant_id : true))
+        .filter((row) =>
+          filter.unattributed
+            ? !row.tenant_id
+            : filter.tenant_id
+              ? row.tenant_id === filter.tenant_id
+              : true
+        )
         .filter((row) => (filter.provider ? row.provider === filter.provider : true))
         .filter((row) => (filter.source_kind ? row.source_kind === filter.source_kind : true))
         .filter((row) => (filter.since ? row.received_at >= filter.since : true))
@@ -216,7 +230,9 @@ export function createD1DeliveryLedger(db: D1Like): DeliveryLedger {
     async list(filter) {
       const clauses: string[] = [];
       const values: unknown[] = [];
-      if (filter.tenant_id) {
+      if (filter.unattributed) {
+        clauses.push("tenant_id IS NULL");
+      } else if (filter.tenant_id) {
         clauses.push("tenant_id = ?");
         values.push(filter.tenant_id);
       }
