@@ -2,6 +2,8 @@ import { catalog } from "./catalog";
 import type { ControlPlaneInventory, EndpointProbe, ProbeEnv, Runners, ServiceObservation, ServiceProbeResult } from "./types";
 
 export { getTopology } from "./topology";
+export { getInfraRegistriesSummary, getMcpControlPlaneRegistry } from "./ecosystem";
+export type * from "./ecosystem";
 export type * from "./types";
 
 const PROBE_TIMEOUT_MS = 4_000;

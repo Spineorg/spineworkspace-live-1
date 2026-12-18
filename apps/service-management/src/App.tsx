@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Activity, Boxes, ClipboardCheck, Cloud, Cpu, KeyRound, LayoutDashboard, Network, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, Cloud, Cpu, KeyRound, LayoutDashboard, Network, Plug, ScrollText, ServerCog, type LucideIcon } from "lucide-react";
 import type { ServiceManagementClient } from "./data/client";
 import { ClientProvider } from "./data/context";
 import { apiLabel } from "./data/http";
@@ -7,6 +7,7 @@ import { ObservationProvider } from "./data/observations";
 import { NotifyProvider } from "./notify";
 import { CloudflareScreen } from "./screens/Cloudflare";
 import { ExecutionsScreen } from "./screens/Executions";
+import { McpInfraScreen } from "./screens/McpInfra";
 import { ModelsScreen } from "./screens/Models";
 import { ObservationsScreen } from "./screens/Observations";
 import { OverviewScreen } from "./screens/Overview";
@@ -29,6 +30,7 @@ const groups: { title: string; routes: Route[] }[] = [
       { id: "services", label: "Services", icon: ServerCog, screen: ServicesScreen },
       { id: "topology", label: "Topology", icon: Network, screen: TopologyScreen },
       { id: "runners", label: "Runners", icon: Boxes, screen: RunnersScreen },
+      { id: "mcp-infra", label: "MCP & Infra", icon: Plug, screen: McpInfraScreen },
     ],
   },
   {

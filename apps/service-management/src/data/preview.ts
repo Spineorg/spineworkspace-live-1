@@ -1,4 +1,10 @@
-import { getRunners, getServiceInventory, getTopology } from "@spineworkspace/service-management/inventory";
+import {
+  getInfraRegistriesSummary,
+  getMcpControlPlaneRegistry,
+  getRunners,
+  getServiceInventory,
+  getTopology,
+} from "@spineworkspace/service-management/inventory";
 import type { Gate, Outcome, ServiceManagementClient } from "./client";
 
 const notConnected: Gate = { state: "api_not_connected" };
@@ -19,6 +25,8 @@ export function createPreviewClient(): ServiceManagementClient {
     probe: () => gated(),
     runners: () => ok(getRunners()),
     topology: () => ok(getTopology()),
+    mcpRegistry: () => ok(getMcpControlPlaneRegistry()),
+    infraRegistries: () => ok(getInfraRegistriesSummary()),
     cloudflareInventory: () => gated(),
     planCloudflare: () => gated(),
     executeCloudflare: () => gated(),

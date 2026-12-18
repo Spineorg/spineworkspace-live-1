@@ -1,15 +1,157 @@
 import { createService, startService } from '../../shared/service'
+import {
+  buildSpineNetworkMcpConfig,
+  isTenantAllowedForRegistration,
+  MCP_SERVER_REGISTRATIONS,
+  projectHostEnvironmentInventory,
+  resolveTenantCapability,
+  SPINE_NETWORK_RATIFIED_TOOLS,
+  type CapabilityResolutionRequest,
+  type McpServerExposure,
+  type McpServerProfile,
+} from './registrations'
 
-const app = createService({ name: 'mcp-pool', version: '2026-11-28.v1', owner: 'Capability Fabric', contract: 'tenant-mcp-pool.v1' })
-app.get('/api/v1/pools/:tenant', c => {
-  const tenant = c.req.param('tenant')
-  return c.json({
-    tenant,
-    poolId: `mcp-pool:${tenant}`,
-    lifecycle: { available: true, installed: false, bound: false, enabled: false, healthy: false, authorized: false, executable: false },
-    installableByCurrentEvidence: 0,
-    note: 'Catalog visibility and tenant pool declaration do not grant execution permission.',
+export function createMcpPoolApp() {
+  const app = createService({
+    name: 'mcp-pool',
+    version: '2026-12-17.v1',
+    owner: 'Capability Fabric',
+    contract: 'tenant-mcp-pool.v1',
   })
-})
+
+  app.get('/api/v1/pools/:tenant', c => {
+    const tenant = c.req.param('tenant')
+    const organizationId = c.req.query('organizationId') || '${SPINEWORKSPACE_ORGANIZATION_ID}'
+    const clientId = c.req.query('clientId') || '${SPINEWORKSPACE_CLIENT_ID}'
+    const accountId = c.req.query('accountId') || undefined
+    const discoveredHosts = (c.req.query('discoveredHosts') || '')
+      .split(',')
+      .map(item => item.trim())
+      .filter(Boolean)
+
+    const eligibleRegistrations = MCP_SERVER_REGISTRATIONS.filter(registration =>
+      isTenantAllowedForRegistration(registration, tenant),
+    )
+
+    return c.json({
+      tenant,
+      poolId: `mcp-pool:${tenant}`,
+      lifecycle: {
+        available: true,
+        installed: false,
+        bound: false,
+        enabled: false,
+        healthy: false,
+        authorized: false,
+        executable: false,
+      },
+      installableByCurrentEvidence: 0,
+      spinenetworkMCP: buildSpineNetworkMcpConfig({
+        tenantId: tenant,
+        organizationId,
+        clientId,
+        accountId,
+      }),
+      ratifiedPublicToolsCount: SPINE_NETWORK_RATIFIED_TOOLS.length,
+      registrations: eligibleRegistrations.map(registration => ({
+        id: registration.id,
+        name: registration.name,
+        registryIdentifier: registration.registryIdentifier,
+        exposure: registration.exposure,
+        profile: registration.profile,
+        publiclyExposed: registration.publiclyExposed,
+        allowedTenants: registration.allowedTenants,
+        observation: registration.observation,
+        runtimePortability: registration.runtimePortability,
+      })),
+      hostInventory: {
+        discoveryIsNotEligibility: true,
+        hosts: projectHostEnvironmentInventory(discoveredHosts),
+      },
+      note: 'Catalog visibility, host discovery, and tenant pool declaration do not grant execution permission.',
+    })
+  })
+
+  app.get('/api/v1/registry', c => {
+    const exposure = c.req.query('exposure') as McpServerExposure | undefined
+    const profile = c.req.query('profile') as McpServerProfile | undefined
+
+    const servers = MCP_SERVER_REGISTRATIONS.filter(server => {
+      if (exposure && server.exposure !== exposure) return false
+      if (profile && server.profile !== profile) return false
+      return true
+    })
+
+    return c.json({
+      version: 'spine-mcp-registry.v1',
+      observation: 'declared_only',
+      publicEdgeServerId: 'spinenetworkMCP',
+      ratifiedPublicToolsCount: SPINE_NETWORK_RATIFIED_TOOLS.length,
+      totalServers: servers.length,
+      servers,
+    })
+  })
+
+  app.get('/api/v1/registry/servers/:id', c => {
+    const id = c.req.param('id')
+    const server = MCP_SERVER_REGISTRATIONS.find(
+      item => item.id === id || item.registryIdentifier === id,
+    )
+    if (!server) {
+      return c.json({ error: 'mcp_server_not_found', id }, 404)
+    }
+    return c.json({
+      version: 'spine-mcp-registry.v1',
+      observation: server.observation,
+      server,
+    })
+  })
+
+  app.get('/api/v1/registry/tools/public', c => {
+    return c.json({
+      contract: 'spine-network-public-tools.v1',
+      serverKey: 'spinenetworkMCP',
+      count: SPINE_NETWORK_RATIFIED_TOOLS.length,
+      internalBridgeToolsIncluded: false,
+      tools: SPINE_NETWORK_RATIFIED_TOOLS,
+    })
+  })
+
+  app.get('/api/v1/hosts', c => {
+    const discoveredHosts = (c.req.query('discovered') || '')
+      .split(',')
+      .map(item => item.trim())
+      .filter(Boolean)
+    const hosts = projectHostEnvironmentInventory(discoveredHosts)
+    return c.json({
+      version: 'spine-host-inventory.v1',
+      discoveryIsNotEligibility: true,
+      totalHosts: hosts.length,
+      discoveredCount: hosts.filter(host => host.inventoryState === 'discovered').length,
+      authorizedCount: 0,
+      hosts,
+    })
+  })
+
+  app.post('/api/v1/pools/:tenant/resolve', async c => {
+    const tenant = c.req.param('tenant')
+    let payload: CapabilityResolutionRequest
+    try {
+      payload = await c.req.json<CapabilityResolutionRequest>()
+    } catch {
+      return c.json({ error: 'invalid_json_body' }, 400)
+    }
+    if (!payload?.capability || typeof payload.capability !== 'string') {
+      return c.json({ error: 'capability_required' }, 400)
+    }
+    const resolution = resolveTenantCapability(tenant, payload)
+    const status = resolution.terminalDenial ? 403 : 200
+    return c.json(resolution, status)
+  })
+
+  return app
+}
+
+const app = createMcpPoolApp()
 startService(app, 4104)
 export default app

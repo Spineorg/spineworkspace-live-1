@@ -1,4 +1,4 @@
-import type { ControlPlaneInventory, Runners, ServiceProbeResult, Topology } from "@spineworkspace/service-management/inventory";
+import type { ControlPlaneInventory, InfraRegistriesSummary, McpControlPlaneRegistry, Runners, ServiceProbeResult, Topology } from "@spineworkspace/service-management/inventory";
 import type { SecretsView } from "@spineworkspace/service-management/views";
 import type { CloudflareActionExecutionResult, CloudflareActionInput, CloudflareActionPlanResult, CloudflareInventory } from "@contracts/cloudflare";
 import type { GovernedActionPlan, GovernedExecutionReceipt } from "@contracts/governed-execution";
@@ -36,6 +36,8 @@ export interface ServiceManagementClient {
   probe(serviceId?: string): Promise<Outcome<ServiceProbeResult>>;
   runners(): Promise<Outcome<Runners>>;
   topology(): Promise<Outcome<Topology>>;
+  mcpRegistry(): Promise<Outcome<McpControlPlaneRegistry>>;
+  infraRegistries(): Promise<Outcome<InfraRegistriesSummary>>;
   cloudflareInventory(): Promise<Outcome<CloudflareInventory>>;
   planCloudflare(input: CloudflareActionInput): Promise<Outcome<CloudflareActionPlanResult>>;
   executeCloudflare(planHash: string, auditReason: string): Promise<Outcome<CloudflareExecuteResult>>;

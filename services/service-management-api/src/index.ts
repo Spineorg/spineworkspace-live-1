@@ -13,6 +13,8 @@ import {
   delegateModelTask,
   executeCloudflareAction,
   getCloudflareInventory,
+  getInfraRegistriesSummary,
+  getMcpControlPlaneRegistry,
   getModelCatalog,
   getModelRun,
   getRunners,
@@ -220,6 +222,8 @@ export function createApp(dependencies: Dependencies = {}) {
 
   app.get("/api/runners", (context) => context.json({ schemaVersion: SCHEMA, ...getRunners() }));
   app.get("/api/topology", (context) => context.json({ schemaVersion: SCHEMA, ...getTopology() }));
+  app.get("/api/mcp/registry", (context) => context.json({ schemaVersion: SCHEMA, ...getMcpControlPlaneRegistry() }));
+  app.get("/api/infra/registries", (context) => context.json({ schemaVersion: SCHEMA, ...getInfraRegistriesSummary() }));
 
   app.get("/api/cloudflare/inventory", async (context) => {
     const principal = context.env.ENVIRONMENT === "development" || context.req.header("authorization")

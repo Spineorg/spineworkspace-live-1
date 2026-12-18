@@ -11,6 +11,7 @@ const screens = [
   { route: "services", heading: "Services" },
   { route: "topology", heading: "Topology" },
   { route: "runners", heading: "Runners" },
+  { route: "mcp-infra", heading: "MCP & Infra" },
   { route: "observations", heading: "Observations" },
   { route: "cloudflare", heading: "Cloudflare" },
   { route: "models", heading: "Models" },
@@ -66,7 +67,7 @@ describe("declared data without an API", () => {
     page.on("request", req => { if (/\/(api|health)\//.test(req.url())) requests.push(req.url()); });
     await openScreen(page, url, "readiness");
     expect(await page.locator("main").innerText()).toContain("Preview only");
-    expect(await page.locator(".release-route").count()).toBe(16);
+    expect(await page.locator(".release-route").count()).toBe(18);
     await page.getByLabel("Filter access").selectOption("operator");
     await page.locator("summary").filter({ hasText: "/api/services/probe" }).click();
     expect(await page.locator("details[open]").innerText()).toContain("service-management.probe");
