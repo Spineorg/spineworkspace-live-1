@@ -7,8 +7,15 @@
  *
  * The kernel lives in `spineworkspace-webhooks` so connector sync, host push and
  * loader batches share the same idempotency, quarantine and provenance rules.
- * This worker owns only the provider-specific parts: how a tenant is resolved,
- * how a batch is split into events, and what side effects follow acceptance.
+ * This worker owns only the provider-specific parts: which provider account a
+ * delivery names, how a batch is split into events, and what side effects
+ * follow acceptance.
+ *
+ * Tenant attribution: a provider signs with one secret for every tenant, so a
+ * valid signature does not say which tenant a delivery belongs to. A delivery
+ * is credited only to the tenant that a CONNECTOR_STATUS mapping assigns to the
+ * provider account named in the signed body. A tenant named in the URL or a
+ * header is a claim: it is recorded and compared, never used for attribution.
  *
  * Ingress does not write canonical truth. It hands a normalized record to the
  * pipeline queue; the canonical Spine writer owns the schema.
@@ -23,6 +30,7 @@ import {
   type IngressEnvelope,
   type IngressOutcome,
   type IngressSourceKind,
+  type TenantAttribution,
 } from "spineworkspace-webhooks";
 
 import {
@@ -125,13 +133,91 @@ interface DeliveryEvent {
   raw_body: string;
 }
 
+// =============================================================================
+// Tenant attribution
+// =============================================================================
+
+/** A provider-account identifier read from a signed body, or null when absent. */
+function accountId(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return null;
+}
+
+/**
+ * A tenant named by the request URL. It is a claim, not attribution: anyone who
+ * can get a provider to call a URL chooses its query string.
+ */
+function claimedTenantFromUrl(c: Context<AppEnv>): string | null {
+  return c.req.query("tenantId") ?? c.req.query("tenant_id") ?? null;
+}
+
+interface Attribution {
+  /** Set only when the attribution is verified. */
+  tenant_id: string | null;
+  tenant_attribution: TenantAttribution;
+}
+
+type MappingLookup = (key: string) => Promise<string | null>;
+
+/** CONNECTOR_STATUS reads for one request, cached because a batch repeats accounts. */
+function mappingLookup(c: Context<AppEnv>): MappingLookup {
+  const cache = new Map<string, Promise<string | null>>();
+  return (key) => {
+    let pending = cache.get(key);
+    if (!pending) {
+      pending = c.env.CONNECTOR_STATUS.get(key);
+      cache.set(key, pending);
+    }
+    return pending;
+  };
+}
+
+/**
+ * Attribute a delivery through verified provider-account mappings.
+ *
+ * Every mapping found must name the same tenant, and a tenant claimed by the
+ * request must agree with it. Otherwise nothing is attributed and the kernel
+ * quarantines the delivery: `tenant_unverified` when no mapping exists,
+ * `tenant_conflict` when the evidence disagrees. A source with no mapping
+ * mechanism passes no keys, so its deliveries are always unverified.
+ */
+async function attributeTenant(
+  lookup: MappingLookup,
+  mappingKeys: string[],
+  claimedTenant: string | null
+): Promise<Attribution> {
+  const mapped: string[] = [];
+  for (const key of mappingKeys) {
+    const tenant = (await lookup(key))?.trim();
+    if (tenant && !mapped.includes(tenant)) mapped.push(tenant);
+  }
+  const claimed = claimedTenant?.trim() || undefined;
+  const evidence = {
+    mapping_keys: mappingKeys,
+    mapped_tenant_ids: mapped,
+    ...(claimed ? { claimed_tenant_id: claimed } : {}),
+  };
+
+  if (mapped.length === 0) {
+    return { tenant_id: null, tenant_attribution: { status: "unverified", ...evidence } };
+  }
+  if (mapped.length > 1 || (claimed !== undefined && claimed !== mapped[0])) {
+    return { tenant_id: null, tenant_attribution: { status: "conflict", ...evidence } };
+  }
+  return { tenant_id: mapped[0], tenant_attribution: { status: "verified", ...evidence } };
+}
+
 interface ProviderDeliveryOptions {
   provider: string;
   source_kind: IngressSourceKind;
-  /** Resolve the tenant from the parsed body. Returning null quarantines the record. */
-  resolveTenant: (parsed: unknown, c: Context<AppEnv>) => Promise<string | null>;
   /** Split a parsed body into per-event deliveries. */
   splitEvents: (parsed: unknown, c: Context<AppEnv>) => DeliveryEvent[];
+  /**
+   * CONNECTOR_STATUS keys that map the provider account named in one event's
+   * signed body to a tenant. Read only from the body: the URL is not trusted.
+   */
+  accountMappingKeys: (event: DeliveryEvent, parsed: unknown) => string[];
   /** Provider-specific side effects, run only for accepted deliveries. */
   onAccepted?: (event: DeliveryEvent, tenantId: string, c: Context<AppEnv>) => Promise<void>;
 }
@@ -167,15 +253,19 @@ async function handleProviderDelivery(
   const traceId = crypto.randomUUID();
   const remoteIp = c.req.header("cf-connecting-ip");
   const requestContext = { method: c.req.method, url: c.req.url, remote_ip: remoteIp };
+  const lookup = mappingLookup(c);
+  const claimedTenant = claimedTenantFromUrl(c);
 
   // The request envelope is used for authorization and for the quarantine path
-  // when the body cannot be parsed. Tenant attribution comes from the registered
-  // webhook URL, which is the only signal available before parsing.
+  // when the body cannot be read. Nothing is attributed before the body names a
+  // provider account; a tenant in the URL is recorded as a claim only.
+  const unread = await attributeTenant(lookup, [], claimedTenant);
   const requestEnvelope: IngressEnvelope = {
     source_kind: options.source_kind,
     provider: options.provider,
     delivery_id: null,
-    tenant_id: c.req.query("tenantId") ?? c.req.query("tenant_id") ?? null,
+    tenant_id: unread.tenant_id,
+    tenant_attribution: unread.tenant_attribution,
     event_type: "request",
     raw_body: rawBody,
     headers,
@@ -205,7 +295,6 @@ async function handleProviderDelivery(
     return json(c, outcomeBody(outcome), outcome.http_status);
   }
 
-  const tenantId = await options.resolveTenant(parsed, c);
   const events = options.splitEvents(parsed, c);
 
   // An empty batch carries no record to ingest. Quarantine it rather than
@@ -218,14 +307,26 @@ async function handleProviderDelivery(
     return json(c, outcomeBody(outcome), outcome.http_status);
   }
 
+  // Each event names its own provider account, so each is attributed on its
+  // own. Every lookup finishes before anything is ingested: a mapping store
+  // failure then leaves nothing half-ingested for the provider's retry.
+  const attributions = await Promise.all(
+    events.map((event) =>
+      attributeTenant(lookup, options.accountMappingKeys(event, parsed), claimedTenant)
+    )
+  );
+
   const outcomes: IngressOutcome[] = [];
-  for (const event of events) {
+  for (let index = 0; index < events.length; index += 1) {
+    const event = events[index];
+    const attribution = attributions[index];
     const outcome = await runtime.ingestEnvelope(
       {
         source_kind: options.source_kind,
         provider: options.provider,
         delivery_id: event.delivery_id,
-        tenant_id: tenantId,
+        tenant_id: attribution.tenant_id,
+        tenant_attribution: attribution.tenant_attribution,
         event_type: event.event_type,
         raw_body: event.raw_body,
         headers,
@@ -236,8 +337,9 @@ async function handleProviderDelivery(
     );
     outcomes.push(outcome);
 
-    if (outcome.disposition === "accepted" && tenantId && options.onAccepted) {
-      await options.onAccepted(event, tenantId, c);
+    // Side effects use the tenant the kernel accepted, never the request's claim.
+    if (outcome.disposition === "accepted" && outcome.tenant_id && options.onAccepted) {
+      await options.onAccepted(event, outcome.tenant_id, c);
     }
   }
 
@@ -278,11 +380,17 @@ app.post("/webhooks/folder-monitor", async (c) => {
   }
 
   const headers = headersToObject(c.req.raw.headers);
+  // The shared service credential proves the caller is an internal host, not
+  // which tenant it acts for, and no host-to-tenant mapping exists. The
+  // x-tenant-id header is recorded as a claim and the delivery is quarantined
+  // as unverified instead of being credited to the header's tenant.
+  const attribution = await attributeTenant(mappingLookup(c), [], c.req.header("x-tenant-id") ?? null);
   const envelope: IngressEnvelope = {
     source_kind: "host_push",
     provider: "folder-monitor",
     delivery_id: c.req.header("x-delivery-id") ?? null,
-    tenant_id: c.req.header("x-tenant-id") ?? null,
+    tenant_id: attribution.tenant_id,
+    tenant_attribution: attribution.tenant_attribution,
     event_type: "folder_change",
     raw_body: rawBody,
     headers,
@@ -315,30 +423,25 @@ app.post("/webhooks/folder-monitor", async (c) => {
 // HubSpot
 // =============================================================================
 
-async function resolveHubSpotTenant(
-  parsed: unknown,
-  c: Context<AppEnv>
-): Promise<string | null> {
-  const events = Array.isArray(parsed) ? parsed : [parsed];
-  const first = events[0] as Record<string, unknown> | undefined;
-  const portalId = first?.portalId;
-  if (portalId) {
-    const mapped = await c.env.CONNECTOR_STATUS.get(`hubspot:portal:${String(portalId)}:tenant`);
-    if (mapped) return mapped;
-  }
-  const appId = c.req.query("appId");
-  if (appId) {
-    const mapped = await c.env.CONNECTOR_STATUS.get(`app:${appId}:tenant`);
-    if (mapped) return mapped;
-  }
-  return c.req.query("tenantId") ?? c.req.query("tenant_id") ?? null;
+/**
+ * Every HubSpot event names its portal and app. Both are read from the event
+ * itself. An `appId` in the query string is ignored: the body-only signature
+ * scheme accepted for HubSpot does not cover the URL.
+ */
+function hubSpotMappingKeys(event: DeliveryEvent): string[] {
+  const portalId = accountId(event.payload.portalId);
+  const appId = accountId(event.payload.appId);
+  const keys: string[] = [];
+  if (portalId) keys.push(`hubspot:portal:${portalId}:tenant`);
+  if (appId) keys.push(`app:${appId}:tenant`);
+  return keys;
 }
 
 app.post("/webhooks/hubspot", async (c) => {
   return handleProviderDelivery(c, {
     provider: "hubspot",
     source_kind: "webhook",
-    resolveTenant: resolveHubSpotTenant,
+    accountMappingKeys: (event) => hubSpotMappingKeys(event),
     splitEvents: (parsed) => {
       const events = Array.isArray(parsed) ? parsed : [parsed];
       return events.map((event) => {
@@ -372,10 +475,7 @@ app.post("/webhooks/hubspot", async (c) => {
 // Salesforce
 // =============================================================================
 
-async function resolveSalesforceTenant(
-  parsed: unknown,
-  c: Context<AppEnv>
-): Promise<string | null> {
+function salesforceMappingKeys(parsed: unknown): string[] {
   const event = (parsed ?? {}) as Record<string, unknown>;
   const payload = (event.payload ?? {}) as Record<string, unknown>;
   const changeHeader = (payload.ChangeEventHeader ?? payload.changeEventHeader ?? {}) as Record<
@@ -399,18 +499,15 @@ async function resolveSalesforceTenant(
     changeHeader.organizationId ||
     changeHeader.organization_id;
 
-  if (orgId) {
-    const mapped = await c.env.CONNECTOR_STATUS.get(`salesforce:org:${String(orgId)}:tenant`);
-    if (mapped) return mapped;
-  }
-  return c.req.query("tenantId") ?? c.req.query("tenant_id") ?? null;
+  const id = accountId(orgId);
+  return id ? [`salesforce:org:${id}:tenant`] : [];
 }
 
 app.post("/webhooks/salesforce", async (c) => {
   return handleProviderDelivery(c, {
     provider: "salesforce",
     source_kind: "webhook",
-    resolveTenant: resolveSalesforceTenant,
+    accountMappingKeys: (_event, parsed) => salesforceMappingKeys(parsed),
     splitEvents: (parsed) => {
       const event = (parsed ?? {}) as Record<string, unknown>;
       const payload = (event.payload ?? {}) as Record<string, unknown>;
@@ -451,22 +548,18 @@ app.post("/webhooks/salesforce", async (c) => {
 // Slack
 // =============================================================================
 
-async function resolveSlackTenant(parsed: unknown, c: Context<AppEnv>): Promise<string | null> {
+function slackMappingKeys(parsed: unknown): string[] {
   const payload = (parsed ?? {}) as Record<string, unknown>;
   const team = (payload.team ?? {}) as Record<string, unknown>;
-  const teamId = String(payload.team_id ?? team.id ?? payload.teamId ?? "");
-  if (teamId) {
-    const mapped = await c.env.CONNECTOR_STATUS.get(`slack:workspace:${teamId}:tenant`);
-    if (mapped) return mapped;
-  }
-  return c.req.query("tenantId") ?? c.req.query("tenant_id") ?? null;
+  const teamId = accountId(payload.team_id ?? team.id ?? payload.teamId);
+  return teamId ? [`slack:workspace:${teamId}:tenant`] : [];
 }
 
 app.post("/webhooks/slack-workflow", async (c) => {
   const response = await handleProviderDelivery(c, {
     provider: "slack",
     source_kind: "webhook",
-    resolveTenant: resolveSlackTenant,
+    accountMappingKeys: (_event, parsed) => slackMappingKeys(parsed),
     splitEvents: (parsed) => {
       const payload = (parsed ?? {}) as Record<string, unknown>;
       const step = (payload.workflow_step ?? {}) as Record<string, unknown>;
@@ -550,16 +643,21 @@ app.post("/webhooks/slack/interactivity", async (c) => {
     );
   }
 
+  const lookup = mappingLookup(c);
+  const claimedTenant = claimedTenantFromUrl(c);
+
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(payloadRaw) as Record<string, unknown>;
   } catch {
+    const unread = await attributeTenant(lookup, [], claimedTenant);
     const outcome = await runtime.ingestEnvelope(
       {
         source_kind: "webhook",
         provider: "slack",
         delivery_id: null,
-        tenant_id: null,
+        tenant_id: unread.tenant_id,
+        tenant_attribution: unread.tenant_attribution,
         event_type: "interactivity",
         raw_body: payloadRaw,
         headers,
@@ -571,7 +669,7 @@ app.post("/webhooks/slack/interactivity", async (c) => {
     return json(c, outcomeBody(outcome), outcome.http_status);
   }
 
-  const tenantId = await resolveSlackTenant(payload, c);
+  const attribution = await attributeTenant(lookup, slackMappingKeys(payload), claimedTenant);
   const container = (payload.container ?? {}) as Record<string, unknown>;
   const deliveryId = payload.trigger_id ?? container.message_ts;
 
@@ -580,7 +678,8 @@ app.post("/webhooks/slack/interactivity", async (c) => {
       source_kind: "webhook",
       provider: "slack",
       delivery_id: deliveryId ? String(deliveryId) : null,
-      tenant_id: tenantId,
+      tenant_id: attribution.tenant_id,
+      tenant_attribution: attribution.tenant_attribution,
       event_type: "interactivity",
       raw_body: JSON.stringify(payload),
       headers,
@@ -590,10 +689,10 @@ app.post("/webhooks/slack/interactivity", async (c) => {
     { ...requestContext, authorization }
   );
 
-  if (outcome.disposition === "accepted" && tenantId) {
+  if (outcome.disposition === "accepted" && outcome.tenant_id) {
     await broadcastConnectorEvent(
       {
-        tenantId,
+        tenantId: outcome.tenant_id,
         eventType: "slack.interactivity",
         entityType: "interaction_event",
         timestamp: new Date().toISOString(),
@@ -610,23 +709,19 @@ app.post("/webhooks/slack/interactivity", async (c) => {
 // Stripe
 // =============================================================================
 
-async function resolveStripeTenant(parsed: unknown, c: Context<AppEnv>): Promise<string | null> {
+function stripeMappingKeys(parsed: unknown): string[] {
   const event = (parsed ?? {}) as Record<string, unknown>;
   const data = (event.data ?? {}) as Record<string, unknown>;
   const object = (data.object ?? {}) as Record<string, unknown>;
-  const customer = object.customer;
-  if (typeof customer === "string") {
-    const mapped = await c.env.CONNECTOR_STATUS.get(`stripe:${customer}:tenant`);
-    if (mapped) return mapped;
-  }
-  return c.req.query("tenantId") ?? c.req.query("tenant_id") ?? null;
+  const customer = typeof object.customer === "string" ? accountId(object.customer) : null;
+  return customer ? [`stripe:${customer}:tenant`] : [];
 }
 
 app.post("/webhooks/stripe", async (c) => {
   return handleProviderDelivery(c, {
     provider: "stripe",
     source_kind: "webhook",
-    resolveTenant: resolveStripeTenant,
+    accountMappingKeys: (_event, parsed) => stripeMappingKeys(parsed),
     splitEvents: (parsed) => {
       const event = (parsed ?? {}) as Record<string, unknown>;
       const data = (event.data ?? {}) as Record<string, unknown>;
@@ -659,24 +754,18 @@ app.post("/webhooks/stripe", async (c) => {
 // GitHub
 // =============================================================================
 
-async function resolveGitHubTenant(parsed: unknown, c: Context<AppEnv>): Promise<string | null> {
+function gitHubMappingKeys(parsed: unknown): string[] {
   const payload = (parsed ?? {}) as Record<string, unknown>;
   const installation = (payload.installation ?? {}) as Record<string, unknown>;
-  const installationId = installation.id ?? payload.installation_id;
-  if (installationId) {
-    const mapped = await c.env.CONNECTOR_STATUS.get(
-      `github:installation:${String(installationId)}:tenant`
-    );
-    if (mapped) return mapped;
-  }
-  return c.req.query("tenantId") ?? c.req.query("tenant_id") ?? null;
+  const installationId = accountId(installation.id ?? payload.installation_id);
+  return installationId ? [`github:installation:${installationId}:tenant`] : [];
 }
 
 app.post("/webhooks/github", async (c) => {
   return handleProviderDelivery(c, {
     provider: "github",
     source_kind: "webhook",
-    resolveTenant: resolveGitHubTenant,
+    accountMappingKeys: (_event, parsed) => gitHubMappingKeys(parsed),
     splitEvents: (parsed, ctx) => {
       const payload = (parsed ?? {}) as Record<string, unknown>;
       const eventType = ctx.req.header("X-GitHub-Event") ?? "push";
@@ -752,16 +841,20 @@ app.post("/webhooks/nango", async (c) => {
     );
   }
 
+  const lookup = mappingLookup(c);
+
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(rawBody) as Record<string, unknown>;
   } catch {
+    const unread = await attributeTenant(lookup, [], null);
     const outcome = await runtime.ingestEnvelope(
       {
         source_kind: "webhook",
         provider: "nango",
         delivery_id: null,
-        tenant_id: null,
+        tenant_id: unread.tenant_id,
+        tenant_attribution: unread.tenant_attribution,
         event_type: "connection",
         raw_body: rawBody,
         headers,
@@ -777,18 +870,24 @@ app.post("/webhooks/nango", async (c) => {
   const connectionId = payload.connectionId ?? payload.connection_id;
   const provider = String(payload.provider ?? payload.providerConfigKey ?? "unknown");
 
-  // A Nango connection id is `{tenantId}:{provider}`. A connection id is not a tenant.
-  const tenantId =
+  // A Nango connection id is written `{tenantId}:{provider}`, but the prefix is
+  // chosen when the connection is created and proves nothing about ownership.
+  // No verified connection-to-tenant mapping exists, so the prefix is recorded
+  // as a claim and the delivery is quarantined as unverified. The status write
+  // below runs only for a tenant the kernel accepted.
+  const claimedTenant =
     typeof connectionId === "string" && connectionId.includes(":")
-      ? connectionId.slice(0, connectionId.indexOf(":")).trim()
-      : "";
+      ? connectionId.slice(0, connectionId.indexOf(":"))
+      : null;
+  const attribution = await attributeTenant(lookup, [], claimedTenant);
 
   const outcome = await runtime.ingestEnvelope(
     {
       source_kind: "webhook",
       provider: "nango",
       delivery_id: typeof connectionId === "string" ? `${connectionId}:${eventType}` : null,
-      tenant_id: tenantId || null,
+      tenant_id: attribution.tenant_id,
+      tenant_attribution: attribution.tenant_attribution,
       event_type: eventType,
       raw_body: JSON.stringify(payload),
       headers,
@@ -798,7 +897,7 @@ app.post("/webhooks/nango", async (c) => {
     { ...requestContext, authorization }
   );
 
-  if (outcome.disposition === "accepted" && tenantId) {
+  if (outcome.disposition === "accepted" && outcome.tenant_id) {
     const statusMap: Record<string, string> = {
       "connection.created": "oauth_complete",
       "sync.success": "sync_complete",
@@ -806,7 +905,7 @@ app.post("/webhooks/nango", async (c) => {
       "connection.deleted": "not_connected",
     };
     await c.env.CONNECTOR_STATUS.put(
-      `sync:${tenantId}:${provider}`,
+      `sync:${outcome.tenant_id}:${provider}`,
       JSON.stringify({
         provider,
         status: statusMap[eventType] ?? "syncing_delta",
@@ -1026,13 +1125,59 @@ app.post("/admin/replay", async (c) => {
 // Provider configuration surface
 // =============================================================================
 
-app.get("/config/:provider", async (c) => {
-  const provider = c.req.param("provider");
-  const tenantId = c.req.query("tenantId");
-  if (!tenantId) {
-    return json(c, { error: "Missing tenantId" }, 400);
-  }
+/**
+ * Provider registration templates. Webhook URLs carry no tenant: a delivery is
+ * attributed only through the mappings in `mapping_keys`, so a tenant parameter
+ * in a registered URL would be ignored.
+ */
+interface ProviderConfigTemplate {
+  registration: (baseUrl: string) => Record<string, unknown>;
+  mapping_keys: string[];
+}
 
+const PROVIDER_CONFIG_TEMPLATES: Record<string, ProviderConfigTemplate> = {
+  hubspot: {
+    registration: (baseUrl) => ({
+      targetUrl: `${baseUrl}/webhooks/hubspot`,
+      subscriptions: [
+        "contact.creation",
+        "contact.propertyChange",
+        "deal.creation",
+        "deal.propertyChange",
+        "company.creation",
+        "company.propertyChange",
+      ],
+    }),
+    mapping_keys: ["hubspot:portal:{portalId}:tenant", "app:{appId}:tenant"],
+  },
+  stripe: {
+    registration: (baseUrl) => ({
+      endpoint: `${baseUrl}/webhooks/stripe`,
+      events: [
+        "payment_intent.succeeded",
+        "payment_intent.payment_failed",
+        "invoice.paid",
+        "invoice.payment_failed",
+        "customer.subscription.updated",
+      ],
+    }),
+    mapping_keys: ["stripe:{customerId}:tenant"],
+  },
+  github: {
+    registration: (baseUrl) => ({
+      url: `${baseUrl}/webhooks/github`,
+      events: ["push", "pull_request", "issues", "workflow_run"],
+    }),
+    mapping_keys: ["github:installation:{installationId}:tenant"],
+  },
+};
+
+app.get("/config/:provider", async (c) => {
+  // Provider configuration is an operator surface, behind the operator credential.
+  const denied = requireServiceSecret(c);
+  if (denied) return denied;
+
+  const provider = c.req.param("provider");
   const baseUrl = c.env.INGRESS_PUBLIC_BASE_URL;
   if (!baseUrl) {
     return json(
@@ -1045,40 +1190,28 @@ app.get("/config/:provider", async (c) => {
     );
   }
 
-  const configs: Record<string, Record<string, unknown>> = {
-    hubspot: {
-      targetUrl: `${baseUrl}/webhooks/hubspot?tenantId=${tenantId}`,
-      subscriptions: [
-        "contact.creation",
-        "contact.propertyChange",
-        "deal.creation",
-        "deal.propertyChange",
-        "company.creation",
-        "company.propertyChange",
-      ],
-    },
-    stripe: {
-      endpoint: `${baseUrl}/webhooks/stripe`,
-      events: [
-        "payment_intent.succeeded",
-        "payment_intent.payment_failed",
-        "invoice.paid",
-        "invoice.payment_failed",
-        "customer.subscription.updated",
-      ],
-    },
-    github: {
-      url: `${baseUrl}/webhooks/github?tenantId=${tenantId}`,
-      events: ["push", "pull_request", "issues", "workflow_run"],
-    },
-  };
-
-  const config = configs[provider];
-  if (!config) {
+  const template = Object.hasOwn(PROVIDER_CONFIG_TEMPLATES, provider)
+    ? PROVIDER_CONFIG_TEMPLATES[provider]
+    : undefined;
+  if (!template) {
     return json(c, { status: "not_configured", reason_detail: `No configuration template for ${provider}.` }, 404);
   }
 
-  return c.json({ provider, tenantId, ...config });
+  return c.json({
+    provider,
+    ...template.registration(baseUrl),
+    attribution: {
+      mode: "verified_account_mapping",
+      mapping_keys: template.mapping_keys,
+      instructions:
+        "Register the URL exactly as shown. Tenant parameters in a webhook URL are ignored. " +
+        "A delivery is credited to a tenant only when one of the CONNECTOR_STATUS keys in " +
+        "mapping_keys, filled in from the provider account named in the signed delivery, holds " +
+        "that tenant's id. A delivery from an unmapped account is quarantined as tenant_unverified; " +
+        "one whose mappings disagree, or disagree with a tenant named in the request, is " +
+        "quarantined as tenant_conflict.",
+    },
+  });
 });
 
 app.post("/webhooks/github/canonical-sync", (c) => handleCanonicalSyncWebhook(c));

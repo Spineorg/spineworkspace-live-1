@@ -14,6 +14,19 @@ import { FakeD1 } from "./test-support/fake-d1";
 // ─── Environment ────────────────────────────────────────────────────────────
 
 const SECRET = "hubspot-test-secret";
+const GITHUB_SECRET = "github-test-secret";
+const NANGO_SECRET = "nango-test-secret";
+const OPERATOR_SECRET = "operator-secret";
+
+/** HubSpot portal 101 belongs to tenant-alpha and portal 202 to tenant-beta. */
+const ALPHA_PORTAL = 101;
+const BETA_PORTAL = 202;
+const UNMAPPED_PORTAL = 999;
+
+const DEFAULT_MAPPINGS: Record<string, string> = {
+  [`hubspot:portal:${ALPHA_PORTAL}:tenant`]: "tenant-alpha",
+  [`hubspot:portal:${BETA_PORTAL}:tenant`]: "tenant-beta",
+};
 
 async function signBody(body: string, secret = SECRET): Promise<string> {
   const key = await crypto.subtle.importKey(
@@ -33,12 +46,23 @@ interface Harness {
   env: Record<string, unknown>;
   db: FakeD1;
   sent: Array<Record<string, unknown>>;
+  /** CONNECTOR_STATUS contents, seeded with the provider-account mappings. */
+  kv: Map<string, string>;
+  /** Tenant header of every real-time broadcast sent to the BFF. */
+  broadcasts: string[];
+  /** Requests forwarded to the folder watcher. */
+  forwarded: Request[];
 }
 
-function harness(overrides: Record<string, unknown> = {}): Harness {
+function harness(
+  overrides: Record<string, unknown> = {},
+  mappings: Record<string, string> = DEFAULT_MAPPINGS
+): Harness {
   const db = new FakeD1();
   const sent: Array<Record<string, unknown>> = [];
-  const kv = new Map<string, string>();
+  const kv = new Map<string, string>(Object.entries(mappings));
+  const broadcasts: string[] = [];
+  const forwarded: Request[] = [];
 
   const env: Record<string, unknown> = {
     INGRESS_DB: db,
@@ -54,15 +78,37 @@ function harness(overrides: Record<string, unknown> = {}): Harness {
         kv.set(key, value);
       },
     },
-    BFF: { fetch: async () => new Response("{}", { status: 200 }) },
+    BFF: {
+      fetch: async (request: Request) => {
+        broadcasts.push(request.headers.get("x-tenant-id") ?? "");
+        return new Response("{}", { status: 200 });
+      },
+    },
     CONNECTOR: { fetch: async () => new Response("{}", { status: 200 }) },
+    FOLDER_WATCHER: {
+      fetch: async (request: Request) => {
+        forwarded.push(request);
+        return new Response("{}", { status: 200 });
+      },
+    },
     ENVIRONMENT: "test",
     HUBSPOT_WEBHOOK_SECRET: SECRET,
-    SERVICE_SECRET: "operator-secret",
+    GITHUB_WEBHOOK_SECRET: GITHUB_SECRET,
+    NANGO_WEBHOOK_SECRET: NANGO_SECRET,
+    SERVICE_SECRET: OPERATOR_SECRET,
+    INGRESS_PUBLIC_BASE_URL: "https://ingress.test",
     ...overrides,
   };
 
-  return { env, db, sent };
+  return { env, db, sent, kv, broadcasts, forwarded };
+}
+
+function hubSpotEvent(
+  eventId: string,
+  portalId: number = ALPHA_PORTAL,
+  extra: Record<string, unknown> = {}
+): Record<string, unknown> {
+  return { eventId, eventType: "contact.creation", objectId: 42, portalId, ...extra };
 }
 
 async function postHubSpot(
@@ -75,18 +121,44 @@ async function postHubSpot(
   if (signature) headers["x-hubspot-signature"] = signature;
 
   return app.request(
-    `/webhooks/hubspot${options.query ?? "?tenantId=tenant-alpha"}`,
+    `/webhooks/hubspot${options.query ?? ""}`,
     { method: "POST", body, headers },
     h.env
   );
 }
 
+async function postGitHub(h: Harness, payload: Record<string, unknown>, query = "") {
+  const body = JSON.stringify(payload);
+  return app.request(
+    `/webhooks/github${query}`,
+    {
+      method: "POST",
+      body,
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": `sha256=${await signBody(body, GITHUB_SECRET)}`,
+        "x-github-event": "push",
+        "x-github-delivery": String(payload.delivery ?? "gh-delivery"),
+      },
+    },
+    h.env
+  );
+}
+
+function table(h: Harness, name: string): Array<Record<string, unknown>> {
+  return h.db.tables.get(name) ?? [];
+}
+
+function provenanceOf(row: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(String(row.provenance)) as Record<string, unknown>;
+}
+
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
 describe("webhook-ingress — accepted delivery", () => {
-  it("hands a signed delivery to the pipeline queue", async () => {
+  it("hands a signed delivery to the pipeline queue under the mapped tenant", async () => {
     const h = harness();
-    const body = JSON.stringify([{ eventId: "evt-1", eventType: "contact.creation", objectId: 42 }]);
+    const body = JSON.stringify([hubSpotEvent("evt-1")]);
 
     const response = await postHubSpot(h, body);
     const payload = (await response.json()) as Record<string, unknown>;
@@ -108,11 +180,201 @@ describe("webhook-ingress — accepted delivery", () => {
     expect(handoff.tenant_id).toBe("tenant-alpha");
     expect(handoff.payload._webhook_event_type).toBe("contact.creation");
     expect(handoff.metadata.delivery_key).toBe("webhook:hubspot:tenant:tenant-alpha:id:evt-1");
+    expect(h.broadcasts).toEqual(["tenant-alpha"]);
+  });
+
+  it("accepts a URL tenant that agrees with the mapping", async () => {
+    const h = harness();
+    const body = JSON.stringify([hubSpotEvent("evt-agree")]);
+
+    const response = await postHubSpot(h, body, { query: "?tenantId=tenant-alpha" });
+
+    expect(response.status).toBe(202);
+    expect((h.sent[0] as { tenant_id: string }).tenant_id).toBe("tenant-alpha");
+  });
+});
+
+describe("webhook-ingress — tenant attribution", () => {
+  it("quarantines a signed delivery from an unmapped account as tenant_unverified, whatever the URL says", async () => {
+    const h = harness();
+    const body = JSON.stringify([hubSpotEvent("evt-unmapped", UNMAPPED_PORTAL)]);
+
+    const response = await postHubSpot(h, body, { query: "?tenantId=tenant-alpha" });
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(422);
+    expect(payload.status).toBe("quarantined");
+    expect(payload.reason_code).toBe("tenant_unverified");
+    expect(payload.tenant_id).toBeUndefined();
+    expect(h.sent).toHaveLength(0);
+    expect(h.broadcasts).toHaveLength(0);
+
+    const [entry] = table(h, "ingress_quarantine");
+    expect(entry.reason_code).toBe("tenant_unverified");
+    expect(entry.tenant_id).toBeNull();
+    const attribution = provenanceOf(entry).tenant_attribution as Record<string, unknown>;
+    expect(attribution.status).toBe("unverified");
+    expect(attribution.claimed_tenant_id).toBe("tenant-alpha");
+    expect(attribution.mapping_keys).toEqual([`hubspot:portal:${UNMAPPED_PORTAL}:tenant`]);
+
+    const [delivery] = table(h, "ingress_deliveries");
+    expect(delivery.delivery_key).toBe("webhook:hubspot:unattributed:id:evt-unmapped");
+    expect(delivery.tenant_id).toBeNull();
+  });
+
+  it("quarantines a mapped account whose mapping disagrees with the URL tenant as tenant_conflict", async () => {
+    const h = harness();
+    const body = JSON.stringify([hubSpotEvent("evt-conflict", ALPHA_PORTAL)]);
+
+    const response = await postHubSpot(h, body, { query: "?tenantId=tenant-beta" });
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(422);
+    expect(payload.status).toBe("quarantined");
+    expect(payload.reason_code).toBe("tenant_conflict");
+    expect(h.sent).toHaveLength(0);
+    expect(h.broadcasts).toHaveLength(0);
+
+    const [entry] = table(h, "ingress_quarantine");
+    expect(entry.tenant_id).toBeNull();
+    const attribution = provenanceOf(entry).tenant_attribution as Record<string, unknown>;
+    expect(attribution.mapped_tenant_ids).toEqual(["tenant-alpha"]);
+    expect(attribution.claimed_tenant_id).toBe("tenant-beta");
+  });
+
+  it("quarantines an account whose portal and app mappings disagree as tenant_conflict", async () => {
+    const h = harness({}, { ...DEFAULT_MAPPINGS, "app:555:tenant": "tenant-beta" });
+    const body = JSON.stringify([hubSpotEvent("evt-split", ALPHA_PORTAL, { appId: 555 })]);
+
+    const response = await postHubSpot(h, body);
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(422);
+    expect(payload.reason_code).toBe("tenant_conflict");
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("ignores an appId in the query string", async () => {
+    const h = harness({}, { "app:555:tenant": "tenant-alpha" });
+    const body = JSON.stringify([hubSpotEvent("evt-query-app", UNMAPPED_PORTAL)]);
+
+    const response = await postHubSpot(h, body, { query: "?appId=555" });
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(422);
+    expect(payload.reason_code).toBe("tenant_unverified");
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("attributes each event in a batch to its own account", async () => {
+    const h = harness();
+    const body = JSON.stringify([
+      hubSpotEvent("evt-batch-a", ALPHA_PORTAL),
+      hubSpotEvent("evt-batch-b", BETA_PORTAL),
+    ]);
+
+    const response = await postHubSpot(h, body);
+
+    expect(response.status).toBe(202);
+    expect(h.sent.map((handoff) => handoff.tenant_id)).toEqual(["tenant-alpha", "tenant-beta"]);
+    expect(h.broadcasts).toEqual(["tenant-alpha", "tenant-beta"]);
+  });
+
+  it("accepts the same provider delivery id for two mapped tenants as two records", async () => {
+    const h = harness();
+
+    const alpha = await postHubSpot(h, JSON.stringify([hubSpotEvent("evt-shared", ALPHA_PORTAL)]));
+    const beta = await postHubSpot(h, JSON.stringify([hubSpotEvent("evt-shared", BETA_PORTAL)]));
+
+    expect(alpha.status).toBe(202);
+    expect(beta.status).toBe(202);
+    expect(((await beta.json()) as Record<string, unknown>).status).toBe("accepted");
+    expect(h.sent.map((handoff) => handoff.tenant_id)).toEqual(["tenant-alpha", "tenant-beta"]);
+    expect(table(h, "ingress_deliveries").map((row) => row.delivery_key)).toEqual([
+      "webhook:hubspot:tenant:tenant-alpha:id:evt-shared",
+      "webhook:hubspot:tenant:tenant-beta:id:evt-shared",
+    ]);
+  });
+
+  it("credits a GitHub delivery through its installation mapping only", async () => {
+    const h = harness({}, { "github:installation:77:tenant": "tenant-alpha" });
+
+    const mapped = await postGitHub(h, { installation: { id: 77 }, delivery: "gh-1" });
+    const unmapped = await postGitHub(
+      h,
+      { installation: { id: 88 }, delivery: "gh-2" },
+      "?tenantId=tenant-alpha"
+    );
+    const unmappedPayload = (await unmapped.json()) as Record<string, unknown>;
+
+    expect(mapped.status).toBe(202);
+    expect(unmapped.status).toBe(422);
+    expect(unmappedPayload.reason_code).toBe("tenant_unverified");
+    expect(h.sent.map((handoff) => handoff.tenant_id)).toEqual(["tenant-alpha"]);
+  });
+});
+
+describe("webhook-ingress — sources with no account mapping", () => {
+  it("quarantines a folder-monitor push that names its tenant only in a header", async () => {
+    const h = harness();
+
+    const response = await app.request(
+      "/webhooks/folder-monitor",
+      {
+        method: "POST",
+        body: JSON.stringify({ path: "/inbox/report.pdf", change: "created" }),
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${OPERATOR_SECRET}`,
+          "x-tenant-id": "tenant-alpha",
+          "x-delivery-id": "fm-1",
+        },
+      },
+      h.env
+    );
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(422);
+    expect(payload.reason_code).toBe("tenant_unverified");
+    expect(h.sent).toHaveLength(0);
+    expect(h.forwarded).toHaveLength(0);
+    const [entry] = table(h, "ingress_quarantine");
+    expect(entry.tenant_id).toBeNull();
+    const attribution = provenanceOf(entry).tenant_attribution as Record<string, unknown>;
+    expect(attribution.claimed_tenant_id).toBe("tenant-alpha");
+  });
+
+  it("quarantines a Nango delivery attributed only by its connection id prefix", async () => {
+    const h = harness();
+    const body = JSON.stringify({
+      type: "connection.created",
+      connectionId: "tenant-alpha:hubspot",
+      provider: "hubspot",
+    });
+
+    const response = await app.request(
+      "/webhooks/nango",
+      {
+        method: "POST",
+        body,
+        headers: {
+          "content-type": "application/json",
+          "x-nango-signature": await signBody(body, NANGO_SECRET),
+        },
+      },
+      h.env
+    );
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(422);
+    expect(payload.reason_code).toBe("tenant_unverified");
+    expect(h.sent).toHaveLength(0);
+    expect(h.kv.has("sync:tenant-alpha:hubspot")).toBe(false);
   });
 });
 
 describe("webhook-ingress — Flow D binding gate", () => {
-  const body = JSON.stringify([{ eventId: "evt-bind", eventType: "contact.creation", objectId: 7 }]);
+  const body = JSON.stringify([hubSpotEvent("evt-bind")]);
 
   it("quarantines instead of handing off when no binding authority is configured", async () => {
     const h = harness({ BINDING_AUTHORITY: undefined });
@@ -174,7 +436,7 @@ describe("webhook-ingress — Flow D binding gate", () => {
 describe("webhook-ingress — duplicate delivery", () => {
   it("does not create a second record for a redelivered event", async () => {
     const h = harness();
-    const body = JSON.stringify([{ eventId: "evt-2", eventType: "contact.creation", objectId: 7 }]);
+    const body = JSON.stringify([hubSpotEvent("evt-2")]);
 
     const first = await postHubSpot(h, body);
     const second = await postHubSpot(h, body);
@@ -193,11 +455,11 @@ describe("webhook-ingress — duplicate delivery", () => {
 });
 
 describe("webhook-ingress — malformed payload", () => {
-  it("quarantines an unparseable body with provenance", async () => {
+  it("quarantines an unparseable body with provenance, unattributed whatever the URL says", async () => {
     const h = harness();
     const body = "{ not json at all";
 
-    const response = await postHubSpot(h, body);
+    const response = await postHubSpot(h, body, { query: "?tenantId=tenant-alpha" });
     const payload = (await response.json()) as Record<string, unknown>;
 
     expect(response.status).toBe(400);
@@ -210,6 +472,7 @@ describe("webhook-ingress — malformed payload", () => {
     expect(quarantine[0].raw_body).toBe(body);
     expect(quarantine[0].provider).toBe("hubspot");
     expect(quarantine[0].reason_code).toBe("malformed_payload");
+    expect(quarantine[0].tenant_id).toBeNull();
 
     const provenance = JSON.parse(String(quarantine[0].provenance)) as Record<string, unknown>;
     expect(provenance.provider).toBe("hubspot");
@@ -303,12 +566,15 @@ describe("webhook-ingress — operator surface", () => {
   });
 
   it("lists quarantined payloads for an operator", async () => {
-    const h = harness();
-    await postHubSpot(h, "{ broken");
+    // A mapped delivery whose binding is not armed is quarantined under its tenant.
+    const h = harness({
+      BINDING_AUTHORITY: { resolveBinding: async () => ({ armed: false, reason: "not armed" }) },
+    });
+    await postHubSpot(h, JSON.stringify([hubSpotEvent("evt-listed")]));
 
     const response = await app.request(
       "/admin/quarantine?tenantId=tenant-alpha",
-      { method: "GET", headers: { "x-service-secret": "operator-secret" } },
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
       h.env
     );
     const payload = (await response.json()) as { count: number; entries: unknown[] };
@@ -318,10 +584,58 @@ describe("webhook-ingress — operator surface", () => {
   });
 });
 
+describe("webhook-ingress — provider configuration", () => {
+  it("refuses provider configuration without the operator credential", async () => {
+    const h = harness();
+
+    const missing = await app.request("/config/hubspot", { method: "GET" }, h.env);
+    const wrong = await app.request(
+      "/config/hubspot",
+      { method: "GET", headers: { "x-service-secret": "not-the-operator-secret" } },
+      h.env
+    );
+
+    expect(missing.status).toBe(401);
+    expect(wrong.status).toBe(401);
+  });
+
+  it("renders webhook URLs without a tenant and names the mappings that attribute deliveries", async () => {
+    const h = harness();
+
+    const response = await app.request(
+      "/config/hubspot?tenantId=tenant-alpha",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(payload.targetUrl).toBe("https://ingress.test/webhooks/hubspot");
+    expect(JSON.stringify(payload)).not.toContain("tenant-alpha");
+    const attribution = payload.attribution as Record<string, unknown>;
+    expect(attribution.mapping_keys).toEqual([
+      "hubspot:portal:{portalId}:tenant",
+      "app:{appId}:tenant",
+    ]);
+  });
+
+  it("does not treat object prototype names as providers", async () => {
+    const h = harness();
+
+    const response = await app.request(
+      "/config/constructor",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+
+    expect(response.status).toBe(404);
+  });
+});
+
 describe("webhook-ingress — checkpoint replay", () => {
   it("reproduces the same handoff from a checkpoint", async () => {
     const h = harness();
-    const body = JSON.stringify([{ eventId: "evt-7", eventType: "contact.creation", objectId: 99 }]);
+    const body = JSON.stringify([hubSpotEvent("evt-7", ALPHA_PORTAL, { objectId: 99 })]);
 
     const accepted = await postHubSpot(h, body);
     expect(accepted.status).toBe(202);
