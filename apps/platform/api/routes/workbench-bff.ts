@@ -80,7 +80,8 @@ export function createWorkbenchSessionRoutes(authorityOptions?: ExecutionAuthori
   routes.get('/', async c => {
     const scope = await scopeFor(c.req.raw, authorityOptions)
     if ('error' in scope) {
-      if (scope.error === 'one_auth_not_configured') {
+      // An unconfigured or unavailable membership authority is not a signed-out user.
+      if (scope.error === 'one_auth_not_configured' || scope.status === 503) {
         return c.json({ state: 'configuration_required', authenticated: false, reason: scope.error }, 503)
       }
       if (scope.status === 403) {
