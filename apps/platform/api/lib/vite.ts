@@ -3,11 +3,18 @@ import type { HttpBindings } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import fs from "fs";
 import path from "path";
+import { withClerkPolicy } from "../../../../contracts/clerk-policy.mjs";
 
 type App = Hono<{ Bindings: HttpBindings }>;
 
 export function serveStaticFiles(app: App) {
   const distPath = path.resolve(import.meta.dirname, "../dist/public");
+  // Clerk's sign-in script and its challenge frames come from the configured
+  // Clerk frontend host; every other script origin stays blocked.
+  const policy = withClerkPolicy(
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss:; form-action 'self'",
+    process.env.CLERK_FRONTEND_HOST || undefined,
+  );
 
   app.use("*", async (c, next) => {
     if (c.req.path.split("/").some(segment => segment.startsWith("."))) {
@@ -15,10 +22,7 @@ export function serveStaticFiles(app: App) {
     }
     await next();
     c.res.headers.set("x-frame-options", "SAMEORIGIN");
-    c.res.headers.set(
-      "content-security-policy",
-      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: wss:; form-action 'self'",
-    );
+    c.res.headers.set("content-security-policy", policy);
   });
 
   app.use("*", serveStatic({ root: "./dist/public" }));

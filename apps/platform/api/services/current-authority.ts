@@ -4,12 +4,13 @@ import { capabilityPermissionsForRole } from '../../../../packages/capability/sr
 import { resolveOneAuthPrincipal, type VerifiedOneAuthIdentity } from './one-auth'
 
 export type CurrentMembershipResult =
-  | { ok: true; actor: EffectiveActor; workspaceId: string }
+  /** `businessRole` is the member's business role for Workbench projection; it never grants a permission. */
+  | { ok: true; actor: EffectiveActor; workspaceId: string; businessRole?: string | null }
   | { ok: false; status: 401 | 403 | 503; code: string; message?: string }
 /** Existing One Access owner: re-read active membership, exact workspace and
  * credential kind every call. JWT profile/role claims are not current authority. */
 export type CurrentMembershipResolver = (input: { request: Request; identity: VerifiedOneAuthIdentity }) => Promise<CurrentMembershipResult>
-export type ResolvedCurrentAuthority = { ok: true; identity: VerifiedOneAuthIdentity; actor: EffectiveActor; context: ActorContext }
+export type ResolvedCurrentAuthority = { ok: true; identity: VerifiedOneAuthIdentity; actor: EffectiveActor; context: ActorContext; businessRole: string | null }
 export type CurrentAuthorityResult = ResolvedCurrentAuthority | { ok: false; status: 401 | 403 | 503; code: string }
 const roles = new Set(['owner', 'admin', 'role:founder', 'role:bizops', 'manager', 'approver', 'member'])
 
@@ -39,5 +40,6 @@ export async function resolveCurrentAuthority(request: Request, membership?: Cur
   const permissions = roles.has(role) ? capabilityPermissionsForRole(role) : []
   if (permission && !permissions.includes(permission)) return { ok: false, status: 403, code: 'current_role_not_permitted' }
   const context: ActorContext = { actorId: actor.principalId, actorType: actor.credentialKind === 'session' ? 'human' : 'service', tenantId: actor.tenantId, workspaceId: resolved.workspaceId, roles: [role], permissions }
-  return { ok: true, identity, actor, context }
+  const businessRole = typeof resolved.businessRole === 'string' && resolved.businessRole.trim() ? resolved.businessRole : null
+  return { ok: true, identity, actor, context, businessRole }
 }

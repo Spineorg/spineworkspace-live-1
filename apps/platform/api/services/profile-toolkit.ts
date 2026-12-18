@@ -1,7 +1,8 @@
 import type { OrganizationMemoryEvent, OrganizationMemoryProjection } from '../../../../contracts/organization-memory'
-import type { ProfileBook, ProfileLifecycleHook, ProfileSyncProjection, ProfileToolkitKind, ProfileToolkitProjection, ProfileToolkitResult } from '../../../../contracts/profile-toolkit'
+import type { ProfileBook, ProfileLifecycleHook, ProfileSyncProjection, ProfileToolkitKind, ProfileToolkitProjection, ProfileToolkitResult, ProfileToolkitUnavailable } from '../../../../contracts/profile-toolkit'
+import { resolveCurrentAuthority, type CurrentMembershipResolver } from './current-authority'
 import { getOrganizationMemoryProjection } from './organization-memory'
-import { oneAuthConfiguration, resolveOneAuthPrincipal } from './one-auth'
+import { oneAuthConfiguration } from './one-auth'
 
 type Scope = { tenantId: string; workspaceId: string; subjectId: string }
 
@@ -75,7 +76,11 @@ export function buildProfileToolkitProjection(
   scope: Scope,
   projection: OrganizationMemoryProjection,
 ): ProfileToolkitProjection {
-  const events = projection.recentEvents.filter(event => kind === 'personal' ? event.payload.scope === 'User' : event.payload.scope !== 'User')
+  // Personal books are the requesting principal's own User memory. Events
+  // without an owner are excluded rather than attributed to anyone.
+  const events = projection.recentEvents.filter(event => kind === 'personal'
+    ? event.payload.scope === 'User' && event.payload.ownerPrincipalId === scope.subjectId
+    : event.payload.scope !== 'User')
   const latestByConnection = new Map<string, OrganizationMemoryEvent>()
   for (const event of events) {
     if (event.eventType !== 'organization.seeded') latestByConnection.set(event.connectionId, event)
@@ -117,17 +122,24 @@ function previewAllowed() {
   return process.env.PROFILE_TOOLKIT_PREVIEW === '1' && process.env.NODE_ENV !== 'production' && process.env.REPLIT_DEPLOYMENT !== '1'
 }
 
-export async function getProfileToolkitProjection(request: Request, kind: ProfileToolkitKind): Promise<ProfileToolkitResult> {
-  const { principal, reason } = await resolveOneAuthPrincipal(request)
-  const scope = principal?.tenantId && principal.workspaceId && principal.subjectId
-    ? { tenantId: principal.tenantId, workspaceId: principal.workspaceId, subjectId: principal.subjectId }
-    : previewAllowed() && !oneAuthConfiguration().configured
-      ? previewScope
-      : null
-  if (!scope) return { version: 'spine-profile-toolkit.v1', state: 'authentication_required', reason: principal ? 'runtime_scope_required' : reason ?? 'one_auth_required' }
+/** Scope from current membership, the same authority organization memory uses.
+ * Token claims select nothing on their own. */
+async function resolveProfileScope(request: Request, membership?: CurrentMembershipResolver): Promise<Scope | ProfileToolkitUnavailable> {
+  if (!membership && previewAllowed() && !oneAuthConfiguration().configured) return previewScope
+  const authority = await resolveCurrentAuthority(request, membership, 'work:read')
+  if (!authority.ok) {
+    const state = authority.status === 401 || authority.code === 'one_auth_not_configured' ? 'authentication_required' : authority.status === 403 ? 'forbidden' : 'unavailable'
+    return { version: 'spine-profile-toolkit.v1', state, reason: authority.code }
+  }
+  return { tenantId: authority.context.tenantId, workspaceId: authority.context.workspaceId, subjectId: authority.context.actorId }
+}
+
+export async function getProfileToolkitProjection(request: Request, kind: ProfileToolkitKind, membership?: CurrentMembershipResolver): Promise<ProfileToolkitResult> {
+  const scope = await resolveProfileScope(request, membership)
+  if ('state' in scope) return scope
 
   try {
-    const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
+    const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId, { principalId: scope.subjectId })
     return buildProfileToolkitProjection(kind, scope, projection)
   } catch {
     return { version: 'spine-profile-toolkit.v1', state: 'unavailable', reason: 'profile_projection_unavailable' }

@@ -12,20 +12,22 @@ import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { createOrganizationMemoryRoutes, organizationMemoryRoutes } from "./routes/organization-memory";
 import { createGovernedExecutionRoutes, governedExecutionRoutes } from "./routes/governed-execution";
-import { ingestionRoutes } from "./routes/ingestion";
+import { createIngestionRoutes, ingestionRoutes } from "./routes/ingestion";
 import { marketplaceOnboardingRoutes } from "./routes/marketplace-onboarding";
 import { marketplaceCatalogRoutes } from "./routes/marketplace-catalog";
 import { createWorkbenchBffRoutes, createWorkbenchSessionRoutes } from "./routes/workbench-bff";
 import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
-import { mappingStudioRoutes } from "./routes/mapping-studio";
-import { profileToolkitRoutes } from "./routes/profile-toolkit";
+import { createMappingStudioRoutes } from "./routes/mapping-studio";
+import { createProfileToolkitRoutes } from "./routes/profile-toolkit";
 import { knowledgeReadRoutes } from "./routes/knowledge-read";
 import { repositorySyncRoutes } from "./routes/repository-sync";
 import { createSchemaContextRoutes, type SchemaContextOptions } from "./routes/schema-context";
 import { createRateLimit } from "./lib/rate-limit";
 import { workbenchCors } from "./lib/workbench-cors";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
+import { createCurrentMembershipResolver, openPlatformMembershipDatabase } from "./services/current-membership";
+import { createOnboardingProvisioner, type OnboardingProvisioner } from "./services/onboarding-provisioning";
 import type { KnowledgeRuntime } from "./services/knowledge-runtime";
 export { createKnowledgeRuntime } from "./services/knowledge-runtime";
 export { createPlatformKnowledgeAuthority } from "./services/knowledge-authority";
@@ -34,6 +36,8 @@ export type PlatformAppOptions = {
   knowledge?: Pick<KnowledgeRuntime, 'routes' | 'status'>
   executionAuthority?: Parameters<typeof createGovernedExecutionRoutes>[0]
   schemaContext?: SchemaContextOptions
+  /** First-owner onboarding provisioning; absent keeps provisioning unavailable. */
+  onboarding?: OnboardingProvisioner
 }
 
 // The same application factory serves production boot and isolated integration.
@@ -135,21 +139,22 @@ app.use("/api/trpc/*", async (c) => {
     endpoint: "/api/trpc",
     req: c.req.raw,
     router: appRouter,
-    createContext,
+    createContext: opts => createContext(opts, options.executionAuthority?.membership,
+      options.onboarding && { provisioner: options.onboarding, schema: options.schemaContext?.schema }),
   });
 });
 app.route("/api/organization-memory", options.executionAuthority ? createOrganizationMemoryRoutes(options.executionAuthority) : organizationMemoryRoutes);
 app.route("/api/governed-execution", options.executionAuthority ? createGovernedExecutionRoutes(options.executionAuthority) : governedExecutionRoutes);
-app.route("/api/ingestion", ingestionRoutes);
+app.route("/api/ingestion", options.executionAuthority ? createIngestionRoutes(options.executionAuthority) : ingestionRoutes);
 app.route("/api/marketplace-onboarding", marketplaceOnboardingRoutes);
 app.route("/api/marketplace-catalog", marketplaceCatalogRoutes);
 app.route("/api/session", createWorkbenchSessionRoutes(options.executionAuthority));
 app.route("/api/workbench", createWorkbenchBffRoutes(options.executionAuthority));
 app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
-app.route("/api/v1/mapping-studio", mappingStudioRoutes);
+app.route("/api/v1/mapping-studio", createMappingStudioRoutes(options.executionAuthority?.membership));
 app.route("/api/v1", createSchemaContextRoutes(options.schemaContext, options.executionAuthority?.membership));
-app.route("/api/profile-toolkit", profileToolkitRoutes);
+app.route("/api/profile-toolkit", createProfileToolkitRoutes({ membership: options.executionAuthority?.membership }));
 if (options.knowledge) app.route("/", options.knowledge.routes);
 else {
   app.route("/", knowledgeReadRoutes);
@@ -184,7 +189,24 @@ app.onError((err, c) => {
 return app;
 }
 
-const app = createPlatformApp();
+/**
+ * Production adapters. Current membership is re-read from the Platform
+ * PostgreSQL database on every call when that database is configured, and
+ * onboarding may then provision a workspace's first owner into the same
+ * membership store. Without that database, membership-gated routes stay fail
+ * closed (503) and provisioning stays unavailable. No production human
+ * approval adapter is registered here, so governed approvals remain 503.
+ */
+export function productionPlatformOptions(env: NodeJS.ProcessEnv = process.env): PlatformAppOptions {
+  const database = openPlatformMembershipDatabase(env);
+  if (!database) return {};
+  return {
+    executionAuthority: { membership: createCurrentMembershipResolver(database.memberships) },
+    onboarding: createOnboardingProvisioner({ memberships: database.memberships, owners: database.owners }),
+  };
+}
+
+const app = createPlatformApp(productionPlatformOptions());
 export default app;
 
 if (env.isProduction && process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

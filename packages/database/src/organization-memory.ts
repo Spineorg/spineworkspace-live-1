@@ -14,6 +14,9 @@ export type OrganizationMemoryStoreKind = 'memory' | 'mysql' | 'postgres'
 export type OrganizationMemoryStore = {
   kind: OrganizationMemoryStoreKind
   getProfile: (tenantId: string, workspaceId: string) => Promise<OrganizationProfile>
+  /** Creates or updates the profile of exactly this tenant workspace. A profile row
+   * that belongs to another tenant workspace is never changed. */
+  putProfile: (profile: OrganizationProfile) => Promise<void>
   listEvents: (tenantId: string, workspaceId: string) => Promise<OrganizationMemoryEvent[]>
   appendEvent: (tenantId: string, workspaceId: string, input: OrganizationMemoryEventInput) => Promise<OrganizationMemoryEvent>
   appendEventOnce: (tenantId: string, workspaceId: string, originKey: string, input: OrganizationMemoryEventInput) => Promise<OrganizationMemoryEvent>
@@ -38,6 +41,9 @@ function timestamp(value: string) {
 function validateInput(input: OrganizationMemoryEventInput) {
   if (!isObject(input.payload) || Object.hasOwn(input.payload, provenanceKey) || Object.hasOwn(input, 'eventHash') || Object.hasOwn(input, 'originEventId')) throw new Error('organization_memory_provenance_reserved')
   if (input.approvedPlanHash !== undefined && !digestPattern.test(input.approvedPlanHash)) throw new Error('organization_memory_approved_plan_invalid')
+  // An owner marks personal memory. It is a trimmed principal identifier and only valid on User scope.
+  const owner: unknown = input.payload.ownerPrincipalId
+  if (owner !== undefined && (typeof owner !== 'string' || !owner || owner !== owner.trim() || owner.length > 128 || input.payload.scope !== 'User')) throw new Error('organization_memory_owner_invalid')
 }
 function originId(tenantId: string, workspaceId: string, originKey: string) {
   if (typeof originKey !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/.test(originKey)) throw new Error('organization_memory_origin_invalid')
@@ -110,6 +116,39 @@ function iso(value: unknown) {
   return String(value)
 }
 
+const profileText = (value: unknown, max: number) => typeof value === 'string' && value.trim().length > 0 && value.length <= max
+/** Rejects values the organization_profiles columns cannot hold. */
+function validateProfile(profile: OrganizationProfile) {
+  if (!profileText(profile.tenantId, 64) || !profileText(profile.workspaceId, 64) || !profileText(profile.organization, 160) ||
+      !['product', 'service', 'hybrid'].includes(profile.businessModel) || !profileText(profile.industry, 120) || !profileText(profile.role, 96) ||
+      !Array.isArray(profile.objectives) || !Array.isArray(profile.applications)) throw new Error('organization_profile_invalid')
+}
+/** The seed convention: one profile row per tenant workspace, keyed `tenant:workspace`. */
+export function organizationProfileId(scope: { tenantId: string; workspaceId: string }) {
+  return `${scope.tenantId}:${scope.workspaceId}`
+}
+
+type ProfileQuery = (sql: string, params: readonly unknown[]) => Promise<Record<string, unknown>[]>
+/**
+ * PostgreSQL profile writer. It updates only rows whose tenant and workspace
+ * equal the profile's, and inserts the seed-keyed row otherwise. An id already
+ * held by another tenant workspace makes the insert a no-op and the write fails
+ * with organization_profile_scope_conflict.
+ */
+export async function writeOrganizationProfile(query: ProfileQuery, profile: OrganizationProfile) {
+  validateProfile(profile)
+  const values = [profile.organization, profile.businessModel, profile.industry, profile.role, JSON.stringify(profile.objectives), JSON.stringify(profile.applications)]
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const updated = await query(`UPDATE organization_profiles SET organization = $3, business_model = $4, industry = $5, role = $6, objectives = $7::jsonb, applications = $8::jsonb, updated_at = CURRENT_TIMESTAMP
+      WHERE tenant_id = $1 AND workspace_id = $2 RETURNING id`, [profile.tenantId, profile.workspaceId, ...values])
+    if (updated.length) return
+    const inserted = await query(`INSERT INTO organization_profiles (id, tenant_id, workspace_id, organization, business_model, industry, role, objectives, applications)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb) ON CONFLICT DO NOTHING RETURNING id`, [organizationProfileId(profile), profile.tenantId, profile.workspaceId, ...values])
+    if (inserted.length) return
+  }
+  throw new Error('organization_profile_scope_conflict')
+}
+
 class MemoryOrganizationMemoryStore implements OrganizationMemoryStore {
   readonly kind = 'memory' as const
   private profiles = new Map<string, OrganizationProfile>()
@@ -135,6 +174,11 @@ class MemoryOrganizationMemoryStore implements OrganizationMemoryStore {
     const profile = this.profiles.get(`${tenantId}:${workspaceId}`)
     if (!profile) throw new Error('organization_profile_not_found')
     return structuredClone(profile)
+  }
+
+  async putProfile(profile: OrganizationProfile) {
+    validateProfile(profile)
+    this.profiles.set(`${profile.tenantId}:${profile.workspaceId}`, structuredClone(profile))
   }
 
   async listEvents(tenantId: string, workspaceId: string) {
@@ -194,6 +238,21 @@ class MysqlOrganizationMemoryStore implements OrganizationMemoryStore {
       objectives: row.objectives as OrganizationProfile['objectives'],
       applications: row.applications as OrganizationProfile['applications'],
     }
+  }
+
+  // Legacy MySQL adapter: the scope check precedes the write; it is not a PostgreSQL migration path.
+  async putProfile(profile: OrganizationProfile) {
+    validateProfile(profile)
+    const values = { organization: profile.organization, businessModel: profile.businessModel, industry: profile.industry, role: profile.role, objectives: profile.objectives, applications: profile.applications }
+    const scope = and(eq(organizationProfiles.tenantId, profile.tenantId), eq(organizationProfiles.workspaceId, profile.workspaceId))
+    const existing = await this.db.select({ id: organizationProfiles.id }).from(organizationProfiles).where(scope).limit(1)
+    if (existing[0]) {
+      await this.db.update(organizationProfiles).set(values).where(and(eq(organizationProfiles.id, existing[0].id), scope))
+      return
+    }
+    const id = organizationProfileId(profile)
+    if ((await this.db.select({ id: organizationProfiles.id }).from(organizationProfiles).where(eq(organizationProfiles.id, id)).limit(1))[0]) throw new Error('organization_profile_scope_conflict')
+    await this.db.insert(organizationProfiles).values({ id, tenantId: profile.tenantId, workspaceId: profile.workspaceId, ...values })
   }
 
   async listEvents(tenantId: string, workspaceId: string) {
@@ -258,9 +317,15 @@ export function resetOrganizationMemoryPreview() {
 class ReplitOrganizationMemoryStore implements OrganizationMemoryStore {
   readonly kind = 'postgres' as const
   private readonly db: PostgresJsDatabase
+  private readonly client: postgres.Sql
 
   constructor(client: postgres.Sql) {
+    this.client = client
     this.db = drizzlePostgres(client)
+  }
+
+  async putProfile(profile: OrganizationProfile) {
+    await writeOrganizationProfile(async (sql, params) => await this.client.unsafe(sql, params as never[]) as unknown as Record<string, unknown>[], profile)
   }
 
   async getProfile(tenantId: string, workspaceId: string) {

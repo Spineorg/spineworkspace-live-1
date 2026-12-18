@@ -154,7 +154,7 @@ describe('independent readback mismatch', () => {
       }
       if (request.url === '/api/v1/spine-network/tools/get_entity_detail') {
         response.writeHead(200, { 'content-type': 'application/json' })
-        response.end(JSON.stringify({ entity: { state: 'enabled' } }))
+        response.end(JSON.stringify({ entity: { id: 'conn_salesforce_revenue', state: 'enabled' } }))
         return
       }
       response.writeHead(404).end()

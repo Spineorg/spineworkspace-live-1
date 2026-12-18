@@ -3,7 +3,7 @@
   "_comment": "Host adapter registry — declarative per-host discovery. A host exists only when its probe paths exist on the machine; nothing here assumes a specific user, machine, or org. Paths: ~ = user home, {repo} = this repository root, ${env:VAR} = environment. Custom extractors are named functions in scripts/inventory/discover-host-estate.mjs; extend the set there or drop an additional adapter file via IW_HOST_ADAPTERS=<path>.",
   "extractor_docs": {
     "serverMap": "generic { <key>: { name: {command|url|serverUrl|endpoint} } }",
-    "opencode": "opencode.json .mcp map (url or command)",
+    "opencode": "OpenCode 2 .mcp.servers map; older configuration may use a flat .mcp map",
     "codexToml": "codex config.toml [mcp_servers.*] tables",
     "zedContextServers": "zed settings.json .context_servers keys",
     "claudePlugins": "claude installed_plugins.json → name@marketplace",
@@ -175,8 +175,9 @@
       "id": "opencode",
       "kind": "ai-agent",
       "host_family": "opencode",
+      "name": "OpenCode",
       "mcp": {
-        "paths": ["~/.config/opencode/opencode.json"],
+        "paths": ["~/.config/opencode/opencode.json", "{repo}/.opencode/opencode.jsonc"],
         "extractor": "opencode"
       },
       "skills": ["~/.config/opencode/skills"],
@@ -200,8 +201,12 @@
           "path": "~/.config/opencode/opencode.json"
         }
       ],
-      "auth": "descope-accesskey:env:DESCOPE_HOST_KEY_OPENCODE",
-      "requiredSecretRefs": ["DESCOPE_HOST_KEY_OPENCODE"]
+      "host_connector": {
+        "contract": "opencode-host.v1",
+        "registry": "config/hosts/opencode-connector.json"
+      },
+      "auth": "one-auth-oauth:clerk",
+      "requiredSecretRefs": []
     },
     {
       "id": "codex",

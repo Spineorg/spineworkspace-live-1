@@ -263,7 +263,7 @@ export async function verifyGovernedReadback(scope: ExecutionScope, planHash: st
   const readback = recovering ? receipt.independentReadback
     : plan.operation === 'marketplace.connection.publish'
       ? await createMarketplaceRegistryStore().getListing(String(plan.payload.id))
-      : await createCapabilityTransport(request).read(plan.payload.accountId ? String(plan.payload.accountId) : binding.id)
+      : await createCapabilityTransport(request).read(plan.payload.accountId ? String(plan.payload.accountId) : binding.id, binding.id)
   const { matched } = matchGovernedReadback(plan, readback, receipt.providerReceipt, options)
   const verifiedReceipt: GovernedExecutionReceipt = {
     ...receipt, stage: matched ? 'verifying_readback' : 'readback_failed', independentReadback: readback,

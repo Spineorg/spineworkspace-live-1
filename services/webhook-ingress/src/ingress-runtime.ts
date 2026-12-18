@@ -72,24 +72,14 @@ const DEFAULT_SOURCE_REGISTRY: IngressSourceDescriptor[] = [
     source_kind: "webhook",
     enabled: true,
     flow: "A",
-    auth: [
-      {
-        mode: "hmac_sha256",
-        secret_ref: "HUBSPOT_WEBHOOK_SECRET",
-        header: "x-hubspot-signature-v3",
-        encoding: "base64",
-        signed_payload: "method.url.body.timestamp",
-        timestamp_header: "x-hubspot-request-timestamp",
-        tolerance_seconds: 300,
-      },
-      {
-        mode: "hmac_sha256",
-        secret_ref: "HUBSPOT_WEBHOOK_SECRET",
-        header: "x-hubspot-signature",
-        encoding: "hex",
-        signed_payload: "body",
-      },
-    ],
+    // HUBSPOT_WEBHOOK_SECRET holds the HubSpot app's client secret. The scheme
+    // checks the signature version the request carries: v3 when present,
+    // otherwise the v1 or v2 named by X-HubSpot-Signature-Version.
+    auth: {
+      mode: "hubspot_signature",
+      secret_ref: "HUBSPOT_WEBHOOK_SECRET",
+      tolerance_seconds: 300,
+    },
   },
   {
     provider: "stripe",

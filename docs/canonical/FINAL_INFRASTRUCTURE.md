@@ -10,12 +10,12 @@
 
 | Concern | Choice | State |
 |---|---|---|
-| Compute | **Cloudflare** — Workers, D1, KV, Durable Objects, Queues, R2 | Primary target; 10 services have Worker configs, 7 need adapters |
+| Compute | **Cloudflare Workers** | Primary target; Workers adapters and release evidence remain pending |
 | Fortress database | **Neon PostgreSQL** | Declared; baseline migration not yet validated at a commit |
-| Operational state | **Cloudflare** — D1, KV, DO, Queues, R2 | Configured for continuity and gateway |
+| Operational state | **Cloudflare** — D1, KV, Durable Objects and Queues | Owns intake, caching and coordination; canonical data has one Neon home |
 | Identity | **Clerk**, configured against Neon, behind the `ONE_AUTH_*` contract | Wired in Platform and Workbench |
-| Objects | **S3-compatible** — R2, S3 or Spaces | Adapter supports all three with manifest and HEAD readback |
-| Release authority | **GitHub Actions** on `Spineorg/spineworkspace-live-1` | Verified |
+| File and media bytes | **Source systems** | Spine retains authorized revision references in Neon. R2 is excluded by [ADR-2026-12-18-02](adr/ADR-2026-12-18-02-one-home-per-record.md). |
+| Release authority | **GitHub** `Spineorg/spineworkspace-live-1`: pushed commits are the source. Worker deploys run locally through `tools/deploy-worker.mjs` and record their commit (ADR-2026-12-18-04). | Source authority verified; traceable Worker deploys in progress |
 | Secrets | **Infisical** project `iw-providers`, bound at deploy time | Wired through `tools/bind-secrets.mjs` |
 | Frontend hosting | Cloudflare Pages, Netlify, Lovable, Replit or local | Same artifact per surface; one primary host to certify |
 
@@ -84,6 +84,9 @@ Every record carries tenant, workspace, canonical ID, source provider, connectio
 
 ## 5. Hosts and network
 
+- [Cloudflare MCP portal configuration](../../config/mcp/cloudflare-portal.json) describes the Access-protected portal and its per-user OAuth connection to Spine Network MCP. On 18 December 2026 Cloudflare reported the connector attached and waiting for authorization, with zero synced tools. The MCP registry remains the discovery contract; the portal does not replace Spine workspace authorization or expose the internal pool.
+- [Observed Cloudflare model infrastructure](../../config/models/cloudflare-observed.json) records AI Gateway names, provider slugs and model-service Workers. A registered provider is configuration evidence; production model routing requires an authenticated, persisted inference run.
+
 Target hostnames, not observed deployments:
 
 | Host | Surface | Notes |
@@ -101,7 +104,10 @@ Target hostnames, not observed deployments:
 
 ## 6. Delivery
 
-- **GitHub Actions only.** Workflows: `ci.yml`, `deploy-runtime.yml`, `publish-packages.yml`, `close-cursor-prs.yml`. Bitbucket and CircleCI are retired.
+- **GitHub is the only release authority.** Workflows: `ci.yml`, `deploy-runtime.yml`, `publish-packages.yml`, `close-cursor-prs.yml`. Bitbucket and CircleCI are retired.
+- **Cloudflare Workers:** each Worker is redeployed in place under its live name, locally, through `tools/deploy-worker.mjs` (ADR-2026-12-18-04). See [WORKER_DEPLOYS.md](../WORKER_DEPLOYS.md).
+  - Every version is tagged with its commit.
+  - The tool records the version it replaces, reads the deployment back, and rolls back on failure.
 - **Three pipelines target:** Platform, Marketplace, Workbench. The source repository is read-only and runs no pipeline.
 - **Deploy flow:** scope → preinstall → build → test → evidence → predeploy → deploy → verify → postdeploy → readback → audit → notify.
 - **Release evidence:** `release/` manifests, SBOM, deploy-profile validation, skill bindings, audit. Checksums cover the binding tool and runtime contracts; regenerating evidence is a deliberate step, not a side effect.
@@ -112,8 +118,9 @@ Target hostnames, not observed deployments:
 ## 7. Secrets
 
 - Source of truth: **Infisical**, project `iw-providers`, environment `dev` or `prod`.
-- `tools/bind-secrets.mjs` reads the selected environment, composes `apps/platform/.env` and `infra/docker/.env.production`, and writes them with mode `0600`. It never prints values; it prints the count and file names.
+- `tools/bind-secrets.mjs` reads the selected environment and writes one file atomically with mode `0600`: `dev` writes `apps/platform/.env`, and `prod` writes `infra/docker/.env.production` containing only the variables the production Compose file reads, so operator and deployment tokens stay out of it. Values are single-quoted, and values containing a newline, quote or trailing backslash are refused. A run fails if a variable Compose requires is missing. It never prints values; it prints the count and file name.
 - Runtime contract aliases: `ONE_AUTH_*` accepts `CLERK_*`; `DIGITALOCEAN_*` accepts `DO_*`; `GITHUB_TOKEN` accepts `GH_TOKEN`.
+- Settings contract: [`config/environments/README.md`](../../config/environments/README.md) lists, by name only, every setting, secret and API key each deployment target needs and where it comes from (`settings-contract.json`, declared), and which are present in Infisical and GitHub (`settings-observed.json`, observed with a date). `node tools/settings-contract.mjs --check` fails when code and contract drift.
 - No secret values in the repository, configs, logs, client bundles or release evidence. Placeholders and references only.
 - The browser holds no provider credentials and no Neon connection string.
 

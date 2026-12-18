@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { roleDomains } from '../../../../contracts/role-domains'
+import { resolveBusinessRole, roleDomains } from '../../../../contracts/role-domains'
 import { workbenchCors } from '../lib/workbench-cors'
 import { scopeFor } from './governed-execution'
 import type { ExecutionAuthorityOptions } from '../services/execution-authority'
@@ -53,6 +53,13 @@ const decideBodySchema = z.object({
 
 const postBodySchema = z.discriminatedUnion('op', [askBodySchema, proposeBodySchema, decideBodySchema])
 
+/** The member's stored business role selects Workbench domains. Labels, ids and
+ * earlier role names resolve to one of the 13 business roles; an absent or
+ * unknown role gets the least-privileged Team Member projection, never Founder. */
+function workbenchRole(scope: { businessRole?: string | null }) {
+  return resolveBusinessRole(scope.businessRole)
+}
+
 function authFailure(c: Context, error: { error: string; status?: 401 | 403 | 503 }) {
   const status = error.status ?? (error.error === 'one_auth_not_configured' ? 503 : 401)
   const state = status === 503 ? 'configuration_required' : status === 403 ? 'forbidden' : 'authentication_required'
@@ -80,7 +87,8 @@ export function createWorkbenchSessionRoutes(authorityOptions?: ExecutionAuthori
   routes.get('/', async c => {
     const scope = await scopeFor(c.req.raw, authorityOptions)
     if ('error' in scope) {
-      if (scope.error === 'one_auth_not_configured') {
+      // An unconfigured or unavailable membership authority is not a signed-out user.
+      if (scope.error === 'one_auth_not_configured' || scope.status === 503) {
         return c.json({ state: 'configuration_required', authenticated: false, reason: scope.error }, 503)
       }
       if (scope.status === 403) {
@@ -88,7 +96,7 @@ export function createWorkbenchSessionRoutes(authorityOptions?: ExecutionAuthori
       }
       return c.json({ state: 'signed_out', authenticated: false })
     }
-    const role = 'Founder / Executive'
+    const role = workbenchRole(scope)
     return c.json({
       state: 'authenticated',
       authenticated: true,
@@ -96,7 +104,8 @@ export function createWorkbenchSessionRoutes(authorityOptions?: ExecutionAuthori
       workspaceId: scope.workspaceId,
       actor: scope.actor,
       role,
-      permittedDomains: roleDomains[role] ?? roleDomains['Team Member'],
+      membershipRole: scope.role ?? null,
+      permittedDomains: roleDomains[role],
     })
   })
 
@@ -115,17 +124,18 @@ export function createWorkbenchBffRoutes(authorityOptions?: ExecutionAuthorityOp
     try {
       if (op === 'bootstrap') {
         const [projection, bindings, plans] = await Promise.all([
-          getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId),
+          getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId, { principalId: scope.actor }),
           listTenantBindings(scope.tenantId, scope.workspaceId),
           listGovernedPlans(scope.tenantId, scope.workspaceId),
         ])
-        const role = 'Founder / Executive'
+        const role = workbenchRole(scope)
         return c.json({
           op: 'bootstrap',
           state: 'observed',
           scope: { tenantId: scope.tenantId, workspaceId: scope.workspaceId, actor: scope.actor },
           role,
-          permittedDomains: roleDomains[role] ?? roleDomains['Team Member'],
+          membershipRole: scope.role ?? null,
+          permittedDomains: roleDomains[role],
           organization: projection.profile,
           revision: projection.revision,
           lastEventHash: projection.recentEvents[0]?.planHash ?? null,
@@ -138,7 +148,7 @@ export function createWorkbenchBffRoutes(authorityOptions?: ExecutionAuthorityOp
       }
 
       if (op === 'canvas') {
-        const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
+        const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId, { principalId: scope.actor })
         return c.json({
           op: 'canvas',
           state: 'observed',

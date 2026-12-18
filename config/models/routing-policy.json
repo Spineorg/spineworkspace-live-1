@@ -1,0 +1,274 @@
+{
+  "version": "spine-model-routing-policy.v1",
+  "state": "declared",
+  "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+  "decisionStatus": "proposed",
+  "description": "How Spine chooses a model route: models.dev for catalog metadata only, a Spine-owned allowlist, one OpenAI route first, Kimi gated, Cloudflare AI Gateway as transport, no silent fallback, and metadata-only logging, with every place the code differs. Declared only; no model, key, gateway or route is provisioned or observed by this file.",
+  "coveredByAcceptedDecisions": [
+    "model-delegation-and-agent-runtime",
+    "kimi-host-connector",
+    "four-hard-walls"
+  ],
+  "catalog": {
+    "source": "models.dev",
+    "usedFor": [
+      "model ids",
+      "context windows",
+      "modalities and capabilities",
+      "list prices"
+    ],
+    "notUsedFor": [
+      "inference",
+      "credentials",
+      "permissions or admission"
+    ],
+    "existingCode": [
+      "packages/model-gateway/src/providers/models-dev-catalog.ts",
+      "packages/model-gateway/src/providers/models-dev-source.ts",
+      "packages/model-gateway/src/providers/provider-route-bindings.ts",
+      "packages/models.dev/src/catalog.ts"
+    ],
+    "label": "covered"
+  },
+  "allowlist": {
+    "owner": "Spine",
+    "label": "new",
+    "dimensions": [
+      "purpose",
+      "data classification",
+      "model capability",
+      "cost",
+      "tenant policy"
+    ],
+    "rule": "A route runs only if it is on the Spine allowlist for the request's purpose and data classification, meets the capability floor and cost limit, and the tenant policy grants it. A catalog entry or a configured key never admits a route.",
+    "dataClassifications": [
+      "public",
+      "internal",
+      "confidential",
+      "restricted",
+      "personal"
+    ],
+    "dataClassificationSource": "packages/contracts/src/infrastructure/model-gateway.ts",
+    "routes": [
+      {
+        "id": "openai-first-route",
+        "status": "proposed_first",
+        "provider": "openai",
+        "model": "Chosen from the catalog when the route is provisioned; not named here",
+        "environments": [
+          "development",
+          "staging"
+        ],
+        "purposes": [
+          "read-only evaluation on synthetic inputs"
+        ],
+        "dataClassifications": [
+          "public"
+        ],
+        "inputs": "synthetic and read-only",
+        "writes": "none",
+        "transport": "OpenAI API, through Cloudflare AI Gateway where the code path supports it",
+        "credential": {
+          "name": "OPENAI_API_KEY",
+          "placement": "server-side secret",
+          "status": "existing name"
+        },
+        "endpointSetting": {
+          "name": "OPENAI_BASE_URL",
+          "placement": "server-side setting",
+          "status": "existing name, required by the models.dev path"
+        },
+        "proof": "Order of proof step 4: one real, persisted model run."
+      },
+      {
+        "id": "kimi",
+        "status": "gated",
+        "provider": "moonshot, or an approved hosting route",
+        "gate": [
+          "The exact Moonshot API or approved hosting route is verified",
+          "Its terms are reviewed",
+          "Credentials are provisioned server-side",
+          "Billing is confirmed"
+        ],
+        "note": "An interactive coding subscription is not assumed to cover Platform calls. Kimi as a host environment (kimi-host-connector) is a separate, accepted matter: a host model route is a handoff to the host, not a Platform call.",
+        "credential": {
+          "name": null,
+          "placement": "server-side secret",
+          "status": "not named until the route is verified (OQ-17)"
+        }
+      }
+    ]
+  },
+  "transport": {
+    "cloudflareAiGateway": {
+      "role": "Transport controls for supported routes",
+      "existingSettings": [
+        "CLOUDFLARE_AI_GATEWAY_URL",
+        "AI_GATEWAY_ID",
+        "AI_GATEWAY_ACCOUNT_ID"
+      ],
+      "existingCode": "packages/model-gateway/src/tenant-model-gateway.ts (resolvePlatformInferenceEndpoint)",
+      "declaredGatewayId": "services/intelligence/wrangler.toml (AI_GATEWAY_ID)",
+      "label": "new"
+    },
+    "requestBodyLogging": {
+      "rule": "Request and response bodies are not logged for sensitive inputs. Every input that is not public counts as sensitive.",
+      "mechanism": [
+        "cf-aig-collect-log-payload: false on each request (metadata-only log entry)",
+        "or cf-aig-collect-log: false to skip the log entry"
+      ],
+      "vendorNote": "Cloudflare documents that requests paid through Unified Billing are always logged with metadata and billing details, without bodies.",
+      "currentCode": "No code sends either header."
+    }
+  },
+  "fallback": {
+    "rule": "No silent fallback across provider or data-classification boundaries. When a route is unavailable the request returns a typed blocked state. A different provider is used only when the allowlist names it for the same purpose and classification, and the switch is recorded on the run.",
+    "label": "covered in part by model-delegation-and-agent-runtime; the boundary rule is new"
+  },
+  "logging": {
+    "record": [
+      "tenant",
+      "workspace",
+      "principal",
+      "agent",
+      "purpose",
+      "route, model and provider",
+      "source revisions",
+      "timestamps",
+      "outcome",
+      "usage"
+    ],
+    "doNotRecordByDefault": [
+      "private prompts",
+      "inputs that carry source content",
+      "secrets"
+    ],
+    "coveredBy": [
+      "model-delegation-and-agent-runtime"
+    ]
+  },
+  "codeDifferences": [
+    {
+      "area": "Two model paths",
+      "where": [
+        "apps/platform/api/services/model-delegation.ts",
+        "packages/models.dev/src/gateway.ts",
+        "packages/model-gateway/src/tenant-model-gateway.ts"
+      ],
+      "difference": "Platform model delegation calls the provider directly through packages/models.dev, using OPENAI_BASE_URL and OPENAI_API_KEY with no AI Gateway. The tenant model gateway, used by the intelligence runtime, can route through AI Gateway. The allowlist and logging rules must apply to both.",
+      "openQuestion": "OQ-14"
+    },
+    {
+      "area": "Default routes",
+      "where": [
+        "packages/models.dev/src/catalog.ts",
+        "packages/models.dev/src/router.ts"
+      ],
+      "difference": "Every runtime profile declares claude-3.7-sonnet as primary and gpt-5.2 as fallback. selectModelRoute picks the fallback from another provider when the primary is not configured, without an allowlist check.",
+      "openQuestion": "OQ-14"
+    },
+    {
+      "area": "Data classification",
+      "where": [
+        "packages/model-gateway/src/connected-model-routes.ts",
+        "packages/model-gateway/src/tenant-model-gateway.ts"
+      ],
+      "difference": "dataClassification is passed into the requirements but resolveConnectedModelRoute does not filter on it. Only the catalog query in packages/model-gateway/src/catalog/catalog.ts does.",
+      "openQuestion": "OQ-16"
+    },
+    {
+      "area": "Cost",
+      "where": [
+        "packages/models.dev/src/catalog.ts",
+        "packages/model-gateway/src/connected-model-routes.ts"
+      ],
+      "difference": "Budgets are declared (budgetMicros) but route resolution does not enforce cost.",
+      "openQuestion": "OQ-16"
+    },
+    {
+      "area": "Best-effort fallback profiles",
+      "where": [
+        "packages/model-gateway/src/omni-route-adapter.ts"
+      ],
+      "difference": "The fast-interactive and sentinel-economy profiles default to the best_effort fallback policy.",
+      "openQuestion": "OQ-15"
+    },
+    {
+      "area": "Cross-provider fallback mappings",
+      "where": [
+        "packages/model-gateway/src/local-omni-route.ts"
+      ],
+      "difference": "Each profile maps a fallback provider (for example workers-ai to openai, and openai to anthropic). The local adapter does not use them today.",
+      "openQuestion": "OQ-15"
+    },
+    {
+      "area": "Free-model retries",
+      "where": [
+        "packages/model-gateway/src/free-models.ts"
+      ],
+      "difference": "FreeModelRouter retries across free endpoints of different providers within a retry budget. It records each attempt and never falls back to a paid model.",
+      "openQuestion": "OQ-15"
+    },
+    {
+      "area": "OpenRouter through AI Gateway",
+      "where": [
+        "services/intelligence/src/index.ts",
+        "services/intelligence/src/runtime/cloudflare/model-gateway.ts"
+      ],
+      "difference": "The intelligence service reaches OpenRouter, a multi-provider router, through AI Gateway. Only the free-model path sets provider.allow_fallbacks to false.",
+      "openQuestion": "OQ-15"
+    },
+    {
+      "area": "Prompt persistence",
+      "where": [
+        "packages/model-gateway/src/intelligence/ledger.ts",
+        "sql-migrations/111_intelligence_runs.sql"
+      ],
+      "difference": "spine.intelligence_runs stores the user's question text, against \"prompt text is not persisted by default\".",
+      "openQuestion": "OQ-8"
+    },
+    {
+      "area": "Request-body logging",
+      "where": [
+        "packages/model-gateway/src/tenant-model-gateway.ts"
+      ],
+      "difference": "No request sets cf-aig-collect-log-payload or cf-aig-collect-log.",
+      "openQuestion": null
+    }
+  ],
+  "settings": {
+    "existing": [
+      {
+        "name": "OPENAI_API_KEY",
+        "placement": "server-side secret"
+      },
+      {
+        "name": "OPENAI_BASE_URL",
+        "placement": "server-side setting"
+      },
+      {
+        "name": "CLOUDFLARE_AI_GATEWAY_URL",
+        "placement": "server-side setting"
+      },
+      {
+        "name": "AI_GATEWAY_ID",
+        "placement": "server-side setting"
+      },
+      {
+        "name": "AI_GATEWAY_ACCOUNT_ID",
+        "placement": "server-side setting"
+      }
+    ],
+    "planned": [],
+    "gated": [
+      "The Kimi credential name, once OQ-17 is settled"
+    ]
+  },
+  "openQuestions": [
+    "OQ-8",
+    "OQ-14",
+    "OQ-15",
+    "OQ-16",
+    "OQ-17"
+  ]
+}

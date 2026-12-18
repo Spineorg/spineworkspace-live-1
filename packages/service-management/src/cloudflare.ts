@@ -256,8 +256,15 @@ async function ensureCloudflareBinding(store: GovernedExecutionStore, scope: Sco
     lifecycleStage: "verified",
     oauthCustody: "platform-secret-manager",
     credentialRef: "secret-manager://cloudflare/api-token",
-    readbackState: "matched",
+    // Nothing has been read back yet. Only an independent readback after execution records an observation.
+    readbackState: "not_observed",
   });
+}
+
+/** Records what an independent readback observed on the binding; an unavailable readback changes nothing. */
+async function recordBindingReadback(store: GovernedExecutionStore, scope: Scope, bindingId: string, readbackState: "matched" | "mismatch") {
+  const binding = await store.getBinding(scope.tenantId, scope.workspaceId, bindingId);
+  if (binding && binding.readbackState !== readbackState) await store.putBinding({ ...binding, readbackState });
 }
 
 const workerName = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -403,5 +410,6 @@ export async function executeCloudflareAction(config: CloudflareConfig, principa
   const receipt: GovernedExecutionReceipt = { ...executing, stage: matched ? "reconciled" : "readback_failed", providerReceipt, independentReadback: observed?.independentReadback ?? null, updatedAt: new Date().toISOString() };
   await store.putReceipt(scope, receipt);
   await journal(matched ? "provider_readback_matched" : observed ? "provider_readback_mismatch" : "provider_readback_unavailable", "readback");
+  if (observed) await recordBindingReadback(store, scope, plan.bindingId, matched ? "matched" : "mismatch");
   return { state: matched ? "reconciled" : "readback_failed", planHash, receipt, readback: matched ? "matched" : observed ? "mismatch" : "not_observed" };
 }

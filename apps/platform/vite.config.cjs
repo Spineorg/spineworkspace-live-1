@@ -19,6 +19,7 @@ module.exports = vite.defineConfig({
   ],
   server: {
     port: 3001,
+    strictPort: true,
     allowedHosts: true,
   },
   ssr: {

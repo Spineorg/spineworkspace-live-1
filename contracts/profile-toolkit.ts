@@ -77,7 +77,8 @@ export type ProfileToolkitProjection = {
 
 export type ProfileToolkitUnavailable = {
   version: 'spine-profile-toolkit.v1'
-  state: 'authentication_required' | 'unavailable'
+  /** `forbidden`: signed in without an active membership of the requested workspace. */
+  state: 'authentication_required' | 'forbidden' | 'unavailable'
   reason: string
 }
 

@@ -61,6 +61,8 @@ Expected: `state: configuration_validated`, one external port, and `deploymentCo
 
 The Replit workflow runs the three frontends separately. Marketing proxies the two internal app paths through the single preview port, so Platform and Workspace do not need public port mappings. The production deployment command remains Platform on its existing port; do not change that command as part of development setup. Autoscale and Reserved VM support only one published external port. Do not add public `externalPort` entries for Platform, Workspace, or internal microservices in this project.
 
+The portable Workspace resolves Platform API calls through `/__preview/platform` in this preview and through the separate Platform development server on port 3001 when opened directly. Set `VITE_PLATFORM_API_URL` explicitly for a separately hosted Workspace build.
+
 ## 3. Configure secrets
 
 Use **Tools → Secrets** for development. Use **Publishing → Adjust settings → Production app secrets** for production values.

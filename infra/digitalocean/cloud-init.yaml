@@ -16,8 +16,7 @@ runcmd:
   - test -f /opt/spineworkspace/repo/package.json
   - test -f /opt/spineworkspace/repo/infra/docker/docker-compose.prod.yml
   - if [ -n "$${INFISICAL_TOKEN:-}" ]; then cd /opt/spineworkspace/repo && RUN_SECRET_BIND=1 node tools/bind-secrets.mjs; fi
-  - cd /opt/spineworkspace/repo && docker compose -f infra/docker/docker-compose.prod.yml up -d --build
-  - cd /opt/spineworkspace/repo && docker compose -f infra/selfhosted/docker-compose.yml up -d caddy
+  - cd /opt/spineworkspace/repo && DEPLOY_TARGET=selfhosted RUN_DEPLOY=1 sh infra/hooks/deploy.sh
 write_files:
   - path: /opt/spineworkspace/repo/infra/docker/.env.production
     permissions: '0600'
