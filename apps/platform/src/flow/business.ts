@@ -1,4 +1,5 @@
 import type { BusinessObjective, EntryIntent, OnboardingInput } from '../../contracts/platform'
+import { resolveBusinessRole } from './workbench'
 
 export const entryIntents: { id: EntryIntent; title: string; audience: string; description: string; destination: string }[] = [
   { id: 'platform', title: 'Platform first', audience: 'CTO · Integration architect · Administrator · Developer', description: 'Integrate systems, build intelligence, and expose governed context through APIs and MCP.', destination: 'Guided organization onboarding' },
@@ -29,7 +30,7 @@ export const objectivesByModel: Record<OnboardingInput['businessModel'], Busines
 }
 
 export const initialOnboardingInput: OnboardingInput = {
-  organization: 'Example Technologies', businessModel: 'product', industry: 'Technology & Software', role: 'Founder / Executive',
+  organization: 'Example Technologies', businessModel: 'product', industry: 'Technology & Software', role: 'Founder Ops',
   workspace: 'Revenue', environment: 'Production', operatingProfile: 'Business Operations', focus: 'Platform Control Plane', requestedProfile: 'external',
   objectives: objectivesByModel.product.slice(0, 3), applications: ['salesforce', 'hubspot', 'slack', 'stripe'], entryIntent: 'platform',
 }
@@ -43,7 +44,9 @@ export function saveEntryIntent(intent: EntryIntent) {
 export function readOnboardingInput(): OnboardingInput {
   try {
     const value = localStorage.getItem('spine-onboarding-input')
-    return value ? { ...initialOnboardingInput, ...JSON.parse(value) } : { ...initialOnboardingInput, entryIntent: readEntryIntent() }
+    const input: OnboardingInput = value ? { ...initialOnboardingInput, ...JSON.parse(value) } : { ...initialOnboardingInput, entryIntent: readEntryIntent() }
+    // Drafts saved before the business role catalogue may carry a legacy role name.
+    return { ...input, role: resolveBusinessRole(input.role) }
   } catch { return { ...initialOnboardingInput, entryIntent: readEntryIntent() } }
 }
 export function saveOnboardingInput(input: OnboardingInput) {

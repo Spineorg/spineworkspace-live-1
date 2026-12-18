@@ -111,6 +111,19 @@ test('role defaults reuse the onboarding operating profile and focus options', a
   }
 })
 
+test('role pickers offer exactly the business roles from the contract', async () => {
+  const { roles } = await tsImport(pathToFileURL(join(root, 'apps/platform/src/workbench/data.ts')).href, import.meta.url)
+  assert.deepEqual(roles, businessRoleLabels)
+  const pickers = ['apps/workbench/src/data.ts', 'packages/workbench-ui/src/data.ts', 'apps/platform/src/workbench/data.ts'].map(path => readFileSync(join(root, path), 'utf8'))
+  for (const source of pickers) {
+    assert(source.includes('export const roles = businessRoles.map(role => role.label)'))
+    assert(!source.includes('Object.keys(roleDomains)'))
+  }
+  const onboarding = readFileSync(join(root, 'apps/platform/src/flow/OnboardingPage.tsx'), 'utf8')
+  assert(onboarding.includes('businessRoles.map(item => <option key={item.id}>{item.label}</option>)'))
+  for (const legacy of [...Object.keys(legacyRoleNames), 'Team Member']) assert(!onboarding.includes(`<option>${legacy}</option>`), `${legacy} is not offered during onboarding`)
+})
+
 test('Customer Zero and multimodal Fabric contracts are present and provider scoped', () => {
   for (const path of ['contracts/customer-zero.ts', 'contracts/customer-zero-blueprint.ts', 'contracts/customer-zero-fixtures.ts', 'contracts/spine-fabric.ts', 'packages/spine-fabric/src/index.ts', 'packages/integrations/src/customer-zero.ts', 'apps/platform/api/routes/customer-zero.ts', 'apps/platform/api/services/customer-zero.ts', 'packages/workbench-ui/src/CustomerZeroWorkspace.tsx']) assert(existsSync(join(root, path)), `${path} is missing`)
   const fabric = readFileSync(join(root, 'packages/spine-fabric/src/index.ts'), 'utf8')

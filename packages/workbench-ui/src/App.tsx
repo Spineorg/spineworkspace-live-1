@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, lazy, Suspense } from 'react'
 import { AppWindow, ArrowRight, FileText, LayoutDashboard, LockKeyhole, Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import { SignInButton } from '@clerk/react'
-import { domainViews, objectives, roleDomains, roles, type BusinessModel } from './data'
+import { domainViews, objectives, resolveBusinessRole, roleDomains, roles, type BusinessModel } from './data'
 import { clerkEnabled } from './auth'
 import { TwinActions } from './TwinActions'
 import { fetchOrganizationMemory, platformModuleUrl, proposeOrganizationConnector } from './memory'
@@ -43,7 +43,7 @@ function WorkbenchApp() {
   const [projection, setProjection] = useState<OrganizationMemoryProjection | null>(null)
   const [status, setStatus] = useState<MemoryStatus>('loading')
   const [error, setError] = useState('')
-  const [role, setRole] = useState('Customer Success Manager')
+  const [role, setRole] = useState('Customer success manager')
   const [businessModel, setBusinessModel] = useState<BusinessModel>('product')
   const [domainId, setDomainId] = useState('account-success')
   const [viewIndex, setViewIndex] = useState(0)
@@ -68,7 +68,7 @@ function WorkbenchApp() {
     try {
       const data = await fetchOrganizationMemory()
       setProjection(data)
-      setRole(data.profile.role)
+      setRole(resolveBusinessRole(data.profile.role))
       setBusinessModel(data.profile.businessModel)
       setDomainId(current => data.workbench.domains.includes(current) ? current : data.workbench.domains[0])
       setStatus('ready')
@@ -88,11 +88,11 @@ function WorkbenchApp() {
   }, [addOpen])
 
   const domains = useMemo(() => {
-    if (projection && role === projection.profile.role) return projection.workbench.domains
+    if (projection && role === resolveBusinessRole(projection.profile.role)) return projection.workbench.domains
     return roleDomains[role] || roleDomains['Team Member']
   }, [projection, role])
   const views = useMemo(() => {
-    if (projection && role === projection.profile.role) return projection.workbench.views.filter(view => view.domainId === domainId)
+    if (projection && role === resolveBusinessRole(projection.profile.role)) return projection.workbench.views.filter(view => view.domainId === domainId)
     return domainViews[domainId] || []
   }, [projection, role, domainId])
   const view = views[viewIndex] || views[0]
@@ -122,7 +122,7 @@ function WorkbenchApp() {
     <header className="wb-topbar">
       <div className="wb-brand"><span className="wb-mark"><i /><i /><i /></span><div><strong>Spine Workbench</strong><small>Role-aware operational work</small></div></div>
       <div className="wb-scope"><LockKeyhole size={14} /><span>One Auth · shared Platform context</span></div>
-      <label>Role<select aria-label="Onboarding role" value={role} onChange={event => selectRole(event.target.value)}>{roles.map(item => <option key={item}>{item}</option>)}</select></label>
+      <label>Role<select aria-label="Onboarding role" value={role} onChange={event => selectRole(event.target.value)}>{!roles.includes(role) && <option value={role} disabled>{role}</option>}{roles.map(item => <option key={item}>{item}</option>)}</select></label>
       <label>Business model<select aria-label="Business model" value={businessModel} onChange={event => setBusinessModel(event.target.value as BusinessModel)}><option value="product">Product-based</option><option value="service">Service-based</option><option value="hybrid">Hybrid</option></select></label>
       <button className="cz-legacy-link" style={{marginLeft:'auto'}} onClick={() => { window.location.hash = '#/customer-zero' }}>Customer Zero</button>
     </header>
