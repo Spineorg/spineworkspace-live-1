@@ -595,7 +595,8 @@ export async function dispatchTool(
           {
             id: String(args.vector_id),
             values: vector,
-            metadata: { tenant_id: principal.tenantId, ...((args.metadata as object) ?? {}) },
+            // Caller metadata goes first so it can never replace the tenant key.
+            metadata: { ...((args.metadata as object) ?? {}), tenant_id: principal.tenantId },
           },
         ]);
         out.upserted = args.vector_id;
