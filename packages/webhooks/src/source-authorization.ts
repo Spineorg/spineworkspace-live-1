@@ -13,6 +13,7 @@ import type {
   IngressSourceDescriptor,
   SourceAuthorizationDecision,
 } from "./contracts";
+import { sha256Hex } from "./delivery-key";
 
 export interface AuthorizeSourceInput {
   descriptor?: IngressSourceDescriptor;
@@ -32,13 +33,38 @@ function readHeader(headers: Record<string, string>, name: string): string | und
   return undefined;
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
+/**
+ * Compare two strings without stopping at the first differing character. Only
+ * a length difference returns early, so use it on values of a fixed length
+ * (signatures, digests) or through `credentialMatches`.
+ */
+export function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let mismatch = 0;
   for (let i = 0; i < a.length; i += 1) {
     mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return mismatch === 0;
+}
+
+/**
+ * Check a presented credential against the configured one in constant time.
+ *
+ * Both values are hashed first, so the comparison always runs over two digests
+ * of the same length and never returns early. How long it takes does not
+ * depend on how much of a guess matches the secret, or on whether the guess
+ * has the secret's length. A missing or empty credential never matches.
+ */
+export async function credentialMatches(
+  presented: string | null | undefined,
+  expected: string
+): Promise<boolean> {
+  const [presentedDigest, expectedDigest] = await Promise.all([
+    sha256Hex(presented ?? ""),
+    sha256Hex(expected),
+  ]);
+  const matches = timingSafeEqual(presentedDigest, expectedDigest);
+  return matches && Boolean(presented) && expected.length > 0;
 }
 
 async function hmac(

@@ -39,8 +39,16 @@ export interface ReplayPlan {
   unrebuildable: Array<{ delivery_key: string; reason: string }>;
 }
 
+/** Audit facts an operator must supply to run a replay. */
+export interface ReplayAudit {
+  /** Why the replay is being run. Required and recorded on every replayed handoff. */
+  reason: string;
+}
+
 export interface ReplayResult {
   checkpoint_id: string;
+  /** The operator's reason, as recorded on the replayed handoffs. */
+  reason: string;
   replayed: number;
   identical: number;
   diverged: number;
@@ -71,6 +79,18 @@ export async function planReplay(
 
   if (!checkpoint) {
     throw new Error("replay_window_empty: no checkpoint recorded for this source");
+  }
+
+  // A checkpoint named by id must belong to the tenant and source being
+  // replayed; otherwise one tenant's watermark would select another's window.
+  if (
+    checkpoint.tenant_id !== input.tenant_id ||
+    checkpoint.provider !== input.provider ||
+    checkpoint.source_kind !== input.source_kind
+  ) {
+    throw new Error(
+      "replay_checkpoint_mismatch: the checkpoint belongs to a different tenant or source"
+    );
   }
 
   const deliveries = await deps.ledger.list({
@@ -136,8 +156,13 @@ export async function planReplay(
 
 export async function executeReplay(
   plan: ReplayPlan,
-  deps: IngressDeps
+  deps: IngressDeps,
+  audit: ReplayAudit
 ): Promise<ReplayResult> {
+  const reason = audit.reason.trim();
+  if (!reason) {
+    throw new Error("replay_reason_required: a replay must record why it is being run");
+  }
   const replayedAt = (deps.now ?? (() => new Date().toISOString()))();
   const outcomes: IngressOutcome[] = [];
   let identical = 0;
@@ -156,6 +181,7 @@ export async function executeReplay(
           checkpoint_id: plan.checkpoint.id,
           replayed_at: replayedAt,
           original_trace_id: delivery.handoff.metadata.trace_id,
+          reason,
         },
       },
     };
@@ -166,7 +192,7 @@ export async function executeReplay(
         await deps.ledger.complete(delivery.delivery_key, {
           status: "enqueued",
           outcome: "accepted",
-          outcome_detail: `redriven from dead letter at checkpoint ${plan.checkpoint.id}`,
+          outcome_detail: `redriven from dead letter at checkpoint ${plan.checkpoint.id}: ${reason}`,
           handoff_digest: delivery.handoff_digest,
           updated_at: replayedAt,
         });
@@ -210,6 +236,7 @@ export async function executeReplay(
 
   return {
     checkpoint_id: plan.checkpoint.id,
+    reason,
     replayed: plan.deliveries.length,
     identical,
     diverged,

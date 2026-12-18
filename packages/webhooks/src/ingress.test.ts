@@ -12,6 +12,7 @@ import { createMemoryQuarantine } from "./quarantine";
 import { ingest, summarizeOutcomes, type IngressDeps } from "./ingress";
 import { executeReplay, planReplay } from "./replay";
 import { deriveDeliveryKey, digestPayload } from "./delivery-key";
+import { credentialMatches, timingSafeEqual } from "./source-authorization";
 
 const TENANT = "tenant-alpha";
 const SECRET = "test-secret-value";
@@ -381,12 +382,13 @@ describe("ingress — checkpoint replay", () => {
     expect(plan.deliveries[0].identical_to_original).toBe(true);
 
     const original = h.enqueued[0];
-    const result = await executeReplay(plan, h.deps);
+    const result = await executeReplay(plan, h.deps, { reason: "  downstream normalizer fix  " });
 
     expect(result.replayed).toBe(1);
     expect(result.identical).toBe(1);
     expect(result.diverged).toBe(0);
     expect(result.failed).toBe(0);
+    expect(result.reason).toBe("downstream normalizer fix");
 
     const replayed = h.enqueued[1];
     expect(replayed.payload).toEqual(original.payload);
@@ -394,6 +396,56 @@ describe("ingress — checkpoint replay", () => {
     expect(replayed.source).toBe(original.source);
     expect(replayed.metadata.delivery_key).toBe(original.metadata.delivery_key);
     expect(replayed.metadata.replay?.checkpoint_id).toBe("checkpoint-1");
+    expect(replayed.metadata.replay?.reason).toBe("downstream normalizer fix");
+  });
+
+  it("refuses to replay without a stated reason", async () => {
+    const h = harness();
+    await ingest(
+      {
+        envelope: await envelope(JSON.stringify({ objectId: 101 })),
+        method: "POST",
+        url: "https://ingress.test/webhooks/hubspot",
+      },
+      h.deps
+    );
+    await h.deps.checkpoints.open({
+      id: "checkpoint-2",
+      tenant_id: TENANT,
+      provider: "hubspot",
+      source_kind: "webhook",
+      started_at: "2026-11-04T00:00:00.000Z",
+    });
+    const plan = await planReplay(h.deps, {
+      tenant_id: TENANT,
+      provider: "hubspot",
+      source_kind: "webhook",
+    });
+
+    await expect(executeReplay(plan, h.deps, { reason: "   " })).rejects.toThrow(
+      /replay_reason_required/
+    );
+    expect(h.enqueued).toHaveLength(1);
+  });
+
+  it("refuses a checkpoint that belongs to another tenant", async () => {
+    const h = harness();
+    await h.deps.checkpoints.open({
+      id: "checkpoint-beta",
+      tenant_id: "tenant-beta",
+      provider: "hubspot",
+      source_kind: "webhook",
+      started_at: "2026-11-04T00:00:00.000Z",
+    });
+
+    await expect(
+      planReplay(h.deps, {
+        tenant_id: TENANT,
+        provider: "hubspot",
+        source_kind: "webhook",
+        checkpoint_id: "checkpoint-beta",
+      })
+    ).rejects.toThrow(/replay_checkpoint_mismatch/);
   });
 
   it("reports an empty replay window rather than silently doing nothing", async () => {
@@ -401,6 +453,62 @@ describe("ingress — checkpoint replay", () => {
     await expect(
       planReplay(h.deps, { tenant_id: TENANT, provider: "hubspot", source_kind: "webhook" })
     ).rejects.toThrow(/replay_window_empty/);
+  });
+});
+
+describe("operator credential comparison", () => {
+  it("matches only the configured credential, whatever the presented length", async () => {
+    expect(await credentialMatches("operator-secret", "operator-secret")).toBe(true);
+    expect(await credentialMatches("operator-secreT", "operator-secret")).toBe(false);
+    expect(await credentialMatches("x", "operator-secret")).toBe(false);
+    expect(await credentialMatches("operator-secret-and-more", "operator-secret")).toBe(false);
+    expect(await credentialMatches(undefined, "operator-secret")).toBe(false);
+    expect(await credentialMatches("", "")).toBe(false);
+  });
+
+  it("compares equal-length values without short-circuiting on content", () => {
+    expect(timingSafeEqual("abcdef", "abcdef")).toBe(true);
+    expect(timingSafeEqual("abcdef", "abcdeg")).toBe(false);
+    expect(timingSafeEqual("abc", "abcd")).toBe(false);
+  });
+});
+
+describe("quarantine listing", () => {
+  it("lists entries no tenant was attributed to only when asked explicitly", async () => {
+    let sequence = 0;
+    const h = harness({ newId: () => `quarantine-${(sequence += 1)}` });
+    await ingest(
+      {
+        envelope: await envelope("{ broken", {
+          tenant_id: null,
+          tenant_attribution: {
+            status: "unverified",
+            mapping_keys: [],
+            mapped_tenant_ids: [],
+            claimed_tenant_id: TENANT,
+          },
+        }),
+        method: "POST",
+        url: "https://ingress.test/webhooks/hubspot",
+      },
+      h.deps
+    );
+    await ingest(
+      {
+        envelope: await envelope("{ broken too", { delivery_id: "delivery-2" }),
+        method: "POST",
+        url: "https://ingress.test/webhooks/hubspot",
+      },
+      h.deps
+    );
+
+    const unattributed = await h.deps.quarantine.list({ unattributed: true });
+    const alpha = await h.deps.quarantine.list({ tenant_id: TENANT });
+
+    expect(unattributed).toHaveLength(1);
+    expect(unattributed[0].raw_body).toBe("{ broken");
+    expect(alpha).toHaveLength(1);
+    expect(alpha[0].raw_body).toBe("{ broken too");
   });
 });
 

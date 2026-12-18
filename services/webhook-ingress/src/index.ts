@@ -25,6 +25,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import {
   authorizeRequest,
+  credentialMatches,
   executeReplay,
   planReplay,
   type IngressEnvelope,
@@ -996,7 +997,14 @@ async function broadcastConnectorEvent(
 // Operator surface — quarantine, deliveries, replay
 // =============================================================================
 
-function requireServiceSecret(c: Context<AppEnv>): Response | null {
+/** Longest replay reason accepted; it is copied onto every replayed handoff. */
+const MAX_REPLAY_REASON_LENGTH = 500;
+
+/**
+ * The operator credential. The comparison is constant-time over digests, so
+ * neither the secret nor its length can be learned from response timing.
+ */
+async function requireServiceSecret(c: Context<AppEnv>): Promise<Response | null> {
   const expected = c.env.SERVICE_SECRET;
   if (!expected) {
     return json(
@@ -1009,22 +1017,41 @@ function requireServiceSecret(c: Context<AppEnv>): Response | null {
       503
     );
   }
-  const presented = c.req.header("x-service-secret");
-  if (presented !== expected) {
+  if (!(await credentialMatches(c.req.header("x-service-secret"), expected))) {
     return json(c, { status: "rejected", reason_code: "unauthorized_source" }, 401);
   }
   return null;
 }
 
 app.get("/admin/quarantine", async (c) => {
-  const denied = requireServiceSecret(c);
+  const denied = await requireServiceSecret(c);
   if (denied) return denied;
+
+  // A listing is scoped to one tenant, or explicitly to the entries no tenant was
+  // attributed to. It never returns every tenant's quarantined payloads at once.
+  const tenantId = c.req.query("tenantId")?.trim() || undefined;
+  const unattributed = c.req.query("unattributed") === "true";
+  if (!tenantId && !unattributed) {
+    return json(
+      c,
+      {
+        status: "rejected",
+        reason_detail:
+          "tenantId is required. Pass unattributed=true instead to list deliveries no verified mapping attributed to a tenant.",
+      },
+      400
+    );
+  }
+  if (tenantId && unattributed) {
+    return json(c, { status: "rejected", reason_detail: "Pass tenantId or unattributed=true, not both." }, 400);
+  }
+
   const runtime = runtimeFor(c);
   if (!runtime.deps) {
     return json(c, { status: "unknown", reason_code: "store_unavailable" }, 503);
   }
   const entries = await runtime.deps.quarantine.list({
-    tenant_id: c.req.query("tenantId") ?? undefined,
+    ...(unattributed ? { unattributed: true } : { tenant_id: tenantId }),
     provider: c.req.query("provider") ?? undefined,
     reason_code: c.req.query("reasonCode") ?? undefined,
     limit: Number(c.req.query("limit") ?? 50),
@@ -1033,7 +1060,7 @@ app.get("/admin/quarantine", async (c) => {
 });
 
 app.post("/admin/quarantine/:id/resolve", async (c) => {
-  const denied = requireServiceSecret(c);
+  const denied = await requireServiceSecret(c);
   if (denied) return denied;
   const runtime = runtimeFor(c);
   if (!runtime.deps) {
@@ -1049,7 +1076,7 @@ app.post("/admin/quarantine/:id/resolve", async (c) => {
 });
 
 app.get("/admin/deliveries", async (c) => {
-  const denied = requireServiceSecret(c);
+  const denied = await requireServiceSecret(c);
   if (denied) return denied;
   const runtime = runtimeFor(c);
   if (!runtime.deps) {
@@ -1076,35 +1103,67 @@ app.get("/admin/deliveries", async (c) => {
 });
 
 app.post("/admin/replay", async (c) => {
-  const denied = requireServiceSecret(c);
+  const denied = await requireServiceSecret(c);
   if (denied) return denied;
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    tenant_id?: unknown;
+    provider?: unknown;
+    source_kind?: IngressSourceKind;
+    checkpoint_id?: string;
+    reason?: unknown;
+  };
+
+  const tenantId = typeof body.tenant_id === "string" ? body.tenant_id.trim() : "";
+  const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+  if (!tenantId || !provider) {
+    return json(c, { status: "rejected", reason_detail: "tenant_id and provider are required" }, 400);
+  }
+
+  // A replay re-sends evidence downstream, so it must say why. The reason is
+  // stamped on every replayed handoff and logged with the result.
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+  if (!reason) {
+    return json(c, { status: "rejected", reason_detail: "reason is required: say why this replay is being run" }, 400);
+  }
+  if (reason.length > MAX_REPLAY_REASON_LENGTH) {
+    return json(
+      c,
+      { status: "rejected", reason_detail: `reason must be at most ${MAX_REPLAY_REASON_LENGTH} characters` },
+      400
+    );
+  }
+
   const runtime = runtimeFor(c);
   if (!runtime.deps) {
     return json(c, { status: "unknown", reason_code: "store_unavailable" }, 503);
   }
 
-  const body = (await c.req.json().catch(() => ({}))) as {
-    tenant_id?: string;
-    provider?: string;
-    source_kind?: IngressSourceKind;
-    checkpoint_id?: string;
+  const scope = {
+    tenant_id: tenantId,
+    provider,
+    source_kind: body.source_kind ?? ("webhook" as IngressSourceKind),
+    checkpoint_id: body.checkpoint_id,
   };
 
-  if (!body.tenant_id || !body.provider) {
-    return json(c, { status: "rejected", reason_detail: "tenant_id and provider are required" }, 400);
-  }
-
   try {
-    const plan = await planReplay(runtime.deps, {
-      tenant_id: body.tenant_id,
-      provider: body.provider,
-      source_kind: body.source_kind ?? "webhook",
-      checkpoint_id: body.checkpoint_id,
-    });
-    const result = await executeReplay(plan, runtime.deps);
-    return c.json({
-      status: result.failed > 0 ? "partial" : "replayed",
+    const plan = await planReplay(runtime.deps, scope);
+    const result = await executeReplay(plan, runtime.deps, { reason });
+    const status = result.failed > 0 ? "partial" : "replayed";
+    console.info("[ingress] operator replay", {
+      ...scope,
       checkpoint_id: result.checkpoint_id,
+      reason: result.reason,
+      status,
+      replayed: result.replayed,
+      identical: result.identical,
+      diverged: result.diverged,
+      failed: result.failed,
+    });
+    return c.json({
+      status,
+      checkpoint_id: result.checkpoint_id,
+      reason: result.reason,
       replayed: result.replayed,
       identical: result.identical,
       diverged: result.diverged,
@@ -1113,10 +1172,15 @@ app.post("/admin/replay", async (c) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const empty = message.includes("replay_window_empty");
+    const mismatch = message.includes("replay_checkpoint_mismatch");
+    console.warn("[ingress] operator replay not run", { ...scope, reason, error: message });
     return json(
       c,
-      { status: empty ? "replay_window_empty" : "failed", reason_detail: message },
-      empty ? 404 : 500
+      {
+        status: empty ? "replay_window_empty" : mismatch ? "rejected" : "failed",
+        reason_detail: message,
+      },
+      empty ? 404 : mismatch ? 409 : 500
     );
   }
 });
@@ -1174,7 +1238,7 @@ const PROVIDER_CONFIG_TEMPLATES: Record<string, ProviderConfigTemplate> = {
 
 app.get("/config/:provider", async (c) => {
   // Provider configuration is an operator surface, behind the operator credential.
-  const denied = requireServiceSecret(c);
+  const denied = await requireServiceSecret(c);
   if (denied) return denied;
 
   const provider = c.req.param("provider");

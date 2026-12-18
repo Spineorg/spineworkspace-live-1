@@ -145,6 +145,18 @@ async function postGitHub(h: Harness, payload: Record<string, unknown>, query = 
   );
 }
 
+async function replay(h: Harness, body: Record<string, unknown>) {
+  return app.request(
+    "/admin/replay",
+    {
+      method: "POST",
+      headers: { "x-service-secret": OPERATOR_SECRET, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    h.env
+  );
+}
+
 function table(h: Harness, name: string): Array<Record<string, unknown>> {
   return h.db.tables.get(name) ?? [];
 }
@@ -555,6 +567,65 @@ describe("webhook-ingress — operator surface", () => {
     expect(response.status).toBe(401);
   });
 
+  it("rejects a wrong operator secret of a different length", async () => {
+    const h = harness();
+
+    for (const presented of ["x", `${OPERATOR_SECRET}-but-longer`, OPERATOR_SECRET.slice(0, -1)]) {
+      const response = await app.request(
+        "/admin/quarantine?tenantId=tenant-alpha",
+        { method: "GET", headers: { "x-service-secret": presented } },
+        h.env
+      );
+      expect(response.status).toBe(401);
+    }
+  });
+
+  it("requires an explicit tenant scope to list quarantined payloads", async () => {
+    const h = harness();
+
+    const unscoped = await app.request(
+      "/admin/quarantine",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+    const both = await app.request(
+      "/admin/quarantine?tenantId=tenant-alpha&unattributed=true",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+
+    expect(unscoped.status).toBe(400);
+    expect(both.status).toBe(400);
+  });
+
+  it("lists unattributed quarantine entries only when asked for them explicitly", async () => {
+    const h = harness();
+    await postHubSpot(h, JSON.stringify([hubSpotEvent("evt-orphan", UNMAPPED_PORTAL)]), {
+      query: "?tenantId=tenant-alpha",
+    });
+
+    const claimed = await app.request(
+      "/admin/quarantine?tenantId=tenant-alpha",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+    const unattributed = await app.request(
+      "/admin/quarantine?unattributed=true",
+      { method: "GET", headers: { "x-service-secret": OPERATOR_SECRET } },
+      h.env
+    );
+    const claimedPayload = (await claimed.json()) as { count: number };
+    const unattributedPayload = (await unattributed.json()) as {
+      count: number;
+      entries: Array<{ reason_code: string; tenant_id?: string }>;
+    };
+
+    expect(claimedPayload.count).toBe(0);
+    expect(unattributedPayload.count).toBe(1);
+    expect(unattributedPayload.entries[0].reason_code).toBe("tenant_unverified");
+    expect(unattributedPayload.entries[0].tenant_id).toBeUndefined();
+  });
+
   it("closes the operator surface when SERVICE_SECRET is unset", async () => {
     const h = harness({ SERVICE_SECRET: undefined });
     const response = await app.request(
@@ -661,23 +732,17 @@ describe("webhook-ingress — checkpoint replay", () => {
       updated_at: "2020-01-01T00:00:00.000Z",
     });
 
-    const response = await app.request(
-      "/admin/replay",
-      {
-        method: "POST",
-        headers: { "x-service-secret": "operator-secret", "content-type": "application/json" },
-        body: JSON.stringify({
-          tenant_id: "tenant-alpha",
-          provider: "hubspot",
-          source_kind: "webhook",
-        }),
-      },
-      h.env
-    );
+    const response = await replay(h, {
+      tenant_id: "tenant-alpha",
+      provider: "hubspot",
+      source_kind: "webhook",
+      reason: "normalizer fix deployed; re-drive the affected window",
+    });
     const payload = (await response.json()) as Record<string, unknown>;
 
     expect(response.status).toBe(200);
     expect(payload.status).toBe("replayed");
+    expect(payload.reason).toBe("normalizer fix deployed; re-drive the affected window");
     expect(payload.replayed).toBe(1);
     expect(payload.identical).toBe(1);
     expect(payload.diverged).toBe(0);
@@ -686,20 +751,73 @@ describe("webhook-ingress — checkpoint replay", () => {
     const replayed = h.sent[1] as { payload: unknown; metadata: Record<string, unknown> };
     expect(replayed.payload).toEqual(original.payload);
     expect(replayed.metadata.delivery_key).toBe(original.metadata.delivery_key);
-    expect((replayed.metadata.replay as Record<string, unknown>).checkpoint_id).toBe("checkpoint-1");
+    const provenance = replayed.metadata.replay as Record<string, unknown>;
+    expect(provenance.checkpoint_id).toBe("checkpoint-1");
+    expect(provenance.reason).toBe("normalizer fix deployed; re-drive the affected window");
+  });
+
+  it("refuses a replay without a reason", async () => {
+    const h = harness();
+
+    const missing = await replay(h, { tenant_id: "tenant-alpha", provider: "hubspot" });
+    const blank = await replay(h, { tenant_id: "tenant-alpha", provider: "hubspot", reason: "   " });
+    const tooLong = await replay(h, {
+      tenant_id: "tenant-alpha",
+      provider: "hubspot",
+      reason: "x".repeat(501),
+    });
+
+    expect(missing.status).toBe(400);
+    expect(blank.status).toBe(400);
+    expect(tooLong.status).toBe(400);
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("refuses a replay without a tenant", async () => {
+    const h = harness();
+
+    const response = await replay(h, { provider: "hubspot", reason: "operator check" });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("refuses a checkpoint that belongs to another tenant", async () => {
+    const h = harness();
+    h.db.table("ingress_checkpoints").push({
+      id: "checkpoint-beta",
+      tenant_id: "tenant-beta",
+      provider: "hubspot",
+      source_kind: "webhook",
+      cursor: null,
+      high_watermark: "2020-01-01T00:00:00.000Z",
+      records_ingested: 0,
+      records_quarantined: 0,
+      status: "completed",
+      job_id: null,
+      started_at: "2020-01-01T00:00:00.000Z",
+      completed_at: "2020-01-01T00:00:00.000Z",
+      created_at: "2020-01-01T00:00:00.000Z",
+      updated_at: "2020-01-01T00:00:00.000Z",
+    });
+
+    const response = await replay(h, {
+      tenant_id: "tenant-alpha",
+      provider: "hubspot",
+      checkpoint_id: "checkpoint-beta",
+      reason: "operator check",
+    });
+
+    expect(response.status).toBe(409);
+    expect(h.sent).toHaveLength(0);
   });
 
   it("reports an empty replay window instead of pretending to replay", async () => {
     const h = harness();
-    const response = await app.request(
-      "/admin/replay",
-      {
-        method: "POST",
-        headers: { "x-service-secret": "operator-secret", "content-type": "application/json" },
-        body: JSON.stringify({ tenant_id: "tenant-alpha", provider: "hubspot" }),
-      },
-      h.env
-    );
+    const response = await replay(h, {
+      tenant_id: "tenant-alpha",
+      provider: "hubspot",
+      reason: "operator check",
+    });
     const payload = (await response.json()) as Record<string, unknown>;
 
     expect(response.status).toBe(404);

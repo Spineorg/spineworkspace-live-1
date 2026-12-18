@@ -47,7 +47,12 @@ export {
   UNATTRIBUTED_DELIVERY_SCOPE,
 } from "./delivery-key";
 export { stableId, stableIdFromDigest } from "./stable-id";
-export { authorizeSource, type AuthorizeSourceInput } from "./source-authorization";
+export {
+  authorizeSource,
+  credentialMatches,
+  timingSafeEqual,
+  type AuthorizeSourceInput,
+} from "./source-authorization";
 
 export {
   createD1DeliveryLedger,
@@ -84,6 +89,7 @@ export {
 export {
   executeReplay,
   planReplay,
+  type ReplayAudit,
   type ReplayPlan,
   type ReplayResult,
 } from "./replay";

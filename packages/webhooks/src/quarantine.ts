@@ -12,6 +12,11 @@ import type { D1Like } from "./idempotency-ledger";
 
 export interface QuarantineFilter {
   tenant_id?: string;
+  /**
+   * Only entries no tenant was attributed to, such as deliveries quarantined as
+   * tenant_unverified or tenant_conflict. Takes precedence over `tenant_id`.
+   */
+  unattributed?: boolean;
   provider?: string;
   source_kind?: IngressSourceKind;
   reason_code?: string;
@@ -38,7 +43,13 @@ export function createMemoryQuarantine(): QuarantineSink {
     },
     async list(filter) {
       return Array.from(rows.values())
-        .filter((row) => (filter.tenant_id ? row.tenant_id === filter.tenant_id : true))
+        .filter((row) =>
+          filter.unattributed
+            ? !row.tenant_id
+            : filter.tenant_id
+              ? row.tenant_id === filter.tenant_id
+              : true
+        )
         .filter((row) => (filter.provider ? row.provider === filter.provider : true))
         .filter((row) => (filter.source_kind ? row.source_kind === filter.source_kind : true))
         .filter((row) => (filter.reason_code ? row.reason_code === filter.reason_code : true))
@@ -123,7 +134,9 @@ export function createD1Quarantine(db: D1Like): QuarantineSink {
     async list(filter) {
       const clauses: string[] = [];
       const values: unknown[] = [];
-      if (filter.tenant_id) {
+      if (filter.unattributed) {
+        clauses.push("tenant_id IS NULL");
+      } else if (filter.tenant_id) {
         clauses.push("tenant_id = ?");
         values.push(filter.tenant_id);
       }

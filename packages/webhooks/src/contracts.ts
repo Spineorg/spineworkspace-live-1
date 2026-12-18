@@ -83,6 +83,8 @@ export interface IngressReplayProvenance {
   checkpoint_id: string;
   replayed_at: string;
   original_trace_id?: string;
+  /** The operator's stated reason for the replay. Absent only on older records. */
+  reason?: string;
 }
 
 /**
