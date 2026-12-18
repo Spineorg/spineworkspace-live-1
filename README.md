@@ -55,7 +55,7 @@ Every service distinguishes declared configuration from observed runtime health.
 
 ## Shared contracts
 
-- `contracts/role-domains.ts` — Existing domain views and role-to-domain authorization mapping used by the embedded Workbench and its compatibility shell.
+- `contracts/role-domains.ts` — Workbench domain views and the 13 business roles, one per Marketplace domain pack, with their authorized domains and onboarding defaults. Earlier role names resolve to a business role and anything else to the least-privileged Team Member fallback. Used by Platform onboarding, the embedded Workbench and the portable Workbench.
 - `contracts/customer-zero.ts` and `contracts/customer-zero-blueprint.ts` — Reusable Customer Zero profile, 19-family Universal Base Schema, connector/domain traceability, workflows, syncs, automations, skills, acceptance, and handover contracts.
 - `contracts/customer-zero-fixtures.ts` — Deterministic, relationship-validated synthetic organization with 25 accounts, 100 contacts, 40 opportunities, 15 projects, 150 tasks, 50 tickets, 30 invoices, 200 communications, 100 documents, 25 objectives, 50 KPIs, and 30 signals.
 - `contracts/spine-fabric.ts` — Fabric memory, evidence, identity, artifact, storage-plane, trust, drift, and hard-boundary types.
