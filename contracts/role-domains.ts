@@ -17,15 +17,6 @@ export type WorkbenchProjection = {
   views: WorkbenchView[]
 }
 
-export const roleDefaults: Record<string, Pick<OnboardingInput, 'operatingProfile' | 'focus'>> = {
-  'Founder / Executive': { operatingProfile: 'Business Operations', focus: 'Executive & Strategy' },
-  'CTO / Integration Architect': { operatingProfile: 'Platform Engineering', focus: 'Integrations & MCP' },
-  'Platform Administrator': { operatingProfile: 'Platform Engineering', focus: 'Platform Control Plane' },
-  'Customer Success Manager': { operatingProfile: 'Customer Success', focus: 'Agentic AI' },
-  Developer: { operatingProfile: 'Platform Engineering', focus: 'Integrations & MCP' },
-  'Team Member': { operatingProfile: 'Business Operations', focus: 'Agentic AI' },
-}
-
 const view = (domainId: string, domainLabel: string, title: string, description: string, metric: string, sample: [string, string, string][], nextModule: string): WorkbenchView => ({ domainId, domainLabel, title, description, metric, sample, nextModule })
 
 export const domainViews: Record<string, WorkbenchView[]> = {
@@ -123,24 +114,104 @@ export const domainViews: Record<string, WorkbenchView[]> = {
 }
 
 const allDomains = Object.keys(domainViews)
-export const roleDomains: Record<string, string[]> = {
-  'Founder / Executive': allDomains,
-  'CTO / Integration Architect': ['engineering', 'technical-account-success', 'operations', 'business-intelligence', 'ops'],
-  'Platform Administrator': ['ops', 'knowledge-management', 'book-of-records', 'business-intelligence'],
-  'Customer Success Manager': ['account-success', 'cs', 'support', 'sales'],
-  'Developer': ['engineering', 'product', 'operations', 'business-intelligence'],
-  'Team Member': ['ops', 'cs'],
+
+/** The 13 domain packs published in the Spine Marketplace (`domain-<pack>` collections). Each business role belongs to one. */
+export type BusinessDomainPack =
+  | 'executive'
+  | 'sales'
+  | 'revenue-operations'
+  | 'customer-success'
+  | 'customer-support'
+  | 'marketing'
+  | 'finance'
+  | 'operations'
+  | 'product'
+  | 'engineering'
+  | 'people'
+  | 'legal'
+  | 'platform-administration'
+
+export type RoleDefaults = Pick<OnboardingInput, 'operatingProfile' | 'focus'>
+
+export type BusinessRole = {
+  /** Stable kebab-case identifier. */
+  id: string
+  /** Label shown in role pickers and stored on organization profiles. */
+  label: string
+  domainPack: BusinessDomainPack
+  /** Workbench domains (`domainViews` keys) the role may open. The first is the role's primary domain. */
+  domains: string[]
+  /** Onboarding defaults, taken only from the operating profile and focus options Platform onboarding already offers. */
+  defaults: RoleDefaults
 }
 
+const businessRole = (id: string, label: string, domainPack: BusinessDomainPack, domains: string[], operatingProfile: string, focus: string): BusinessRole => ({ id, label, domainPack, domains, defaults: { operatingProfile, focus } })
+
+/** The official business roles shown in the Spine Architecture Atlas, one per Marketplace domain pack. */
+export const businessRoles: BusinessRole[] = [
+  businessRole('founder-ops', 'Founder Ops', 'executive', allDomains, 'Business Operations', 'Executive & Strategy'),
+  businessRole('sales-manager', 'Sales manager', 'sales', ['sales', 'revops', 'account-success', 'business-intelligence'], 'Revenue Operations', 'Agentic AI'),
+  businessRole('revenue-operations-lead', 'Revenue operations lead', 'revenue-operations', ['revops', 'sales', 'finance', 'campaigns', 'business-intelligence'], 'Revenue Operations', 'Agentic AI'),
+  businessRole('customer-success-manager', 'Customer success manager', 'customer-success', ['account-success', 'cs', 'support', 'technical-account-success'], 'Customer Success', 'Agentic AI'),
+  businessRole('support-lead', 'Support lead', 'customer-support', ['support', 'cs', 'knowledge-management'], 'Customer Success', 'Agentic AI'),
+  businessRole('marketing-manager', 'Marketing manager', 'marketing', ['marketing', 'campaigns', 'brandstore', 'business-intelligence'], 'Revenue Operations', 'Agentic AI'),
+  businessRole('finance-controller', 'Finance controller', 'finance', ['finance', 'revops', 'book-of-records', 'business-intelligence'], 'Business Operations', 'Governance'),
+  businessRole('operations-lead', 'Operations lead', 'operations', ['operations', 'ops', 'knowledge-management', 'business-intelligence'], 'Business Operations', 'Governance'),
+  businessRole('product-manager', 'Product manager', 'product', ['product', 'engineering', 'cs', 'business-intelligence'], 'Business Operations', 'Agentic AI'),
+  businessRole('engineering-lead', 'Engineering lead', 'engineering', ['engineering', 'product', 'operations', 'technical-account-success'], 'Platform Engineering', 'Integrations & MCP'),
+  // No People Workbench domain exists yet, so recruiters open the shared request and knowledge domains until one is added.
+  businessRole('recruiter', 'Recruiter', 'people', ['ops', 'knowledge-management'], 'Business Operations', 'Agentic AI'),
+  // No Legal Workbench domain exists yet, so legal reviewers open the record and knowledge domains until one is added.
+  businessRole('legal-reviewer', 'Legal reviewer', 'legal', ['book-of-records', 'knowledge-management'], 'Business Operations', 'Governance'),
+  // No Platform Administration Workbench domain exists; tenant administration itself stays in the Platform console.
+  businessRole('tenant-administrator', 'Tenant administrator', 'platform-administration', ['ops', 'knowledge-management', 'book-of-records', 'business-intelligence'], 'Platform Engineering', 'Platform Control Plane'),
+]
+
+/** Least-privileged fallback for a missing or unrecognized role. It is not a business role and is not offered in role pickers. */
+export const fallbackRole = 'Team Member'
+
+/** Earlier role names still carried by stored organization profiles, seeds and onboarding drafts, mapped to business role labels. */
+export const legacyRoleAliases: Readonly<Record<string, string>> = {
+  'Founder / Executive': 'Founder Ops',
+  'CTO / Integration Architect': 'Engineering lead',
+  'Platform Administrator': 'Tenant administrator',
+  'Customer Success Manager': 'Customer success manager',
+  Developer: 'Engineering lead',
+}
+
+const businessRoleLookup = new Map<string, string>([
+  ...businessRoles.flatMap(role => [[role.label, role.label], [role.id, role.label]] as [string, string][]),
+  ...Object.entries(legacyRoleAliases),
+])
+
+/** Resolves a business role label, id or legacy name to its business role label. Any other value resolves to the least-privileged fallback. */
+export function resolveBusinessRole(value: unknown): string {
+  return (typeof value === 'string' && businessRoleLookup.get(value)) || fallbackRole
+}
+
+/**
+ * Keys a record by business role label plus the fallback role. Legacy names stay readable as non-enumerable aliases of
+ * the same entries, so stored names keep resolving while enumeration lists only the business roles and the fallback.
+ */
+function byRole<T>(entries: [string, T][]): Record<string, T> {
+  const record: Record<string, T> = Object.fromEntries(entries)
+  for (const [legacy, label] of Object.entries(legacyRoleAliases)) Object.defineProperty(record, legacy, { value: record[label], enumerable: false })
+  return record
+}
+
+export const roleDomains = byRole<string[]>([...businessRoles.map(role => [role.label, role.domains] as [string, string[]]), [fallbackRole, ['ops', 'cs']]])
+export const roleDefaults = byRole<RoleDefaults>([...businessRoles.map(role => [role.label, role.defaults] as [string, RoleDefaults]), [fallbackRole, { operatingProfile: 'Business Operations', focus: 'Agentic AI' }]])
+
 export function getWorkbenchProjection(role: string): WorkbenchProjection {
-  const domains = roleDomains[role] || roleDomains['Team Member']
+  const resolved = resolveBusinessRole(role)
+  const domains = roleDomains[resolved]
   const views = domains.flatMap(domain => domainViews[domain] || [])
   const primary = domainViews[domains[0]]?.[0]
   return {
     eyebrow: primary ? `${primary.domainLabel} · Role-authorized domains` : 'Role-authorized domains',
     title: primary ? primary.title : 'Assigned work',
-    description: `Views selected from the existing domain Workbench registry for ${role}. Each domain keeps its own operational objects and projections; onboarding controls which are authorized.`,
-    domains,
+    description: `Views selected from the existing domain Workbench registry for ${resolved}. Each domain keeps its own operational objects and projections; onboarding controls which are authorized.`,
+    domains: [...domains],
     views,
   }
 }
