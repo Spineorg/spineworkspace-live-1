@@ -426,8 +426,8 @@ app.post("/webhooks/folder-monitor", async (c) => {
 
 /**
  * Every HubSpot event names its portal and app. Both are read from the event
- * itself. An `appId` in the query string is ignored: the body-only signature
- * scheme accepted for HubSpot does not cover the URL.
+ * itself. An `appId` in the query string is ignored: HubSpot's v1 signature,
+ * which is still accepted, covers only the body, not the URL.
  */
 function hubSpotMappingKeys(event: DeliveryEvent): string[] {
   const portalId = accountId(event.payload.portalId);

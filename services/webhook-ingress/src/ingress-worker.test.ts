@@ -28,7 +28,8 @@ const DEFAULT_MAPPINGS: Record<string, string> = {
   [`hubspot:portal:${BETA_PORTAL}:tenant`]: "tenant-beta",
 };
 
-async function signBody(body: string, secret = SECRET): Promise<string> {
+/** Hex HMAC-SHA256 of the body, as GitHub and Nango sign deliveries. */
+async function signBody(body: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -111,20 +112,81 @@ function hubSpotEvent(
   return { eventId, eventType: "contact.creation", objectId: 42, portalId, ...extra };
 }
 
+async function sha256Hex(source: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hmacBase64(secret: string, source: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(source)));
+  let binary = "";
+  for (const byte of mac) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+const HUBSPOT_URL = "https://ingress.test/webhooks/hubspot";
+
+type HubSpotVersion = "v1" | "v2" | "v3";
+
+/** Signature headers HubSpot would send for a POST, built from the documented source strings. */
+async function hubSpotSignature(
+  version: HubSpotVersion,
+  signed: { url: string; body: string; timestamp?: number; secret?: string }
+): Promise<Record<string, string>> {
+  const secret = signed.secret ?? SECRET;
+  if (version === "v3") {
+    const timestamp = String(signed.timestamp ?? Date.now());
+    return {
+      "x-hubspot-signature-v3": await hmacBase64(secret, `POST${signed.url}${signed.body}${timestamp}`),
+      "x-hubspot-request-timestamp": timestamp,
+    };
+  }
+  const source = version === "v1" ? `${secret}${signed.body}` : `${secret}POST${signed.url}${signed.body}`;
+  return { "x-hubspot-signature": await sha256Hex(source), "x-hubspot-signature-version": version };
+}
+
 async function postHubSpot(
   h: Harness,
   body: string,
-  options: { signature?: string | null; query?: string } = {}
+  options: {
+    query?: string;
+    /** Signature version to send; v3 by default. */
+    version?: HubSpotVersion;
+    /** Replaces the computed signature value; null sends no signature headers. */
+    signature?: string | null;
+    timestamp?: number;
+    /** What the signature covers, when it should differ from the request sent. */
+    signedUrl?: string;
+    signedBody?: string;
+  } = {}
 ) {
-  const signature = options.signature === undefined ? await signBody(body) : options.signature;
+  const url = `${HUBSPOT_URL}${options.query ?? ""}`;
+  const version = options.version ?? "v3";
   const headers: Record<string, string> = { "content-type": "application/json" };
-  if (signature) headers["x-hubspot-signature"] = signature;
+  if (options.signature !== null) {
+    Object.assign(
+      headers,
+      await hubSpotSignature(version, {
+        url: options.signedUrl ?? url,
+        body: options.signedBody ?? body,
+        timestamp: options.timestamp,
+      })
+    );
+    if (options.signature !== undefined) {
+      headers[version === "v3" ? "x-hubspot-signature-v3" : "x-hubspot-signature"] = options.signature;
+    }
+  }
 
-  return app.request(
-    `/webhooks/hubspot${options.query ?? ""}`,
-    { method: "POST", body, headers },
-    h.env
-  );
+  return app.request(url, { method: "POST", body, headers }, h.env);
 }
 
 async function postGitHub(h: Harness, payload: Record<string, unknown>, query = "") {
@@ -557,6 +619,98 @@ describe("webhook-ingress — unauthorized source", () => {
     expect(response.status).toBe(503);
     expect(payload.reason_code).toBe("store_unavailable");
     expect(h.sent).toHaveLength(0);
+  });
+});
+
+describe("webhook-ingress — HubSpot signature versions", () => {
+  const body = JSON.stringify([hubSpotEvent("evt-signed")]);
+
+  it("accepts v1, v2 and v3 signatures as HubSpot sends them", async () => {
+    for (const version of ["v1", "v2", "v3"] as const) {
+      const h = harness();
+
+      const response = await postHubSpot(h, body, { version });
+
+      expect(response.status).toBe(202);
+      expect(h.sent).toHaveLength(1);
+    }
+  });
+
+  it("verifies v3 over the URI with the query-string escapes decoded", async () => {
+    const h = harness();
+    const query = "?tenantId=tenant-alpha&source=crm%3Acontacts%2Clists";
+
+    const decoded = await postHubSpot(h, body, {
+      query,
+      signedUrl: `${HUBSPOT_URL}?tenantId=tenant-alpha&source=crm:contacts,lists`,
+    });
+    const undecoded = await postHubSpot(harness(), body, { query });
+
+    expect(decoded.status).toBe(202);
+    expect(undecoded.status).toBe(401);
+  });
+
+  it("rejects a tampered body under every version", async () => {
+    const tampered = JSON.stringify([hubSpotEvent("evt-signed", BETA_PORTAL)]);
+
+    for (const version of ["v1", "v2", "v3"] as const) {
+      const h = harness();
+
+      const response = await postHubSpot(h, tampered, { version, signedBody: body });
+      const payload = (await response.json()) as Record<string, unknown>;
+
+      expect(response.status).toBe(401);
+      expect(payload.reason_code).toBe("signature_invalid");
+      expect(h.sent).toHaveLength(0);
+    }
+  });
+
+  it("rejects a correctly signed v3 request whose timestamp is more than five minutes old", async () => {
+    const h = harness();
+
+    const response = await postHubSpot(h, body, { timestamp: Date.now() - 6 * 60 * 1000 });
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(401);
+    expect(payload.reason_code).toBe("signature_invalid");
+    expect(String(payload.reason_detail)).toMatch(/outside the accepted window/);
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("does not let a valid v1 signature stand in for a failing v3 signature", async () => {
+    const h = harness();
+    const headers = {
+      "content-type": "application/json",
+      ...(await hubSpotSignature("v1", { url: HUBSPOT_URL, body })),
+      ...(await hubSpotSignature("v3", { url: HUBSPOT_URL, body, secret: "not-the-secret" })),
+    };
+
+    const response = await app.request(HUBSPOT_URL, { method: "POST", body, headers }, h.env);
+
+    expect(response.status).toBe(401);
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("rejects an older signature that does not declare its version", async () => {
+    const h = harness();
+    const { "x-hubspot-signature": signature } = await hubSpotSignature("v1", {
+      url: HUBSPOT_URL,
+      body,
+    });
+
+    const response = await app.request(
+      HUBSPOT_URL,
+      {
+        method: "POST",
+        body,
+        headers: { "content-type": "application/json", "x-hubspot-signature": signature },
+      },
+      h.env
+    );
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(401);
+    expect(payload.reason_code).toBe("signature_missing");
   });
 });
 

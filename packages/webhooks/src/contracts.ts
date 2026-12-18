@@ -201,6 +201,7 @@ export type IngressAuthMode =
   | "hmac_sha256"
   | "stripe_signature"
   | "slack_signature"
+  | "hubspot_signature"
   | "shared_secret"
   | "none";
 
@@ -242,6 +243,27 @@ export interface SlackSignatureAuthDescriptor {
   tolerance_seconds?: number;
 }
 
+/**
+ * HubSpot's request signatures, checked by the version the request carries
+ * (HubSpot developer documentation, "Validating requests"):
+ *
+ * - v3, whenever `X-HubSpot-Signature-v3` is present: base64 HMAC-SHA256, keyed
+ *   with the app's client secret, over method + URI + body +
+ *   `X-HubSpot-Request-Timestamp`. The URI has its fragment dropped and the
+ *   documented percent-escapes decoded in the query string. The timestamp is in
+ *   Unix milliseconds and must fall within the tolerance window.
+ * - Otherwise `X-HubSpot-Signature`, by `X-HubSpot-Signature-Version`:
+ *   v1 is hex SHA-256 of client secret + body; v2 is hex SHA-256 of
+ *   client secret + method + URI + body.
+ */
+export interface HubSpotSignatureAuthDescriptor {
+  mode: "hubspot_signature";
+  /** Binding holding the HubSpot app's client secret. */
+  secret_ref: string;
+  /** Allowed age and clock skew of a v3 timestamp, in seconds. HubSpot documents 300. */
+  tolerance_seconds?: number;
+}
+
 export interface SharedSecretAuthDescriptor {
   mode: "shared_secret";
   secret_ref: string;
@@ -261,6 +283,7 @@ export type IngressAuthDescriptor =
   | HmacAuthDescriptor
   | StripeSignatureAuthDescriptor
   | SlackSignatureAuthDescriptor
+  | HubSpotSignatureAuthDescriptor
   | SharedSecretAuthDescriptor
   | NoAuthDescriptor;
 

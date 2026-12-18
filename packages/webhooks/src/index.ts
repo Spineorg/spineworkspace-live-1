@@ -14,6 +14,7 @@ export type {
   DeliveryStatus,
   HmacAuthDescriptor,
   HmacSignedPayload,
+  HubSpotSignatureAuthDescriptor,
   IngressAuthDescriptor,
   IngressAuthMode,
   IngressCheckpoint,
