@@ -1,5 +1,6 @@
 import type { MembershipSummary } from '../../../../packages/types/src/tenant-authority'
 import { createPostgresWorkspaceMembershipStore, workspaceMembershipRoles, type WorkspaceMembershipRecord, type WorkspaceMembershipStore } from '../../../../packages/database/src/workspace-membership'
+import { createPostgresWorkspaceOwnerBootstrap, type WorkspaceOwnerBootstrap } from '../../../../packages/database/src/workspace-provisioning'
 import type { CurrentMembershipResolver, CurrentMembershipResult } from './current-authority'
 
 const permissionRoles = new Set<string>(workspaceMembershipRoles)
@@ -66,6 +67,34 @@ export function platformMembershipConfiguration(env: NodeJS.ProcessEnv = process
   return { configured: true, url }
 }
 
+export type PlatformMembershipDatabase = {
+  /** The read-only store current membership is resolved from. */
+  memberships: () => WorkspaceMembershipStore
+  /** The first-owner writer used only by onboarding provisioning. */
+  owners: () => WorkspaceOwnerBootstrap
+}
+type PlatformMembershipConnectors = {
+  memberships?: (url: string, env: NodeJS.ProcessEnv) => WorkspaceMembershipStore
+  owners?: (url: string, env: NodeJS.ProcessEnv) => WorkspaceOwnerBootstrap
+}
+
+/**
+ * The Platform PostgreSQL membership tables, or undefined when that database is
+ * not configured. Each connection opens on first use, not at boot.
+ */
+export function openPlatformMembershipDatabase(env: NodeJS.ProcessEnv = process.env, connect: PlatformMembershipConnectors = {}): PlatformMembershipDatabase | undefined {
+  const configuration = platformMembershipConfiguration(env)
+  if (!configuration.configured) return undefined
+  const connectMemberships = connect.memberships ?? createPostgresWorkspaceMembershipStore
+  const connectOwners = connect.owners ?? createPostgresWorkspaceOwnerBootstrap
+  let memberships: WorkspaceMembershipStore | undefined
+  let owners: WorkspaceOwnerBootstrap | undefined
+  return {
+    memberships: () => (memberships ??= connectMemberships(configuration.url, env)),
+    owners: () => (owners ??= connectOwners(configuration.url, env)),
+  }
+}
+
 /**
  * Production current-membership adapter. Returns undefined when the Platform
  * database is not configured, so membership-gated routes stay fail closed (503).
@@ -73,8 +102,6 @@ export function platformMembershipConfiguration(env: NodeJS.ProcessEnv = process
  */
 export function createPlatformMembershipResolver(env: NodeJS.ProcessEnv = process.env,
   connect: (url: string, env: NodeJS.ProcessEnv) => WorkspaceMembershipStore = createPostgresWorkspaceMembershipStore): CurrentMembershipResolver | undefined {
-  const configuration = platformMembershipConfiguration(env)
-  if (!configuration.configured) return undefined
-  let store: WorkspaceMembershipStore | undefined
-  return createCurrentMembershipResolver(() => (store ??= connect(configuration.url, env)))
+  const database = openPlatformMembershipDatabase(env, { memberships: connect })
+  return database && createCurrentMembershipResolver(database.memberships)
 }

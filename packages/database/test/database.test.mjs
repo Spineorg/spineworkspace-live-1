@@ -130,3 +130,15 @@ test('current workspace membership is a constrained, non-destructive PostgreSQL 
   assert(store.includes('rejectUnauthorized: true'))
   assert(!/\b(INSERT|UPDATE|DELETE)\b/.test(store), 'the membership store is read-only')
 })
+
+test('workspace provisioning inserts only a first owner and never rewrites memberships', () => {
+  const writer = readFileSync(resolve(root, 'packages/database/src/workspace-provisioning.ts'), 'utf8')
+  assert.equal(writer.match(/\bINSERT INTO workspace_memberships\b/g)?.length, 1)
+  assert.match(writer, /WHERE NOT EXISTS \(SELECT 1 FROM workspace_memberships WHERE tenant_id = \$8 AND workspace_id = \$9\)\s+ON CONFLICT DO NOTHING/)
+  assert.match(writer, /'owner', \$6, 'active', \$7/)
+  assert(!/\b(UPDATE|DELETE)\b/.test(writer), 'provisioning never updates, reactivates or removes a membership')
+  assert(writer.includes('rejectUnauthorized: true'))
+  const memory = readFileSync(resolve(root, 'packages/database/src/organization-memory.ts'), 'utf8')
+  assert.match(memory, /UPDATE organization_profiles SET [^;]+WHERE tenant_id = \$1 AND workspace_id = \$2 RETURNING id/)
+  assert.match(memory, /INSERT INTO organization_profiles [^;]+ON CONFLICT DO NOTHING RETURNING id/)
+})

@@ -35,6 +35,8 @@ const cloudflareActionSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.enum(["cloudflare.pages.deployment.retry", "cloudflare.pages.deployment.rollback"]), projectName: z.string().trim().min(1).max(120), deploymentId: z.string().trim().min(1).max(160) }),
 ]);
 
+const provisioningErrors = { 400: "BAD_REQUEST", 403: "FORBIDDEN", 409: "CONFLICT", 503: "SERVICE_UNAVAILABLE" } as const;
+
 const modelDelegationSchema = z.object({
   agentId: z.string().trim().min(1).max(120),
   prompt: z.string().trim().min(1).max(8_000),
@@ -143,7 +145,13 @@ export const platformRouter = createRouter({
   identity: createRouter({ configuration: publicQuery.query(() => oneAuthConfiguration()), discovery: publicQuery.query(() => observeOneAuthDiscovery()) }),
   onboarding: createRouter({
     plan: publicQuery.input(onboardingSchema).mutation(({ ctx, input }) => freezeOnboardingPlan(input, ctx.req)),
-    readiness: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).query(async ({ input }) => getOnboardingReadiness(input.planHash)),
-    provision: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).mutation(({ ctx, input }) => provisionOnboarding(input.planHash, ctx.req)),
+    readiness: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).query(async ({ ctx, input }) => getOnboardingReadiness(input.planHash, ctx.onboarding)),
+    // Pre-provisioning states (no identity, profile or scope match, no adapter)
+    // stay results; a refusal from configured provisioning is an HTTP error.
+    provision: publicQuery.input(z.object({ planHash: z.string().startsWith("sha256:") })).mutation(async ({ ctx, input }) => {
+      const result = await provisionOnboarding(input.planHash, ctx.req, ctx.onboarding);
+      if ("status" in result && result.status !== undefined) throw new TRPCError({ code: provisioningErrors[result.status], message: result.reason });
+      return result;
+    }),
   }),
 });
