@@ -6,6 +6,22 @@ import { join } from 'node:path'
 const root = new URL('..', import.meta.url).pathname
 const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
 
+test('the OpenCode host uses the canonical OAuth MCP endpoint without legacy credentials', () => {
+  const adapter = read('config/hosts/host-adapters.json').adapters.find(item => item.id === 'opencode')
+  const connector = read(adapter.host_connector.registry)
+  const client = read('config/capabilities/agent-clients.json').clients.find(item => item.id === 'opencode')
+  const server = read(client.file).mcp.servers[connector.client.server]
+  const canonical = read('config/capabilities/mcp-global.json').servers.find(item => item.id === 'iw-spine')
+  assert.equal(client.file, connector.client.config)
+  assert.equal(client.hostConnector, adapter.host_connector.registry)
+  assert.deepEqual(server, { type: 'remote', url: canonical.endpoint })
+  assert.equal(connector.publicMcpContract.endpoint, server.url)
+  assert.equal(connector.authorization.identityProvider, 'clerk')
+  assert.equal(adapter.auth, 'one-auth-oauth:clerk')
+  assert.deepEqual(adapter.requiredSecretRefs, [])
+  assert.equal(connector.continuity.canonicalWrite, 'not_permitted')
+})
+
 test('application surfaces and registered runtime services exist', () => {
   for (const app of ['marketing', 'platform', 'docs']) assert(existsSync(join(root, `apps/${app}/package.json`)))
   for (const service of ['gateway', 'one-auth', 'marketplace', 'mcp-pool', 'spine-fabric', 'execution', 'mcp-connector', 'payment-gateway']) assert(existsSync(join(root, `services/${service}/src/index.ts`)))
