@@ -112,7 +112,7 @@ Target hostnames, not observed deployments:
 ## 7. Secrets
 
 - Source of truth: **Infisical**, project `iw-providers`, environment `dev` or `prod`.
-- `tools/bind-secrets.mjs` reads the selected environment, composes `apps/platform/.env` and `infra/docker/.env.production`, and writes them with mode `0600`. It never prints values; it prints the count and file names.
+- `tools/bind-secrets.mjs` reads the selected environment and writes one file atomically with mode `0600`: `dev` writes `apps/platform/.env`, and `prod` writes `infra/docker/.env.production` containing only the variables the production Compose file reads, so operator and deployment tokens stay out of it. Values are single-quoted, and values containing a newline, quote or trailing backslash are refused. A run fails if a variable Compose requires is missing. It never prints values; it prints the count and file name.
 - Runtime contract aliases: `ONE_AUTH_*` accepts `CLERK_*`; `DIGITALOCEAN_*` accepts `DO_*`; `GITHUB_TOKEN` accepts `GH_TOKEN`.
 - No secret values in the repository, configs, logs, client bundles or release evidence. Placeholders and references only.
 - The browser holds no provider credentials and no Neon connection string.
