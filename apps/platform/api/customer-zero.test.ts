@@ -105,9 +105,11 @@ describe('Customer Zero agentic operations', () => {
 })
 
 describe('Customer Zero REST boundary', () => {
+  const sameOriginRead = { headers: { 'sec-fetch-site': 'same-origin' } }
+
   it('serves activation, executes governed fixture runs, and exports the acceptance register', async () => {
     const { default: app } = await import('./boot')
-    const activation = await app.request('/api/customer-zero/activation')
+    const activation = await app.request('/api/customer-zero/activation', sameOriginRead)
     expect(activation.status).toBe(200)
     expect((await activation.json() as { handover: { authorizedDomains: number } }).handover.authorizedDomains).toBe(18)
 
@@ -117,13 +119,13 @@ describe('Customer Zero REST boundary', () => {
     expect(runPayload.state).toBe('fixture_completed')
     expect(runPayload.providerDispatched).toBe(false)
 
-    const otherAccount = await app.request('/api/customer-zero/records?accountId=acc-002')
+    const otherAccount = await app.request('/api/customer-zero/records?accountId=acc-002', sameOriginRead)
     expect(otherAccount.status).toBe(200)
     expect((await otherAccount.json() as { total: number }).total).toBeGreaterThan(0)
-    const missingScope = await app.request('/api/customer-zero/records')
+    const missingScope = await app.request('/api/customer-zero/records', sameOriginRead)
     expect(missingScope.status).toBe(400)
 
-    const csv = await app.request('/api/customer-zero/handover.csv')
+    const csv = await app.request('/api/customer-zero/handover.csv', sameOriginRead)
     expect(csv.status).toBe(200)
     expect(csv.headers.get('content-type')).toContain('text/csv')
     expect((await csv.text()).trim().split('\n')).toHaveLength(19)
@@ -157,9 +159,16 @@ describe('Customer Zero REST boundary', () => {
     const mutation = await app.request('/api/customer-zero/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'sync', operationId: 'financial-sync' }) })
     expect(mutation.status).toBe(403)
     expect((await mutation.json() as { reason: string }).reason).toBe('origin_required')
-    const records = await app.request('/api/customer-zero/records')
+    const records = await app.request('/api/customer-zero/records', { headers: { origin: 'http://localhost:3001' } })
     expect(records.status).toBe(400)
     expect((await records.json() as { reason: string }).reason).toBe('account_id_required')
+  })
+
+  it('requires browser context for fixture preview reads', async () => {
+    const { default: app } = await import('./boot')
+    const response = await app.request('/api/customer-zero/activation')
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ reason: 'origin_required' })
   })
 
   it('does not expose the fixture preview in production or Replit deployment mode', async () => {

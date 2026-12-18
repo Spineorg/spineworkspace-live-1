@@ -20,9 +20,11 @@ export const customerZeroRoutes = new Hono()
 
 customerZeroRoutes.use('*', workbenchCors)
 customerZeroRoutes.use('*', async (c, next) => {
-  const origin = c.req.header('origin')
   if (!previewAvailable()) return c.json({ state: 'configuration_required', reason: 'customer_zero_preview_not_enabled', evidence: 'not_observed' }, 503)
-  if (c.req.method === 'POST' && !origin) return c.json({ state: 'origin_required', reason: 'origin_required', evidence: 'not_observed' }, 403)
+  // Same-origin browsers may omit Origin on preview reads and downloads.
+  // Fetch metadata is a browser context signal; the production preview gate remains mandatory.
+  const sameOriginRead = ['GET', 'HEAD'].includes(c.req.method) && c.req.header('sec-fetch-site') === 'same-origin'
+  if (!c.req.header('origin') && !sameOriginRead) return c.json({ state: 'origin_required', reason: 'origin_required', evidence: 'not_observed' }, 403)
   await next()
 })
 
