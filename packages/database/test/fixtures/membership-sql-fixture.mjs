@@ -1,13 +1,13 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 
-// Applies the actual PostgreSQL organization memory and membership migrations
-// to an isolated SQLite database and runs PostgreSQL-placeholder SQL against
-// it. Column types, defaults, casts and index methods are translated. This
-// proves the stores' statements and the migrations' constraints locally; it is
-// not PostgreSQL engine evidence (no READ COMMITTED concurrency) and not a Neon
-// migration run.
-const migrations = ['0000_ambitious_jack_power.sql', '0005_workspace_memberships.sql']
+// Applies the actual PostgreSQL organization memory, membership and onboarding
+// plan migrations to an isolated SQLite database and runs PostgreSQL-placeholder
+// SQL against it. Column types, defaults, casts and index methods are
+// translated. This proves the stores' statements and the migrations'
+// constraints locally; it is not PostgreSQL engine evidence (no READ COMMITTED
+// concurrency) and not a Neon migration run.
+const migrations = ['0000_ambitious_jack_power.sql', '0005_workspace_memberships.sql', '0006_onboarding_plans.sql']
 
 export function openMembershipSqlFixture(filename = ':memory:', { beforeQuery = async () => {} } = {}) {
   const db = new DatabaseSync(filename)
@@ -25,7 +25,7 @@ export function openMembershipSqlFixture(filename = ':memory:', { beforeQuery = 
   async function query(sql, params = []) {
     await beforeQuery(sql, params)
     commands.push({ sql, params: [...params] })
-    const statement = db.prepare(sql.replace(/::jsonb\b/gi, '').replace(/\$(\d+)/g, '?$1'))
+    const statement = db.prepare(sql.replace(/::(?:text|jsonb)\b/gi, '').replace(/\$(\d+)/g, '?$1'))
     if (/^\s*select\b/i.test(sql) || /\breturning\b/i.test(sql)) return statement.all(...params)
     statement.run(...params)
     return []

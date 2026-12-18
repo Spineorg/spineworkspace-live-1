@@ -401,3 +401,20 @@ export const replitWorkspaceMemberships = pgTable('workspace_memberships', {
   roleCheck: check('workspace_membership_role_check', sql`role in ('owner', 'admin', 'manager', 'approver', 'member')`),
   statusCheck: check('workspace_membership_status_check', sql`status in ('active', 'invited', 'suspended', 'revoked')`),
 }))
+
+// Frozen onboarding plans, keyed by plan hash. A plan is stored under the
+// tenant and workspace of the verified One Auth token that froze it; the
+// Platform keeps no tenant or workspace tables, and the organization and
+// workspace names inside `plan` are plan data, never a scope.
+export const replitOnboardingPlans = pgTable('onboarding_plans', {
+  planHash: varchar('plan_hash', { length: 96 }).primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  workspaceId: varchar('workspace_id', { length: 64 }).notNull(),
+  state: varchar('state', { length: 32 }).notNull().default('plan_frozen'),
+  plan: jsonb('plan').notNull(),
+  provisioned: boolean('provisioned').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+}, table => ({
+  scope: index('onboarding_plan_scope').on(table.tenantId, table.workspaceId),
+}))
