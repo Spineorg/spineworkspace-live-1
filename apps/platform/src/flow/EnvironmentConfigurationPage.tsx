@@ -44,6 +44,7 @@ export function EnvironmentConfigurationPage() {
   return <div className="flow-page">
     <PageHeader eyebrow="Operate & Administer · Environment bindings" title="Configuration and deployment bindings" description="Public frontend, runtime, persistence, preview policy, health, and headless API contracts for each environment. Secrets and live deployment state stay outside this view." actions={<Button onClick={() => void configuration.refetch()}><RefreshCw size={14} />Refresh configuration</Button>} />
     <Notice title="Declared configuration is not observed deployment">This registry binds environments to supported configurations. It does not claim that a provider, database, host, payment route, or production deployment is active.</Notice>
+    {configuration.error && <Notice tone="denied" title={configuration.error.data?.code === "UNAUTHORIZED" ? "Sign in required" : configuration.error.data?.code === "FORBIDDEN" ? "Workspace owner or admin required" : "Environment configuration unavailable"}>Environment bindings are shown to a signed-in, active workspace owner or admin. Reason: <code>{configuration.error.message}</code></Notice>}
     <Tabs items={profileLabels ? Object.values(profileLabels) : []} active={profileLabels[profileId]} onChange={value => setProfileId((Object.keys(profileLabels) as ProfileId[]).find(key => profileLabels[key] === value) ?? "development")} />
     <Tabs items={["Overview", "Frontend & Usability", "Deployment & Runtime", "Bindings & Evidence"]} active={section} onChange={setSection} />
 

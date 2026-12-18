@@ -54,6 +54,7 @@ describe('production boot current-membership wiring', () => {
   it('enables a membership-gated route for an active member when the Platform database is configured', async () => {
     const fixture = openMembershipDatabase([
       membershipRow({ membershipId: 'mbr-member', ...scope, principalId: 'user_member', role: 'member' }),
+      membershipRow({ membershipId: 'mbr-admin', ...scope, principalId: 'user_admin', role: 'admin' }),
       membershipRow({ membershipId: 'mbr-suspended', ...scope, principalId: 'user_suspended', role: 'admin', status: 'suspended' }),
     ])
     database.query = fixture.query
@@ -72,6 +73,12 @@ describe('production boot current-membership wiring', () => {
     const suspended = await app.request('/api/workbench?op=bootstrap', { headers: await signedIn('user_suspended') })
     expect(suspended.status).toBe(403)
     expect(await suspended.json()).toMatchObject({ reason: 'current_membership_inactive' })
+
+    // The tRPC context receives the same membership authority from boot.
+    const inventory = '/api/trpc/platform.serviceManagement.inventory'
+    expect((await app.request(inventory, { headers: await signedIn('user_admin') })).status).toBe(200)
+    expect((await app.request(inventory, { headers: await signedIn('user_member') })).status).toBe(403)
+    expect((await app.request(inventory)).status).toBe(401)
     expect(fixture.commands.every(command => command.sql.includes('FROM workspace_memberships'))).toBe(true)
   })
 

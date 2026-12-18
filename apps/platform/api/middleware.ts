@@ -1,7 +1,8 @@
-import { initTRPC } from "@trpc/server";
+import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { log } from "./lib/logger";
+import { resolveCurrentAuthority } from "./services/current-authority";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -28,3 +29,27 @@ const t = initTRPC.context<TrpcContext>().create({
 
 export const createRouter = t.router;
 export const publicQuery = t.procedure;
+
+const authorityErrors = { 401: "UNAUTHORIZED", 403: "FORBIDDEN", 503: "SERVICE_UNAVAILABLE" } as const;
+
+/**
+ * A verified One Auth identity plus an active membership re-read through
+ * ctx.membership on every call. `roles` narrows the permitted membership
+ * permission roles. The error message is the denial code; without a
+ * registered membership authority every call is SERVICE_UNAVAILABLE.
+ */
+function currentMembershipProcedure(roles?: readonly string[]) {
+  return t.procedure.use(async ({ ctx, next }) => {
+    const authority = await resolveCurrentAuthority(ctx.req, ctx.membership);
+    if (!authority.ok) throw new TRPCError({ code: authorityErrors[authority.status], message: authority.code });
+    if (roles && !authority.context.roles.some(role => roles.includes(role))) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "current_role_not_permitted" });
+    }
+    return next({ ctx: { ...ctx, authority } });
+  });
+}
+
+/** Any active member of the requested tenant workspace. */
+export const memberProcedure = currentMembershipProcedure();
+/** An active owner or admin of the requested tenant workspace. */
+export const operatorProcedure = currentMembershipProcedure(["owner", "admin"]);

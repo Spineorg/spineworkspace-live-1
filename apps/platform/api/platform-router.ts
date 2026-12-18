@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { createRouter, publicQuery } from "./middleware";
+import { createRouter, memberProcedure, operatorProcedure, publicQuery } from "./middleware";
 import { evaluateRuntimeBinding } from "../contracts/marketplace-bindings/runtime-binding.mjs";
 import { getCompiledIndex, getCompiledListing, getCompiledProfile, observeGateway, observeOneAuthDiscovery } from "./services/marketplace";
 import { oneAuthConfiguration, resolveOneAuthPrincipal } from "./services/one-auth";
@@ -64,16 +64,17 @@ export const platformRouter = createRouter({
   }),
   marketplace: createRouter({ gateway: publicQuery.query(() => observeGateway()) }),
   schemaRegistry: createRouter({
-    list: publicQuery.input(z.object({ query: z.string().max(120).optional(), domain: z.string().max(80).optional() })).query(({ input }) => listSchemas(input)),
-    versions: publicQuery.input(z.object({ schemaId: z.string().min(1).max(160) })).query(({ input }) => getSchemaVersions(input.schemaId)),
+    list: memberProcedure.input(z.object({ query: z.string().max(120).optional(), domain: z.string().max(80).optional() })).query(({ input }) => listSchemas(input)),
+    versions: memberProcedure.input(z.object({ schemaId: z.string().min(1).max(160) })).query(({ input }) => getSchemaVersions(input.schemaId)),
   }),
+  // Any active member may read the catalog and preview field mappings; KPI previews stay admin-only.
   mappingStudio: createRouter({
-    catalog: publicQuery.query(async ({ ctx }) => {
+    catalog: memberProcedure.query(async ({ ctx }) => {
       ctx.resHeaders.set("Cache-Control", "private, no-store");
       const authority = await resolveKpiMappingAuthority(ctx.req, ctx.membership);
       return { ...mappingCatalog(), canMapKpis: authority.ok };
     }),
-    preview: publicQuery.input(mappingPreviewSchema).mutation(async ({ ctx, input }) => {
+    preview: memberProcedure.input(mappingPreviewSchema).mutation(async ({ ctx, input }) => {
       if (input.kpiId !== undefined) {
         const authority = await resolveKpiMappingAuthority(ctx.req, ctx.membership);
         if (!authority.ok) {
@@ -84,17 +85,23 @@ export const platformRouter = createRouter({
       return mappingPreview(input);
     }),
   }),
+  // Deliberately public: the decision and requirement registers are repository
+  // declarations already published in this public repository. They carry no
+  // tenant data and no observed runtime state, and validation only checks
+  // declared evidence paths.
   architecture: createRouter({
     decisions: publicQuery.query(() => getArchitectureDecisions()),
     requirements: publicQuery.query(() => getRequirements()),
     validate: publicQuery.query(() => ({ decisions: validateRegisterEvidence(), requirements: validateRequirements() })),
   }),
+  // Operator surfaces: estate inventory, live probes and environment bindings
+  // require an active workspace owner or admin.
   environment: createRouter({
-    configuration: publicQuery.input(z.enum(["development", "customer_zero", "external"]).optional()).query(({ input }) => getEnvironmentConfiguration(input)),
+    configuration: operatorProcedure.input(z.enum(["development", "customer_zero", "external"]).optional()).query(({ input }) => getEnvironmentConfiguration(input)),
   }),
   serviceManagement: createRouter({
-    inventory: publicQuery.query(() => getServiceManagementInventory()),
-    probe: publicQuery.input(z.object({ serviceId: z.string().trim().min(1).max(80).optional() })).mutation(({ input }) => probeServices(input.serviceId)),
+    inventory: operatorProcedure.query(() => getServiceManagementInventory()),
+    probe: operatorProcedure.input(z.object({ serviceId: z.string().trim().min(1).max(80).optional() })).mutation(({ input }) => probeServices(input.serviceId)),
   }),
   cloudflare: createRouter({
     inventory: publicQuery.query(({ ctx }) => getCloudflareInventory(ctx.req)),
