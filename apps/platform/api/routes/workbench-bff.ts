@@ -126,7 +126,7 @@ export function createWorkbenchBffRoutes(authorityOptions?: ExecutionAuthorityOp
     try {
       if (op === 'bootstrap') {
         const [projection, bindings, plans] = await Promise.all([
-          getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId),
+          getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId, { principalId: scope.actor }),
           listTenantBindings(scope.tenantId, scope.workspaceId),
           listGovernedPlans(scope.tenantId, scope.workspaceId),
         ])
@@ -150,7 +150,7 @@ export function createWorkbenchBffRoutes(authorityOptions?: ExecutionAuthorityOp
       }
 
       if (op === 'canvas') {
-        const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId)
+        const projection = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId, { principalId: scope.actor })
         return c.json({
           op: 'canvas',
           state: 'observed',

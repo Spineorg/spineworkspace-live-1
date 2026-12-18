@@ -38,6 +38,9 @@ function timestamp(value: string) {
 function validateInput(input: OrganizationMemoryEventInput) {
   if (!isObject(input.payload) || Object.hasOwn(input.payload, provenanceKey) || Object.hasOwn(input, 'eventHash') || Object.hasOwn(input, 'originEventId')) throw new Error('organization_memory_provenance_reserved')
   if (input.approvedPlanHash !== undefined && !digestPattern.test(input.approvedPlanHash)) throw new Error('organization_memory_approved_plan_invalid')
+  // An owner marks personal memory. It is a trimmed principal identifier and only valid on User scope.
+  const owner: unknown = input.payload.ownerPrincipalId
+  if (owner !== undefined && (typeof owner !== 'string' || !owner || owner !== owner.trim() || owner.length > 128 || input.payload.scope !== 'User')) throw new Error('organization_memory_owner_invalid')
 }
 function originId(tenantId: string, workspaceId: string, originKey: string) {
   if (typeof originKey !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/.test(originKey)) throw new Error('organization_memory_origin_invalid')

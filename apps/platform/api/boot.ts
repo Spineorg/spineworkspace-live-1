@@ -19,7 +19,7 @@ import { createWorkbenchBffRoutes, createWorkbenchSessionRoutes } from "./routes
 import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
 import { createMappingStudioRoutes } from "./routes/mapping-studio";
-import { profileToolkitRoutes } from "./routes/profile-toolkit";
+import { createProfileToolkitRoutes } from "./routes/profile-toolkit";
 import { knowledgeReadRoutes } from "./routes/knowledge-read";
 import { repositorySyncRoutes } from "./routes/repository-sync";
 import { createSchemaContextRoutes, type SchemaContextOptions } from "./routes/schema-context";
@@ -150,7 +150,7 @@ app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
 app.route("/api/v1/mapping-studio", createMappingStudioRoutes(options.executionAuthority?.membership));
 app.route("/api/v1", createSchemaContextRoutes(options.schemaContext, options.executionAuthority?.membership));
-app.route("/api/profile-toolkit", profileToolkitRoutes);
+app.route("/api/profile-toolkit", createProfileToolkitRoutes({ membership: options.executionAuthority?.membership }));
 if (options.knowledge) app.route("/", options.knowledge.routes);
 else {
   app.route("/", knowledgeReadRoutes);

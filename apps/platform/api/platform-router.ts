@@ -134,7 +134,11 @@ export const platformRouter = createRouter({
     }),
   }),
   profileToolkit: createRouter({
-    projection: publicQuery.input(z.enum(["personal", "organization"])).query(({ ctx, input }) => getProfileToolkitProjection(ctx.req, input)),
+    // Authority states travel in the result; scope always comes from current membership.
+    projection: publicQuery.input(z.enum(["personal", "organization"])).query(({ ctx, input }) => {
+      ctx.resHeaders.set("Cache-Control", "private, no-store");
+      return getProfileToolkitProjection(ctx.req, input, ctx.membership);
+    }),
   }),
   identity: createRouter({ configuration: publicQuery.query(() => oneAuthConfiguration()), discovery: publicQuery.query(() => observeOneAuthDiscovery()) }),
   onboarding: createRouter({

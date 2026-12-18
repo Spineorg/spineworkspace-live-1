@@ -80,17 +80,32 @@ function buildProjection(profile: Awaited<ReturnType<ReturnType<typeof createOrg
   }
 }
 
-export async function getOrganizationMemoryProjection(tenantId: string, workspaceId: string) {
-  const store = createOrganizationMemoryStore()
-  const [profile, events] = await Promise.all([store.getProfile(tenantId, workspaceId), store.listEvents(tenantId, workspaceId)])
-  return buildProjection(profile, events)
+/** The principal a member-facing projection is built for. */
+export type MemoryViewer = { principalId: string }
+
+/** User-scoped memory is visible only to its owner; an event without an owner is visible to nobody. */
+export function visibleToViewer(viewer: MemoryViewer) {
+  return (event: OrganizationMemoryEvent) => event.payload.scope !== 'User' || event.payload.ownerPrincipalId === viewer.principalId
 }
 
-export async function addOrganizationConnector(tenantId: string, workspaceId: string, input: AddOrganizationConnectorInput) {
+/**
+ * Member-facing routes pass the requesting principal so other members' User
+ * memory is excluded. Without a viewer the projection is the unfiltered
+ * workspace view used internally by server-side services.
+ */
+export async function getOrganizationMemoryProjection(tenantId: string, workspaceId: string, viewer?: MemoryViewer) {
+  const store = createOrganizationMemoryStore()
+  const [profile, events] = await Promise.all([store.getProfile(tenantId, workspaceId), store.listEvents(tenantId, workspaceId)])
+  return buildProjection(profile, viewer ? events.filter(visibleToViewer(viewer)) : events)
+}
+
+export async function addOrganizationConnector(tenantId: string, workspaceId: string, input: AddOrganizationConnectorInput, viewer?: MemoryViewer) {
   const store = createOrganizationMemoryStore()
   await store.getProfile(tenantId, workspaceId)
   const name = input.name.trim()
   if (name.length < 3 || name.length > 120) throw new Error('connection_name_length_invalid')
+  // Personal memory always records the principal that owns it.
+  if (input.scope === 'User' && !viewer?.principalId) throw new Error('user_memory_owner_required')
   const connectionId = `conn_${input.providerId}_${randomUUID().slice(0, 8)}`
   const event = await store.appendEvent(tenantId, workspaceId, {
     eventType: 'connector.proposed',
@@ -99,12 +114,12 @@ export async function addOrganizationConnector(tenantId: string, workspaceId: st
     evidence: 'development_sample',
     correlationId: `corr_${randomUUID()}`,
     planHash: 'sha256:pending-store-assignment',
-    payload: { name, scope: input.scope, state: 'proposed', readback: 'not_observed', dispatched: false },
+    payload: { name, scope: input.scope, state: 'proposed', readback: 'not_observed', dispatched: false, ...(input.scope === 'User' && viewer ? { ownerPrincipalId: viewer.principalId } : {}) },
   })
   const [profile, events] = await Promise.all([store.getProfile(tenantId, workspaceId), store.listEvents(tenantId, workspaceId)])
   return {
     event,
-    projection: buildProjection(profile, events),
+    projection: buildProjection(profile, viewer ? events.filter(visibleToViewer(viewer)) : events),
     approval: { required: true, state: 'pending', planHash: event.planHash },
     execution: { state: 'not_permitted', dispatched: false },
     readback: 'not_observed',
