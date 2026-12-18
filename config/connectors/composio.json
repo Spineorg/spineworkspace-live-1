@@ -1,0 +1,214 @@
+{
+  "version": "spine-composio-adapter.v1",
+  "state": "declared",
+  "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+  "decisionStatus": "proposed",
+  "description": "Composio as one optional connector adapter: how a verified Spine principal and an explicit ConnectionBinding map to a Composio user and connected account, the first read-only test, the flow, revocation and the write gate. Declared only; no Composio project, auth config, connection or key is created or observed by this file.",
+  "role": {
+    "is": "An optional connector adapter: a managed provider reached through the tenant MCP pool.",
+    "isNot": [
+      "Spine identity",
+      "model routing",
+      "the canonical capability registry",
+      "a compute runtime",
+      "a tenant binding or execution authority"
+    ],
+    "coveredByAcceptedDecisions": [
+      "host-first-capability-reuse",
+      "cross-host-capability-federation",
+      "governed-execution-chain"
+    ],
+    "existingDeclaration": "infra/composio/runtime.json"
+  },
+  "accessPath": {
+    "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md",
+    "decisionStatus": "accepted",
+    "rule": "Composio tools reach hosts through the tenant MCP pool and the MCP registry, not through a separate API path. Composio is used only when the host has no connected capability for the request; a native API adapter comes after it.",
+    "registry": "config/mcp/registry.json",
+    "pool": "services/mcp-pool/src/registrations.ts"
+  },
+  "projects": {
+    "rule": "One Composio project per environment, each with its own API key held only as a server-side secret.",
+    "environments": [
+      {
+        "environment": "development",
+        "managedConnectionEnvironment": "development",
+        "apiKey": "COMPOSIO_API_KEY from the development secret store"
+      },
+      {
+        "environment": "staging",
+        "managedConnectionEnvironment": "preview (the code has no staging value; OQ-5)",
+        "apiKey": "COMPOSIO_API_KEY from the staging secret store, which is not declared yet"
+      },
+      {
+        "environment": "production",
+        "managedConnectionEnvironment": "production",
+        "apiKey": "COMPOSIO_API_KEY from the production secret store"
+      }
+    ],
+    "apiKeyScope": "Least privilege: Composio project keys can be scoped to separate session management from tool execution."
+  },
+  "identityMapping": {
+    "inputs": [
+      "verified tenantId",
+      "verified workspaceId",
+      "verified principalId",
+      "an explicit ConnectionBinding id"
+    ],
+    "composioUserId": {
+      "form": "opaque sw1_ followed by 40 hex characters",
+      "derivation": "SHA-256 over [\"sw1\", environment, tenantId, workspaceId, actorId] (services/gateway/src/managed-provider-connections.ts)",
+      "never": [
+        "an email address",
+        "the literal default",
+        "an id supplied by the caller"
+      ],
+      "openQuestion": "OQ-12: the digest is not keyed, so anyone who knows the ids can recompute it."
+    },
+    "connectedAccount": {
+      "rule": "The ConnectionBinding records the exact Composio connected-account id. No account is picked implicitly.",
+      "currentCode": [
+        "services/connector/src/routes/composio-sync.ts uses the newest active account of the derived user",
+        "services/connector/src/lib/composio.ts connectionState treats any active account as authorized",
+        "services/connector/src/lib/composio.ts createConnectLink discards the connected_account_id returned with the link"
+      ],
+      "openQuestion": "OQ-10"
+    },
+    "audit": "Keep a restricted mapping and consent audit: binding id, Composio user id, connected-account id, toolkit, granted scopes, consent time and revocation. No provider OAuth secret is stored.",
+    "bindingHome": {
+      "rule": "The ConnectionBinding lives in Neon (ADR-2026-12-18-02).",
+      "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-02-one-home-per-record.md",
+      "currentCode": "D1 managed_connection_intents is the connection record today (services/connector/src/routes/composio-managed.ts); duplicate D-02."
+    }
+  },
+  "firstTest": {
+    "environment": "development",
+    "toolkit": {
+      "recommended": "hubspot",
+      "decided": false,
+      "reason": "Founder Ops needs CRM coverage, and read scopes are already declared.",
+      "scopes": [
+        "crm.objects.contacts.read",
+        "crm.objects.companies.read"
+      ],
+      "scopeSource": "infra/composio/runtime.json",
+      "alternativesDeclared": [
+        "salesforce",
+        "notion",
+        "google-drive",
+        "zendesk",
+        "slack"
+      ],
+      "openQuestion": "OQ-13"
+    },
+    "writes": "off",
+    "credentialMode": {
+      "proposed": "proxy: Composio executes each provider request and Spine never sees the provider token",
+      "currentCode": "services/connector/src/lib/composio-sync.ts also has a token mode that returns the provider access token to the loader. Composio documents that connected-account responses redact credentials and that reading account state is not a supported way to retrieve tokens.",
+      "openQuestion": "OQ-11"
+    }
+  },
+  "flow": [
+    {
+      "step": 1,
+      "name": "Authenticated install",
+      "detail": "A signed-in member with current membership asks to connect a toolkit for a named workspace.",
+      "existing": "services/gateway/src/managed-provider-connections.ts"
+    },
+    {
+      "step": 2,
+      "name": "Approved Connect Link",
+      "detail": "The connection intent is approved by an authorized member, then a Composio Connect Link is created for the derived user and the toolkit's single enabled auth config.",
+      "existing": "services/connector/src/routes/composio-managed.ts (authorize), services/connector/src/lib/composio.ts (createConnectLink)"
+    },
+    {
+      "step": 3,
+      "name": "Confirm the provider account and scopes",
+      "detail": "After the callback, read the connected account, check that it is the account the link created and that the granted scopes are the minimum requested, and record its exact id on the binding.",
+      "existing": "connection status read only; the exact id is not recorded (OQ-10)"
+    },
+    {
+      "step": 4,
+      "name": "Register the binding in the tenant MCP pool",
+      "detail": "The ConnectionBinding is written to its Neon home and registered in the tenant MCP pool.",
+      "existing": "services/mcp-pool, infra/cloudflare/wrangler.toml TENANT_POOL"
+    },
+    {
+      "step": 5,
+      "name": "Policy-filtered tool discovery",
+      "detail": "Hosts and agents discover the binding's tools through the registry and the pool. Discovery is not eligibility; policy, membership and the binding filter the list.",
+      "existing": "config/mcp/registry.json (discoveryIsNotEligibility)"
+    },
+    {
+      "step": 6,
+      "name": "Invoke the exact allowed tool through the Gateway",
+      "detail": "Only a tool allowed by the binding runs, read-only in the first test, through Composio proxy execution.",
+      "existing": "services/connector/src/lib/composio-sync.ts (proxyExecute)"
+    },
+    {
+      "step": 7,
+      "name": "Normalize and record provenance",
+      "detail": "The result enters the Continuity Bridge, is normalized and keeps the binding, connected account, tool and source revision as provenance.",
+      "existing": "services/pipeline"
+    }
+  ],
+  "consentReuse": "Source consent is reused by authorized hosts where it covers the binding. Independent host authorization is still required (cross-host-capability-federation).",
+  "revocation": {
+    "rule": "Revoking the binding removes its tools from discovery and blocks execution before any call to Composio. Composio-side revocation follows and is recorded.",
+    "existing": [
+      "services/connector/src/lib/composio.ts (revokeConnections)",
+      "sql-migrations/d1/044_managed_connection_revocations.sql"
+    ],
+    "duplicate": "D-02",
+    "providerSideExpiry": "Detected at the next status read. Subscribing to Composio connected-account expiry webhooks is a later option and would need its own signing-secret name; it is not planned."
+  },
+  "writeGate": {
+    "firstTest": "No writes.",
+    "later": [
+      "frozen approval of the exact plan",
+      "idempotent execution",
+      "independent provider readback",
+      "re-ingestion through the Continuity Bridge"
+    ],
+    "coveredBy": [
+      "governed-execution-chain"
+    ]
+  },
+  "settings": {
+    "existing": [
+      {
+        "name": "COMPOSIO_API_KEY",
+        "placement": "server-side secret",
+        "note": "Bound per environment from that environment's Composio project"
+      },
+      {
+        "name": "MANAGED_CONNECTION_ENVIRONMENT",
+        "placement": "server-side setting",
+        "note": "development, preview or production in services/connector"
+      },
+      {
+        "name": "COMPOSIO_BASE_URL",
+        "placement": "server-side setting",
+        "note": "Optional API base override"
+      },
+      {
+        "name": "COMPOSIO_CALLBACK_URL",
+        "placement": "server-side setting",
+        "note": "Return URL after the Connect Link"
+      },
+      {
+        "name": "GATEWAY_CONNECTOR_AUTH_SECRET",
+        "placement": "server-side secret",
+        "note": "Private Gateway-to-Connector hop that guards the Composio broker"
+      }
+    ],
+    "planned": []
+  },
+  "openQuestions": [
+    "OQ-5",
+    "OQ-10",
+    "OQ-11",
+    "OQ-12",
+    "OQ-13"
+  ]
+}

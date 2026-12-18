@@ -37,12 +37,15 @@ describe("architecture decision register", () => {
       expect(decision.evidence.length).toBeGreaterThan(0);
       expect(decision.invariants.length).toBeGreaterThan(0);
     }
-    for (const id of ["cloudflare-first-runtime", "github-release-authority", "data-plane-split"]) {
+    for (const id of ["cloudflare-first-runtime", "traceable-worker-deploys", "in-place-worker-names", "data-plane-split"]) {
       const decision = register.decisions.find(item => item.id === id);
       expect(decision?.status).toBe("accepted");
       expect(["declared", "in_progress", "verified", "blocked"]).toContain(decision?.implementationStatus);
       if (decision?.implementationStatus === "in_progress") expect(decision.pendingEvidence?.length).toBeGreaterThan(0);
     }
+    const previousReleaseAuthority = register.decisions.find(item => item.id === "github-release-authority");
+    expect(previousReleaseAuthority?.status).toBe("superseded");
+    expect(previousReleaseAuthority?.supersededBy).toBe("traceable-worker-deploys");
     for (const id of ["unified-operations-app", "three-application-topology"]) {
       const decision = register.decisions.find(item => item.id === id);
       expect(decision?.status).toBe("superseded");

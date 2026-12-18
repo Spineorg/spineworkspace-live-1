@@ -36,7 +36,8 @@ An accepted decision is binding. A superseded decision keeps its history and a p
 | ID | Decision | Implementation | Pending evidence |
 |---|---|---|---|
 | `cloudflare-first-runtime` | Cloudflare is the primary target runtime for Platform and services | `in_progress` | Workers bindings, health and trace IDs per service; Workers adapters for mcp-connector, execution, marketplace, payment-gateway, mcp-pool, one-auth, spine-fabric; observed deployment |
-| `github-release-authority` | GitHub `Spineorg/spineworkspace-live-1` and GitHub Actions are the only release authority | `verified` | Bitbucket repository archived or retired as a read-only backup |
+| `traceable-worker-deploys` | Worker deploys run locally from pushed commits through `tools/deploy-worker.mjs`, and every version records its commit ([ADR-2026-12-18-04](adr/ADR-2026-12-18-04-traceable-in-place-worker-deploys.md)) | `in_progress` | First Worker deployed and read back with its commit tag; scoped Cloudflare token for the operator; wave release records committed |
+| `in-place-worker-names` | Workers are redeployed in place under their live names; hostnames, Durable Object data and secrets stay put | `in_progress` | Wave 0 config fixes; target configs for the seven predecessor-only Workers; each redeploy read back under its live name |
 | `three-application-topology` | Marketing, Platform and Docs are the three applications; Workbench is portable | `verified` | Docs and Workbench host deployments observed |
 | `data-plane-split` | Neon PostgreSQL is the fortress database; Cloudflare owns operational state | `declared` | Postgres baseline reviewed against MySQL; MySQL marked frozen; Neon migration validated at an exact commit |
 | `continuity-bridge-runtime` | The Continuity Bridge is the Connect & Sync runtime between the MCP edges | `in_progress` | Recovered assets verified as one runtime; inbound, outbound and memory loops observed; end-to-end acceptance recorded |
@@ -46,6 +47,7 @@ An accepted decision is binding. A superseded decision keeps its history and a p
 | ID | Decision | Superseded by |
 |---|---|---|
 | `hybrid-runtime-allocation` | Google Cloud execution and Cloudflare edge remain separate planes | `cloudflare-first-runtime` |
+| `github-release-authority` | GitHub Actions was the sole deployment authority | `traceable-worker-deploys` |
 
 ---
 

@@ -1,5 +1,7 @@
 # Cloudflare deployment
 
+Live Workers are redeployed in place under their live names with `tools/deploy-worker.mjs`. See [docs/WORKER_DEPLOYS.md](../../docs/WORKER_DEPLOYS.md) and ADR-2026-12-18-04. The files in this directory declare the future `spine-platform*` Workers, which no deploy uses yet.
+
 The Wrangler files are declarations, not provisioned infrastructure. Replace the placeholder D1 and KV resource IDs before any deployment. The deploy hook refuses to proceed when placeholders remain and `RUN_CLOUDFLARE_DEPLOY=1`.
 
 ## Provision development resources
