@@ -29,6 +29,8 @@ export function validateSettings(settings) {
   if (settings?.version !== VERSION) errors.push(`version must be ${VERSION}`)
   const authority = settings?.releaseAuthority
   if (!authority || typeof authority.file !== 'string' || typeof authority.field !== 'string') errors.push('releaseAuthority must name { file, field } in repository configuration')
+  const snapshot = settings?.cloudflareAccountSnapshot
+  if (typeof snapshot !== 'string' || !snapshot || isAbsolute(snapshot) || normalize(snapshot).startsWith('..')) errors.push('cloudflareAccountSnapshot must name the account snapshot in the repository')
   if (typeof settings?.remote !== 'string' || !settings.remote) errors.push('remote must be a git remote name')
   if (!Array.isArray(settings?.releaseBranches) || !settings.releaseBranches.length || settings.releaseBranches.some(branch => typeof branch !== 'string' || !branch)) errors.push('releaseBranches must list at least one branch')
   if (!Array.isArray(settings?.productionEnvironments) || !settings.productionEnvironments.length || settings.productionEnvironments.some(env => typeof env !== 'string' || !env)) errors.push('productionEnvironments must list the env block names that hold production Workers')
@@ -52,7 +54,7 @@ export function validateSettings(settings) {
   return errors
 }
 
-// Returns { settings, authority } where authority is the normalised release-authority repository.
+// Resolve the release repository and Cloudflare account from repository configuration.
 export function loadSettings(root) {
   const settings = readJson(root, SETTINGS_PATH)
   const errors = validateSettings(settings)
@@ -61,5 +63,7 @@ export function loadSettings(root) {
   const declared = source?.[settings.releaseAuthority.field]
   const authority = normalizeRepository(declared)
   if (!authority) throw new SettingsError(`${settings.releaseAuthority.file} → ${settings.releaseAuthority.field} must name a repository (found ${JSON.stringify(declared)})`)
-  return { settings, authority }
+  const { accountId } = readJson(root, settings.cloudflareAccountSnapshot)
+  if (!/^[a-f0-9]{32}$/i.test(accountId ?? '')) throw new SettingsError(`${settings.cloudflareAccountSnapshot}: accountId must be a Cloudflare account identifier`)
+  return { settings, authority, accountId }
 }

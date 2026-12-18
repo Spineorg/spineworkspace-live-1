@@ -125,6 +125,7 @@ function parseCommand(argv) {
   }
   if (command === 'rollback' && !flags.help) {
     if (!flags.worker) throw new UsageError('--worker <name> is required')
+    if (!/^[a-z0-9_][a-z0-9-_]*$/.test(flags.worker)) throw new UsageError('--worker must be a Worker name')
     if (Boolean(flags.to) === Boolean(flags.previous)) throw new UsageError('Pass exactly one of --to <version-id> or --previous')
     if (flags.to && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(flags.to)) throw new UsageError('--to must be a Worker version id (UUID)')
   }
@@ -160,6 +161,7 @@ export async function run(options) {
     const loaded = loadSettings(ctx.root)
     ctx.settings = loaded.settings
     ctx.authority = loaded.authority
+    ctx.accountId = loaded.accountId
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error
     ctx.log(`deploy-worker: ${error.message}`)
@@ -233,6 +235,8 @@ async function deployCommand(ctx, flags) {
   if (!credentials.accountId || !credentials.token) {
     if (flags['dry-run']) warnings.push('CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set: live deployment, domains, bindings and migrations were not checked.')
     else check('credentials', false, 'CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set (see docs/WORKER_DEPLOYS.md for the token scopes).')
+  } else if (credentials.accountId !== ctx.accountId) {
+    check('cloudflare-account', false, 'CLOUDFLARE_ACCOUNT_ID does not match the account snapshot configured in infra/deploy/workers.json.')
   } else {
     client = ctx.createCloudflare(credentials)
   }
@@ -666,8 +670,19 @@ async function rollbackCommand(ctx, flags) {
     ctx.log('deploy-worker: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be set.')
     return EXIT.refused
   }
+  if (credentials.accountId !== ctx.accountId) {
+    ctx.log('deploy-worker: CLOUDFLARE_ACCOUNT_ID does not match the account snapshot configured in infra/deploy/workers.json.')
+    return EXIT.refused
+  }
   const client = ctx.createCloudflare(credentials)
-  const deployments = await client.getDeployments(worker)
+  let deployments, version
+  try {
+    deployments = await client.getDeployments(worker)
+    if (deployments?.length && flags.to) version = await client.getVersion(worker, flags.to)
+  } catch (error) {
+    ctx.log(`deploy-worker: cannot verify rollback inputs for ${worker}: ${error.message}`)
+    return EXIT.refused
+  }
   if (!deployments || !deployments.length) {
     ctx.log(`deploy-worker: ${worker} has no deployment on this account.`)
     return EXIT.refused
@@ -675,7 +690,6 @@ async function rollbackCommand(ctx, flags) {
   const current = deploymentVersions(deployments[0])
   let target
   if (flags.to) {
-    const version = await client.getVersion(worker, flags.to)
     if (!version) {
       ctx.log(`deploy-worker: ${worker} has no version ${flags.to}.`)
       return EXIT.refused

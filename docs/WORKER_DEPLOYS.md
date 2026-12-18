@@ -1,5 +1,7 @@
 # Traceable Worker deploys
 
+`CLOUDFLARE_ACCOUNT_ID` must match the Cloudflare estate snapshot referenced by `infra/deploy/workers.json`. A token must also be authorized for that account. Both deploy and rollback refuse a different account before contacting Cloudflare.
+
 `tools/deploy-worker.mjs` redeploys one live Cloudflare Worker from a pushed commit of this repository. It uses the Worker's live name, records the version it replaces, and tags the new version with its commit. It reads the deployment back, probes health when a probe is declared, and rolls back on its own when either check fails. It is the only Cloudflare Worker deploy path, so the `cloudflare` target of `infra/hooks/deploy.sh` delegates to it.
 
 The decisions behind it are in [ADR-2026-12-18-04](canonical/adr/ADR-2026-12-18-04-traceable-in-place-worker-deploys.md):

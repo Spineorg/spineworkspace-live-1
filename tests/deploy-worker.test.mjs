@@ -21,6 +21,7 @@ const OLD = '11111111-1111-4111-8111-111111111111'
 const OLDER = '22222222-2222-4222-8222-222222222222'
 const NEW = '33333333-3333-4333-8333-333333333333'
 const TOKEN = 'cf-token-value-never-printed-0123456789'
+const ACCOUNT = '0123456789abcdef0123456789abcdef'
 
 const toml = text => parseWranglerConfig(text, 'services/demo/wrangler.toml')
 
@@ -424,6 +425,7 @@ function makeRepo({ healthProbe = true, config = DEMO_CONFIG } = {}) {
   const files = {
     'infra/deploy/workers.json': `${JSON.stringify(settings, null, 2)}\n`,
     'config/infrastructure/estate.json': JSON.stringify({ releaseAuthority: 'github:Spineorg/spineworkspace-live-1' }),
+    [settings.cloudflareAccountSnapshot]: JSON.stringify({ accountId: ACCOUNT }),
     'package.json': JSON.stringify({ packageManager: 'pnpm@9.15.9' }),
     'services/demo/wrangler.toml': config,
   }
@@ -537,10 +539,11 @@ async function deploy(world, root, argv, { env = {}, prompt = null } = {}) {
     argv,
     root,
     cwd: root,
-    env: { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: 'acct', CLOUDFLARE_ENV: 'staging', ...env },
+    env: { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_ENV: 'staging', ...env },
     runner: fakeRunner(world, root),
     createCloudflare: credentials => {
-      assert.deepEqual(credentials, { accountId: env.CLOUDFLARE_ACCOUNT_ID ?? 'acct', token: env.CLOUDFLARE_API_TOKEN ?? TOKEN })
+      assert.equal(world.forbidCloudflare, undefined, 'must refuse before making a Cloudflare client')
+      assert.deepEqual(credentials, { accountId: env.CLOUDFLARE_ACCOUNT_ID ?? ACCOUNT, token: env.CLOUDFLARE_API_TOKEN ?? TOKEN })
       return fakeCloudflare(world)
     },
     fetch: async url => {
@@ -561,6 +564,19 @@ async function deploy(world, root, argv, { env = {}, prompt = null } = {}) {
 }
 
 const DEPLOY_ARGS = ['--config', 'services/demo/wrangler.toml', '--env', 'prod', '--message', 'wave 2a redeploy', '--yes']
+
+test('deploy and rollback refuse credentials for an account other than the recorded Cloudflare account', async t => {
+  const root = makeRepo()
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const env = { CLOUDFLARE_ACCOUNT_ID: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }
+  const deployResult = await deploy(makeWorld({ forbidCloudflare: true }), root, DEPLOY_ARGS, { env })
+  const rollbackResult = await deploy(makeWorld({ forbidCloudflare: true }), root, ['rollback', '--worker', 'spineworkspace-demo', '--previous', '--yes'], { env })
+  for (const result of [deployResult, rollbackResult]) {
+    assert.equal(result.code, EXIT.refused)
+    assert.match(result.stderr, /does not match the account snapshot/)
+    assert.deepEqual(result.records, [])
+  }
+})
 
 test('a deploy records the previous version, uploads a tagged version, deploys it, reads it back and probes health', async () => {
   const root = makeRepo()
@@ -699,7 +715,7 @@ test('a failed read-back rolls back automatically and loudly', async () => {
     const client = fakeCloudflare(drifted)
     let reads = 0
     const result = await run({
-      argv: DEPLOY_ARGS, root: rootB, cwd: rootB, env: { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: 'acct' },
+      argv: DEPLOY_ARGS, root: rootB, cwd: rootB, env: { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT },
       runner: (command, args, options) => runner(command, args, options).then(output => output),
       createCloudflare: () => ({
         ...client,
