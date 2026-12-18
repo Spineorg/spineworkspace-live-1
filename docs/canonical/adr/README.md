@@ -34,6 +34,7 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 
 ## Decisions recorded on 2026-12-18
 
+- [One canonical Customer Zero identity](ADR-2026-12-13-05-customer-zero-canonical-identity.md) — recovered proposal; no identity or data migration authorized.
 - [Spine Fabric, One Auth and agent runtime](ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md) — proposed.
 - [One home per record](ADR-2026-12-18-02-one-home-per-record.md) — accepted.
 - [Access through APIs, MCP, the registry, the host and Spine](ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md) — accepted.

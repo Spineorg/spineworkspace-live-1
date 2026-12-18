@@ -10,15 +10,16 @@ export function ArchitectureDecisionsPage() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const decisions = register.data?.decisions ?? [];
+  const acceptedCount = decisions.filter(decision => decision.status === "accepted").length;
   const filtered = decisions.filter(decision => `${decision.id} ${decision.title} ${decision.decision} ${decision.invariants.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
   const selected = decisions.find(decision => decision.id === selectedId) ?? null;
   const missingEvidence = validation.data?.decisions.decisions.flatMap(decision => decision.evidenceValidation).filter(item => !item.exists).length ?? 0;
 
   return <div className="flow-page">
-    <PageHeader eyebrow="Develop & Consume · Architecture authority" title="Architecture decision register" description="Accepted decisions, evidence paths, and invariants remain queryable source data rather than implicit session history." actions={<Button onClick={() => void register.refetch()}><BookOpen size={14} />Refresh register</Button>} />
+    <PageHeader eyebrow="Develop & Consume · Architecture authority" title="Architecture decision register" description="Review accepted, proposed, and superseded decisions and their evidence. Only accepted decisions are binding." actions={<Button onClick={() => void register.refetch()}><BookOpen size={14} />Refresh register</Button>} />
     <Notice title="Declared architecture, not live deployment evidence">This register preserves decisions and their source evidence. It does not claim that a provider, deployment, payment route, or production runtime is active.</Notice>
     <div className="metric-grid">
-      <Metric label="Accepted decisions" value={String(decisions.length)} note="Canonical register" source="Architecture source" />
+      <Metric label="Accepted decisions" value={String(acceptedCount)} note={`${decisions.length} total in the register`} source="Architecture source" />
       <Metric label="Evidence links" value={String(decisions.reduce((total, decision) => total + decision.evidence.length, 0))} note="Repository evidence paths" source="Decision provenance" />
       <Metric label="Hard walls" value="4" note="Memory, truth, privacy, and action" source="Architecture invariants" />
       <Metric label="Public MCP tools" value="29" note="Ratified contract unchanged" source="Public protocol" />
@@ -26,7 +27,7 @@ export function ArchitectureDecisionsPage() {
       <Metric label="Missing evidence paths" value={String(missingEvidence)} note="Computed from repository files" source="Evidence validation" />
     </div>
     <SearchField value={query} onChange={setQuery} placeholder="Filter decisions or invariants" />
-    <Panel title="Accepted decisions" meta={`${filtered.length} of ${decisions.length}`} state="declared">
+    <Panel title="Decisions" meta={`${filtered.length} of ${decisions.length}`} state="declared">
       <DataTable headers={["Decision", "Date", "Status", "Implementation", "Evidence"]} rows={filtered.map(decision => [
         <button className="f-text-link" onClick={() => setSelectedId(decision.id)}>{decision.title}</button>,
         decision.date,
