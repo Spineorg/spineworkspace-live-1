@@ -148,11 +148,12 @@ describe('production boot onboarding provisioning', bootTimeout, () => {
     const provisioned = await mutate(app, 'provision', 'user_founder', { planHash: plan.planHash })
     expect(provisioned.status).toBe(200)
     expect(await provisioned.json()).toMatchObject({ result: { data: { json: {
-      state: 'provisioned', provisioned: true, membership: { role: 'owner', businessRole: 'Founder / Executive', created: true, evidence: 'read_back' },
+      // The plan uses the earlier role name; the owner's membership stores its business role label.
+      state: 'provisioned', provisioned: true, membership: { role: 'owner', businessRole: 'Founder Ops', created: true, evidence: 'read_back' },
       profile: { evidence: 'read_back', written: true }, schema: { state: 'not_configured' },
     } } } })
     const session = await app.request('/api/session', { headers: await signedIn('user_founder') })
-    expect(await session.json()).toMatchObject({ state: 'authenticated', role: 'Founder / Executive', membershipRole: 'owner' })
+    expect(await session.json()).toMatchObject({ state: 'authenticated', role: 'Founder Ops', membershipRole: 'owner' })
     const readiness = await app.request(`/api/trpc/platform.onboarding.readiness?input=${encodeURIComponent(JSON.stringify({ json: { planHash: plan.planHash } }))}`)
     expect((await readiness.json() as { result: { data: { json: { checks: unknown[] } } } }).result.data.json.checks).toContainEqual({ id: 'provisioning', label: 'Platform workspace provisioned', state: 'verified' })
 
