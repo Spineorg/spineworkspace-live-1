@@ -26,8 +26,8 @@ import { createSchemaContextRoutes, type SchemaContextOptions } from "./routes/s
 import { createRateLimit } from "./lib/rate-limit";
 import { workbenchCors } from "./lib/workbench-cors";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
-import { createPlatformMembershipResolver } from "./services/current-membership";
-import type { OnboardingProvisioner } from "./services/onboarding-provisioning";
+import { createCurrentMembershipResolver, openPlatformMembershipDatabase } from "./services/current-membership";
+import { createOnboardingProvisioner, type OnboardingProvisioner } from "./services/onboarding-provisioning";
 import type { KnowledgeRuntime } from "./services/knowledge-runtime";
 export { createKnowledgeRuntime } from "./services/knowledge-runtime";
 export { createPlatformKnowledgeAuthority } from "./services/knowledge-authority";
@@ -191,13 +191,19 @@ return app;
 
 /**
  * Production adapters. Current membership is re-read from the Platform
- * PostgreSQL database on every call when that database is configured; without
- * it, membership-gated routes stay fail closed (503). No production human
+ * PostgreSQL database on every call when that database is configured, and
+ * onboarding may then provision a workspace's first owner into the same
+ * membership store. Without that database, membership-gated routes stay fail
+ * closed (503) and provisioning stays unavailable. No production human
  * approval adapter is registered here, so governed approvals remain 503.
  */
 export function productionPlatformOptions(env: NodeJS.ProcessEnv = process.env): PlatformAppOptions {
-  const membership = createPlatformMembershipResolver(env);
-  return membership ? { executionAuthority: { membership } } : {};
+  const database = openPlatformMembershipDatabase(env);
+  if (!database) return {};
+  return {
+    executionAuthority: { membership: createCurrentMembershipResolver(database.memberships) },
+    onboarding: createOnboardingProvisioner({ memberships: database.memberships, owners: database.owners }),
+  };
 }
 
 const app = createPlatformApp(productionPlatformOptions());

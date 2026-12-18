@@ -2,35 +2,57 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { membershipRow, openMembershipDatabase } from './test-support/membership-database'
 import { startOneAuthFixture, type OneAuthFixture } from './test-support/one-auth-fixture'
 
-// The production default export, with only the PostgreSQL connection of the
-// membership store replaced by the isolated SQLite membership fixture. Boot
-// configuration, the store's SQL, the resolver and route wiring are real. This
-// is not a PostgreSQL connection or Neon evidence.
-const database = vi.hoisted(() => ({
-  query: undefined as undefined | ((sql: string, params: readonly unknown[]) => Promise<Record<string, unknown>[]>),
-  urls: [] as string[],
-}))
+// The production default export, with only the PostgreSQL connections of the
+// membership store and the owner bootstrap writer replaced by the isolated
+// SQLite membership fixture. Boot configuration, the stores' SQL, the resolver,
+// provisioning and route wiring are real. This is not a PostgreSQL connection
+// or Neon evidence.
+const database = vi.hoisted(() => {
+  const fixture = {
+    query: undefined as undefined | ((sql: string, params: readonly unknown[]) => Promise<Record<string, unknown>[]>),
+    urls: [] as string[],
+    run: async (sql: string, params: readonly unknown[]) => {
+      if (!fixture.query) throw new Error('membership_fixture_closed')
+      return fixture.query(sql, params)
+    },
+  }
+  return fixture
+})
 vi.mock('../../../packages/database/src/workspace-membership', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../packages/database/src/workspace-membership')>()
   return {
     ...actual,
     createPostgresWorkspaceMembershipStore: (url: string) => {
       database.urls.push(url)
-      return actual.createSqlWorkspaceMembershipStore(async (sql, params) => {
-        if (!database.query) throw new Error('membership_fixture_closed')
-        return database.query(sql, params)
-      })
+      return actual.createSqlWorkspaceMembershipStore(database.run)
+    },
+  }
+})
+vi.mock('../../../packages/database/src/workspace-provisioning', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../packages/database/src/workspace-provisioning')>()
+  return {
+    ...actual,
+    createPostgresWorkspaceOwnerBootstrap: (url: string) => {
+      database.urls.push(url)
+      return actual.createSqlWorkspaceOwnerBootstrap(database.run)
     },
   }
 })
 
 const scope = { tenantId: 'tenant-alpha', workspaceId: 'workspace-alpha' }
-const environmentKeys = ['DATABASE_URL', 'DEV_DATABASE_URL', 'GOVERNED_EXECUTION_PREVIEW', 'ORGANIZATION_MEMORY_PREVIEW', 'PROFILE_TOOLKIT_PREVIEW', 'REPLIT_DEPLOYMENT'] as const
+const environmentKeys = ['DATABASE_URL', 'DEV_DATABASE_URL', 'GOVERNED_EXECUTION_PREVIEW', 'ORGANIZATION_MEMORY_PREVIEW', 'ORGANIZATION_MEMORY_PERSISTENCE', 'PROFILE_TOOLKIT_PREVIEW', 'REPLIT_DEPLOYMENT'] as const
 const original = Object.fromEntries(environmentKeys.map(key => [key, process.env[key]]))
 let issuer: OneAuthFixture
 let restoreIssuer: () => void
 
-beforeAll(async () => { issuer = await startOneAuthFixture(); restoreIssuer = issuer.configure() })
+// Each test re-imports the whole application so the default export reads its
+// environment; warm the module graph once and allow for a cold, loaded runner.
+const bootTimeout = { timeout: 30_000 }
+beforeAll(async () => {
+  issuer = await startOneAuthFixture()
+  restoreIssuer = issuer.configure()
+  await import('./boot')
+}, 60_000)
 afterAll(async () => { restoreIssuer(); await issuer.close() })
 afterEach(() => {
   database.query = undefined
@@ -50,7 +72,7 @@ async function productionApp(environment: Partial<Record<typeof environmentKeys[
 const signedIn = async (principalId: string) => ({ authorization: `Bearer ${await issuer.token({ principalId, ...scope })}` })
 const membershipCheck = async (response: Response) => ((await response.json()) as { checks: { id: string; state: string }[] }).checks.find(check => check.id === 'current_membership')
 
-describe('production boot current-membership wiring', () => {
+describe('production boot current-membership wiring', bootTimeout, () => {
   it('enables a membership-gated route for an active member when the Platform database is configured', async () => {
     const fixture = openMembershipDatabase([
       membershipRow({ membershipId: 'mbr-member', ...scope, principalId: 'user_member', role: 'member' }),
@@ -102,6 +124,50 @@ describe('production boot current-membership wiring', () => {
     const memory = await app.request('/api/organization-memory/projection', { headers: await signedIn('user_member') })
     expect(memory.status).toBe(503)
     expect(await memory.json()).toMatchObject({ reason: 'current_membership_authority_unconfigured' })
+    expect(database.urls).toEqual([])
+  })
+})
+
+describe('production boot onboarding provisioning', bootTimeout, () => {
+  const onboardingInput = {
+    organization: 'Alpha', businessModel: 'product', industry: 'Technology', role: 'Founder / Executive', workspace: 'Alpha', environment: 'Development',
+    operatingProfile: 'Business Operations', focus: 'Executive & Strategy', requestedProfile: 'development',
+    objectives: [{ id: 'grr', label: 'Gross revenue retention', target: '95%' }], applications: ['Salesforce'], entryIntent: 'platform',
+  }
+  const mutate = async (app: Awaited<ReturnType<typeof productionApp>>, procedure: string, principalId: string, json: unknown) =>
+    app.request(`/api/trpc/platform.onboarding.${procedure}`, { method: 'POST', headers: { ...(await signedIn(principalId)), 'content-type': 'application/json' }, body: JSON.stringify({ json }) })
+
+  it('provisions the first owner through the default export when the Platform database is configured', async () => {
+    database.query = openMembershipDatabase().query
+    const app = await productionApp({ DATABASE_URL: 'postgresql://membership-fixture.invalid/platform', ORGANIZATION_MEMORY_PERSISTENCE: 'memory' })
+    const planResponse = await mutate(app, 'plan', 'user_founder', onboardingInput)
+    expect(planResponse.status).toBe(200)
+    const plan = (await planResponse.json() as { result: { data: { json: { planHash: string } } } }).result.data.json
+    expect(plan).toMatchObject({ ...scope, runtimeProfileVerified: true })
+
+    const provisioned = await mutate(app, 'provision', 'user_founder', { planHash: plan.planHash })
+    expect(provisioned.status).toBe(200)
+    expect(await provisioned.json()).toMatchObject({ result: { data: { json: {
+      state: 'provisioned', provisioned: true, membership: { role: 'owner', businessRole: 'Founder / Executive', created: true, evidence: 'read_back' },
+      profile: { evidence: 'read_back', written: true }, schema: { state: 'not_configured' },
+    } } } })
+    const session = await app.request('/api/session', { headers: await signedIn('user_founder') })
+    expect(await session.json()).toMatchObject({ state: 'authenticated', role: 'Founder / Executive', membershipRole: 'owner' })
+    const readiness = await app.request(`/api/trpc/platform.onboarding.readiness?input=${encodeURIComponent(JSON.stringify({ json: { planHash: plan.planHash } }))}`)
+    expect((await readiness.json() as { result: { data: { json: { checks: unknown[] } } } }).result.data.json.checks).toContainEqual({ id: 'provisioning', label: 'Platform workspace provisioned', state: 'verified' })
+
+    const refused = await mutate(app, 'provision', 'user_second', { planHash: plan.planHash })
+    expect(refused.status).toBe(403)
+    expect(JSON.stringify(await refused.json())).toContain('workspace_already_provisioned')
+    expect(new Set(database.urls)).toEqual(new Set(['postgresql://membership-fixture.invalid/platform']))
+  })
+
+  it('keeps provisioning unavailable through the default export without the Platform database', async () => {
+    const app = await productionApp({ ORGANIZATION_MEMORY_PERSISTENCE: 'memory' })
+    const plan = (await (await mutate(app, 'plan', 'user_founder', onboardingInput)).json() as { result: { data: { json: { planHash: string } } } }).result.data.json
+    const response = await mutate(app, 'provision', 'user_founder', { planHash: plan.planHash })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ result: { data: { json: { state: 'unavailable', provisioned: false, reason: 'onboarding_execution_authority_unconfigured' } } } })
     expect(database.urls).toEqual([])
   })
 })
