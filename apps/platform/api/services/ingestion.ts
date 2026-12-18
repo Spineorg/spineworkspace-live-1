@@ -103,7 +103,7 @@ export async function storeUserContext(input: { title: string; body: string; act
     evidence: 'development_sample',
     correlationId: `corr_user_${input.actor}`,
     planHash: `sha256:${input.title}`,
-    payload: { name: input.title.trim(), scope: 'User', state: 'pending_governed_review', readback: 'not_observed', dispatched: false },
+    payload: { name: input.title.trim(), scope: 'User', ownerPrincipalId: input.actor, state: 'pending_governed_review', readback: 'not_observed', dispatched: false },
   })
   return getOrganizationMemoryProjection(input.tenantId, input.workspaceId)
 }

@@ -54,6 +54,17 @@ describe('host ingestion and normalization', () => {
   })
 })
 
+describe('personal context ownership', () => {
+  it('shows stored personal context only to the member who stored it', async () => {
+    const { getOrganizationMemoryProjection } = await import('./services/organization-memory')
+    await storeUserContext({ ...scope, title: 'Private renewal notes', body: 'Only the author should see these notes.', actor: 'member-a' })
+    const own = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId, { principalId: 'member-a' })
+    const colleague = await getOrganizationMemoryProjection(scope.tenantId, scope.workspaceId, { principalId: 'member-b' })
+    expect(own.recentEvents.some(event => event.payload.name === 'Private renewal notes' && event.payload.ownerPrincipalId === 'member-a')).toBe(true)
+    expect(colleague.recentEvents.some(event => event.payload.name === 'Private renewal notes')).toBe(false)
+  })
+})
+
 describe('Twin interaction contracts', () => {
   it('stores user context for governed review, orients, and assigns a governed objective', async () => {
     const stored = await storeUserContext({ ...scope, title: 'Executive sponsor review', body: 'Review renewal risk and prepare the sponsor review.', actor: 'preview-user' })
