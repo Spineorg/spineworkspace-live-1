@@ -44,13 +44,33 @@ describe('Profile Toolkit projections', () => {
   it('keeps User memory separate from organization and Workspace books', async () => {
     await createOrganizationMemoryStore().appendEvent('tenant-development', 'workspace-development', {
       eventType: 'connector.readback', providerId: 'github', connectionId: 'kimi:github', evidence: 'observed', correlationId: 'corr_personal_book', planHash: `sha256:${'b'.repeat(64)}`,
-      payload: { name: 'Personal architecture note', scope: 'User', state: 'pending_governed_review', readback: 'matched', dispatched: false, body: 'Personal only', sourceRevision: 'rev-personal', evidenceRefs: ['fixture://personal-book'], host: 'kimi' },
+      payload: { name: 'Personal architecture note', scope: 'User', state: 'pending_governed_review', readback: 'matched', dispatched: false, body: 'Personal only', sourceRevision: 'rev-personal', evidenceRefs: ['fixture://personal-book'], host: 'kimi', ownerPrincipalId: 'preview-user' },
     })
     const personal = await getProfileToolkitProjection(new Request('http://localhost/api/profile-toolkit/personal'), 'personal')
     expect('books' in personal && personal.books).toHaveLength(1)
     expect('books' in personal && personal.books[0]).toMatchObject({ scope: 'User', body: 'Personal only', host: 'kimi', sourceRevision: 'rev-personal' })
     const organization = await getProfileToolkitProjection(new Request('http://localhost/api/profile-toolkit/organization'), 'organization')
     expect('books' in organization && organization.books.every(book => book.scope !== 'User')).toBe(true)
+  })
+
+  it('excludes User events without an owner and User events owned by another principal', async () => {
+    const store = createOrganizationMemoryStore()
+    const personalEvent = (name: string, ownerPrincipalId?: string) => store.appendEvent('tenant-development', 'workspace-development', {
+      eventType: 'connector.proposed', providerId: 'notion', connectionId: `conn_${name}`, evidence: 'development_sample', correlationId: `corr_${name}`, planHash: `sha256:${'c'.repeat(64)}`,
+      payload: { name, scope: 'User', state: 'proposed', readback: 'not_observed', dispatched: false, ...(ownerPrincipalId ? { ownerPrincipalId } : {}) },
+    })
+    await personalEvent('Ownerless legacy note')
+    await personalEvent('Another member note', 'another-member')
+    const personal = await getProfileToolkitProjection(new Request('http://localhost/api/profile-toolkit/personal'), 'personal')
+    expect(personal.state).toBe('empty')
+    expect('books' in personal && personal.books).toEqual([])
+  })
+
+  it('rejects an owner on shared memory events', async () => {
+    await expect(createOrganizationMemoryStore().appendEvent('tenant-development', 'workspace-development', {
+      eventType: 'connector.proposed', providerId: 'notion', connectionId: 'conn_shared_owner', evidence: 'development_sample', correlationId: 'corr_shared_owner', planHash: `sha256:${'d'.repeat(64)}`,
+      payload: { name: 'Shared note', scope: 'Workspace', state: 'proposed', readback: 'not_observed', dispatched: false, ownerPrincipalId: 'preview-user' },
+    })).rejects.toThrow('organization_memory_owner_invalid')
   })
 
   it('returns an honest empty personal projection when no User events exist', async () => {

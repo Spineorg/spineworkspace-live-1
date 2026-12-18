@@ -19,13 +19,14 @@ import { createWorkbenchBffRoutes, createWorkbenchSessionRoutes } from "./routes
 import { billingRoutes } from "./routes/billing";
 import { customerZeroRoutes } from "./routes/customer-zero";
 import { createMappingStudioRoutes } from "./routes/mapping-studio";
-import { profileToolkitRoutes } from "./routes/profile-toolkit";
+import { createProfileToolkitRoutes } from "./routes/profile-toolkit";
 import { knowledgeReadRoutes } from "./routes/knowledge-read";
 import { repositorySyncRoutes } from "./routes/repository-sync";
 import { createSchemaContextRoutes, type SchemaContextOptions } from "./routes/schema-context";
 import { createRateLimit } from "./lib/rate-limit";
 import { workbenchCors } from "./lib/workbench-cors";
 import { observePlatformLiveness, observePlatformReadiness } from "./services/environment-configuration";
+import { createPlatformMembershipResolver } from "./services/current-membership";
 import type { KnowledgeRuntime } from "./services/knowledge-runtime";
 export { createKnowledgeRuntime } from "./services/knowledge-runtime";
 export { createPlatformKnowledgeAuthority } from "./services/knowledge-authority";
@@ -149,7 +150,7 @@ app.route("/api/billing", billingRoutes);
 app.route("/api/customer-zero", customerZeroRoutes);
 app.route("/api/v1/mapping-studio", createMappingStudioRoutes(options.executionAuthority?.membership));
 app.route("/api/v1", createSchemaContextRoutes(options.schemaContext, options.executionAuthority?.membership));
-app.route("/api/profile-toolkit", profileToolkitRoutes);
+app.route("/api/profile-toolkit", createProfileToolkitRoutes({ membership: options.executionAuthority?.membership }));
 if (options.knowledge) app.route("/", options.knowledge.routes);
 else {
   app.route("/", knowledgeReadRoutes);
@@ -184,7 +185,18 @@ app.onError((err, c) => {
 return app;
 }
 
-const app = createPlatformApp();
+/**
+ * Production adapters. Current membership is re-read from the Platform
+ * PostgreSQL database on every call when that database is configured; without
+ * it, membership-gated routes stay fail closed (503). No production human
+ * approval adapter is registered here, so governed approvals remain 503.
+ */
+export function productionPlatformOptions(env: NodeJS.ProcessEnv = process.env): PlatformAppOptions {
+  const membership = createPlatformMembershipResolver(env);
+  return membership ? { executionAuthority: { membership } } : {};
+}
+
+const app = createPlatformApp(productionPlatformOptions());
 export default app;
 
 if (env.isProduction && process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

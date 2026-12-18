@@ -47,7 +47,7 @@
       ],
       "implementationStatus": "in_progress",
       "pendingEvidence": [
-        "Bind production current membership, the tenant-owned primary-workspace resolver and Schema AI, then verify organization provisioning and member readback",
+        "Deploy the database-backed current membership resolver that the production boot now registers when the Platform PostgreSQL database is configured (built and tested locally, not observed), bind the tenant-owned primary-workspace resolver and Schema AI, then verify organization provisioning and member readback",
         "Observe the organization's current schema from multiple authorized workspaces after deploying the recovered route",
         "Observe CRM and billing coverage activating eligible KPIs from canonical revisions"
       ],
@@ -86,7 +86,9 @@
         "docs/canonical/adr/ADR-2026-12-17-01-admin-only-kpi-mapping.md",
         "apps/platform/src/flow/MappingStudioPage.tsx",
         "apps/platform/api/services/mapping-studio.ts",
-        "apps/platform/api/mapping-studio.test.ts"
+        "apps/platform/api/mapping-studio.test.ts",
+        "apps/platform/api/services/current-membership.ts",
+        "apps/platform/api/current-membership.test.ts"
       ],
       "invariants": [
         "Current admin authority is checked on REST and tRPC KPI previews",
@@ -95,7 +97,7 @@
       ],
       "implementationStatus": "in_progress",
       "pendingEvidence": [
-        "Verify admin and member behavior against deployed current membership",
+        "Apply the workspace_memberships migration to the Neon Platform database, provision admin and member memberships, and verify admin and member behavior against the deployed database-backed membership resolver (built and tested locally against SQLite only)",
         "Apply the same gate to governed canonical KPI mapping publication when available"
       ],
       "requirementIds": [
@@ -212,12 +214,20 @@
       "evidence": [
         "services/continuity",
         "packages/context-contracts",
-        "services/knowledge"
+        "services/knowledge",
+        "apps/platform/api/services/profile-toolkit.ts",
+        "apps/platform/api/personal-memory-isolation.test.ts"
       ],
       "invariants": [
         "Privacy by default",
         "Zero automatic promotion from AI output",
         "Every promoted fact has provenance"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Verify owner-scoped personal memory between two members of one workspace against the deployed Platform and Neon database (built and tested locally only)",
+        "Record the owner on every User-scoped memory writer; the Platform ingestion user-context writer still omits it, so those events are excluded from every personal view",
+        "Governed promotion enters scoped memory and is assembled later"
       ],
       "requirementIds": [
         "REQ-004"
@@ -233,7 +243,8 @@
         "contracts/service-management.ts",
         "config/infrastructure/estate.json",
         "apps/platform/src/flow/ServiceManagementPage.tsx",
-        "apps/platform/api/service-management.test.ts"
+        "apps/platform/api/service-management.test.ts",
+        "apps/platform/api/platform-operations-authority.test.ts"
       ],
       "invariants": [
         "Declared is not healthy",
@@ -243,7 +254,7 @@
       "implementationStatus": "in_progress",
       "pendingEvidence": [
         "Observe configured runner and service health through the Platform preview",
-        "Verify operator authorization and independent API readback for service observations"
+        "Verify operator authorization against deployed current membership (the owner or admin gate on inventory, probes and environment configuration is built and tested locally only) and independent API readback for service observations"
       ],
       "requirementIds": [
         "REQ-007",

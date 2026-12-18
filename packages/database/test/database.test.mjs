@@ -113,3 +113,20 @@ test('fabric persistent adapter is read-only, scoped, and verifies production TL
   assert(adapter.includes('workspace_id ='))
   assert(adapter.includes('publicArtifactUri'))
 })
+
+const membershipMigration = readFileSync(resolve(root, 'packages/database/migrations/replit/0005_workspace_memberships.sql'), 'utf8')
+
+test('current workspace membership is a constrained, non-destructive PostgreSQL migration', () => {
+  const journal = JSON.parse(readFileSync(resolve(root, 'packages/database/migrations/replit/meta/_journal.json'), 'utf8'))
+  assert(journal.entries.some(entry => entry.tag === '0005_workspace_memberships'))
+  assert(membershipMigration.includes('CREATE TABLE "workspace_memberships"'))
+  for (const column of ['tenant_id', 'workspace_id', 'principal_id', 'role', 'business_role', 'status', 'policy_version']) assert(membershipMigration.includes(`"${column}"`), `${column} is missing`)
+  assert.match(membershipMigration, /"business_role" varchar\(96\),/)
+  assert.match(membershipMigration, /CREATE UNIQUE INDEX "workspace_membership_scope_principal_unique" ON "workspace_memberships" USING btree \("tenant_id","workspace_id","principal_id"\)/)
+  assert.match(membershipMigration, /CHECK \(role in \('owner', 'admin', 'manager', 'approver', 'member'\)\)/)
+  assert.match(membershipMigration, /CHECK \(status in \('active', 'invited', 'suspended', 'revoked'\)\)/)
+  assert(!/DROP TABLE|TRUNCATE TABLE|DELETE FROM|INSERT INTO/i.test(membershipMigration), 'membership migration must not seed or destroy memberships')
+  const store = readFileSync(resolve(root, 'packages/database/src/workspace-membership.ts'), 'utf8')
+  assert(store.includes('rejectUnauthorized: true'))
+  assert(!/\b(INSERT|UPDATE|DELETE)\b/.test(store), 'the membership store is read-only')
+})
