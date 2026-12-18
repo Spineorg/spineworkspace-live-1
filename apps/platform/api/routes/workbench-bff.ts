@@ -53,6 +53,15 @@ const decideBodySchema = z.object({
 
 const postBodySchema = z.discriminatedUnion('op', [askBodySchema, proposeBodySchema, decideBodySchema])
 
+const leastPrivilegedRole = 'Team Member'
+
+/** The member's stored business role selects Workbench domains. An absent or
+ * unknown business role gets the least-privileged projection, never Founder. */
+function workbenchRole(scope: { businessRole?: string | null }) {
+  const businessRole = scope.businessRole
+  return typeof businessRole === 'string' && Object.hasOwn(roleDomains, businessRole) ? businessRole : leastPrivilegedRole
+}
+
 function authFailure(c: Context, error: { error: string; status?: 401 | 403 | 503 }) {
   const status = error.status ?? (error.error === 'one_auth_not_configured' ? 503 : 401)
   const state = status === 503 ? 'configuration_required' : status === 403 ? 'forbidden' : 'authentication_required'
@@ -89,7 +98,7 @@ export function createWorkbenchSessionRoutes(authorityOptions?: ExecutionAuthori
       }
       return c.json({ state: 'signed_out', authenticated: false })
     }
-    const role = 'Founder / Executive'
+    const role = workbenchRole(scope)
     return c.json({
       state: 'authenticated',
       authenticated: true,
@@ -97,7 +106,8 @@ export function createWorkbenchSessionRoutes(authorityOptions?: ExecutionAuthori
       workspaceId: scope.workspaceId,
       actor: scope.actor,
       role,
-      permittedDomains: roleDomains[role] ?? roleDomains['Team Member'],
+      membershipRole: scope.role ?? null,
+      permittedDomains: roleDomains[role],
     })
   })
 
@@ -120,13 +130,14 @@ export function createWorkbenchBffRoutes(authorityOptions?: ExecutionAuthorityOp
           listTenantBindings(scope.tenantId, scope.workspaceId),
           listGovernedPlans(scope.tenantId, scope.workspaceId),
         ])
-        const role = 'Founder / Executive'
+        const role = workbenchRole(scope)
         return c.json({
           op: 'bootstrap',
           state: 'observed',
           scope: { tenantId: scope.tenantId, workspaceId: scope.workspaceId, actor: scope.actor },
           role,
-          permittedDomains: roleDomains[role] ?? roleDomains['Team Member'],
+          membershipRole: scope.role ?? null,
+          permittedDomains: roleDomains[role],
           organization: projection.profile,
           revision: projection.revision,
           lastEventHash: projection.recentEvents[0]?.planHash ?? null,
