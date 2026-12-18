@@ -1,0 +1,575 @@
+{
+  "version": "spine-clerk-configuration.v1",
+  "state": "declared",
+  "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+  "decisionStatus": "proposed",
+  "description": "What must be configured in Clerk for authentication and authorization, per environment, with setting and secret names only and where each belongs. Declared only; no Clerk instance, domain, role, webhook or key is created or observed by this file.",
+  "coveredByAcceptedDecisions": [
+    "cloudflare-first-runtime",
+    "marketing-platform-workspace-journey",
+    "admin-only-kpi-mapping",
+    "governed-execution-chain",
+    "four-hard-walls",
+    "host-first-capability-reuse",
+    "canonical-business-roles"
+  ],
+  "identityProvider": {
+    "provider": "clerk",
+    "role": "One Auth issuer (ADR-2026-12-13-01 decision 5)",
+    "authorityRule": "Clerk authenticates. Current authorization is read from Neon workspace_memberships on every governed or sensitive call (apps/platform/api/services/current-membership.ts); a Clerk role or claim alone never authorizes a write."
+  },
+  "existingOneAuthContract": {
+    "frontend": [
+      {
+        "name": "VITE_CLERK_PUBLISHABLE_KEY",
+        "placement": "frontend configuration",
+        "purpose": "Clerk publishable key for Platform, Workspace and Service Management builds",
+        "aliases": [
+          "CLERK_PUBLISHABLE_KEY"
+        ],
+        "validatedBy": "tools/bind-secrets.mjs (must start with pk_test_ or pk_live_)"
+      },
+      {
+        "name": "CLERK_FRONTEND_HOST",
+        "placement": "frontend build and hosting configuration",
+        "purpose": "Clerk Frontend API host allowed by the content security policy",
+        "usedBy": [
+          "contracts/clerk-policy.mjs",
+          "infra/docker/workbench-headers.mjs"
+        ]
+      },
+      {
+        "name": "VITE_PLATFORM_API_URL",
+        "placement": "frontend configuration",
+        "purpose": "Platform API origin the Workspace build calls with its session token"
+      }
+    ],
+    "serverSide": [
+      {
+        "name": "ONE_AUTH_ISSUER",
+        "placement": "server-side setting",
+        "purpose": "Expected iss: the Clerk Frontend API URL of the environment's instance",
+        "aliases": [
+          "CLERK_ISSUER"
+        ]
+      },
+      {
+        "name": "ONE_AUTH_AUDIENCE",
+        "placement": "server-side setting",
+        "purpose": "Expected aud set by the spine-runtime JWT template",
+        "aliases": [],
+        "defaultInRepository": "spine-runtime"
+      },
+      {
+        "name": "ONE_AUTH_JWKS_URL",
+        "placement": "server-side setting",
+        "purpose": "JWKS used to verify the token signature",
+        "aliases": [
+          "CLERK_JWKS_URL"
+        ]
+      },
+      {
+        "name": "CLERK_SECRET_KEY",
+        "placement": "server-side secret",
+        "purpose": "Clerk Backend API calls, for example reading the current membership during webhook reconciliation",
+        "referencedIn": "packages/config/src/env.ts"
+      },
+      {
+        "name": "WORKBENCH_ORIGINS",
+        "placement": "server-side setting",
+        "purpose": "Origins allowed to call the Platform from a deployed Workspace build",
+        "usedBy": "apps/platform/api/lib/workbench-cors.ts"
+      },
+      {
+        "name": "DATABASE_URL",
+        "placement": "server-side secret",
+        "purpose": "Neon PostgreSQL holding workspace_memberships, the home of current membership"
+      }
+    ],
+    "jwtTemplate": {
+      "name": "spine-runtime",
+      "claims": [
+        "runtime_profile",
+        "tenant_id",
+        "workspace_id",
+        "profile_verified"
+      ],
+      "requestedBy": [
+        "apps/platform/src/providers/auth.tsx",
+        "packages/workbench-ui/src/auth.tsx",
+        "apps/service-management/src/main.tsx"
+      ],
+      "verifiedBy": "apps/platform/api/services/one-auth.ts",
+      "documentedIn": "replit.md"
+    }
+  },
+  "plannedSettings": [
+    {
+      "name": "CLERK_WEBHOOK_SIGNING_SECRET",
+      "kind": "secret",
+      "placement": "server-side secret",
+      "purpose": "Verifies Clerk webhooks; the name Clerk's verifyWebhook() reads by default",
+      "status": "planned",
+      "note": "apps/docs/platform/INTEGRATION_REMOVAL_PLAN.mdx mentions CLERK_WEBHOOK_SECRET instead (OQ-24)."
+    },
+    {
+      "name": "ONE_AUTH_AUTHORIZED_PARTIES",
+      "kind": "setting",
+      "placement": "server-side setting",
+      "purpose": "Comma-separated origins accepted in the azp claim; extends the existing ONE_AUTH_* contract",
+      "status": "planned",
+      "note": "Whether it is derived from WORKBENCH_ORIGINS plus the Platform origin is not decided."
+    }
+  ],
+  "environments": [
+    {
+      "id": "development",
+      "clerkInstance": "The development instance of the Spine Clerk application",
+      "trustedOrigins": [
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://localhost:3002",
+        "http://localhost:3100",
+        "the active Replit preview host"
+      ],
+      "frontendDomains": {
+        "clerkFrontendApi": "the development instance Frontend API URL (Clerk-hosted)",
+        "applications": [
+          "Platform",
+          "Workspace",
+          "Service Management"
+        ]
+      },
+      "redirects": {
+        "rule": "Approved redirect and sign-out URLs are limited to the trusted origins of this environment. Marketing does not authenticate and needs no redirect.",
+        "current": [
+          "apps/platform/src/providers/auth.tsx signs out to the Platform origin #/welcome",
+          "packages/workbench-ui/src/auth.tsx signs out to the current Workspace URL"
+        ]
+      },
+      "credentials": {
+        "frontend": [
+          "VITE_CLERK_PUBLISHABLE_KEY",
+          "CLERK_FRONTEND_HOST",
+          "VITE_PLATFORM_API_URL"
+        ],
+        "serverSide": [
+          "ONE_AUTH_ISSUER",
+          "ONE_AUTH_AUDIENCE",
+          "ONE_AUTH_JWKS_URL",
+          "CLERK_SECRET_KEY",
+          "WORKBENCH_ORIGINS",
+          "DATABASE_URL",
+          "CLERK_WEBHOOK_SIGNING_SECRET",
+          "ONE_AUTH_AUTHORIZED_PARTIES"
+        ],
+        "keyPrefixes": {
+          "publishable": "pk_test_",
+          "secret": "sk_test_"
+        },
+        "secretStore": "Infisical environment dev (bound by tools/bind-secrets.mjs)"
+      },
+      "sessionsForTests": "Test users and two isolated test organizations created in this instance only.",
+      "status": "declared"
+    },
+    {
+      "id": "staging",
+      "clerkInstance": "An isolated setup with its own trusted origins and credentials. A separate Clerk application is recommended (OQ-5).",
+      "trustedOrigins": [
+        "to be declared; no staging host exists in the repository"
+      ],
+      "frontendDomains": {
+        "clerkFrontendApi": "the staging setup's own Frontend API URL",
+        "applications": [
+          "Platform",
+          "Workspace"
+        ]
+      },
+      "redirects": {
+        "rule": "Approved redirect and sign-out URLs are limited to the trusted origins of this environment. Marketing does not authenticate and needs no redirect.",
+        "current": [
+          "apps/platform/src/providers/auth.tsx signs out to the Platform origin #/welcome",
+          "packages/workbench-ui/src/auth.tsx signs out to the current Workspace URL"
+        ]
+      },
+      "credentials": {
+        "frontend": [
+          "VITE_CLERK_PUBLISHABLE_KEY",
+          "CLERK_FRONTEND_HOST",
+          "VITE_PLATFORM_API_URL"
+        ],
+        "serverSide": [
+          "ONE_AUTH_ISSUER",
+          "ONE_AUTH_AUDIENCE",
+          "ONE_AUTH_JWKS_URL",
+          "CLERK_SECRET_KEY",
+          "WORKBENCH_ORIGINS",
+          "DATABASE_URL",
+          "CLERK_WEBHOOK_SIGNING_SECRET",
+          "ONE_AUTH_AUTHORIZED_PARTIES"
+        ],
+        "keyPrefixes": {
+          "publishable": "per the chosen Clerk instance",
+          "secret": "per the chosen Clerk instance"
+        },
+        "secretStore": "a staging environment in the secret store (not declared yet)"
+      },
+      "sessionsForTests": "Acceptance tests run here with test organizations. A production session is never used for tests.",
+      "status": "declared"
+    },
+    {
+      "id": "production",
+      "clerkInstance": "The production instance of the Spine Clerk application",
+      "trustedOrigins": [
+        "https://platform.spineworkspace.com",
+        "https://workbench.spineworkspace.com (the Workspace host still needs release confirmation)"
+      ],
+      "frontendDomains": {
+        "clerkFrontendApi": "https://clerk.spineworkspace.com (the CLERK_FRONTEND_HOST default in the repository)",
+        "applications": [
+          "Platform",
+          "Workspace"
+        ]
+      },
+      "redirects": {
+        "rule": "Approved redirect and sign-out URLs are limited to the trusted origins of this environment. Marketing does not authenticate and needs no redirect.",
+        "current": [
+          "apps/platform/src/providers/auth.tsx signs out to the Platform origin #/welcome",
+          "packages/workbench-ui/src/auth.tsx signs out to the current Workspace URL"
+        ]
+      },
+      "credentials": {
+        "frontend": [
+          "VITE_CLERK_PUBLISHABLE_KEY",
+          "CLERK_FRONTEND_HOST",
+          "VITE_PLATFORM_API_URL"
+        ],
+        "serverSide": [
+          "ONE_AUTH_ISSUER",
+          "ONE_AUTH_AUDIENCE",
+          "ONE_AUTH_JWKS_URL",
+          "CLERK_SECRET_KEY",
+          "WORKBENCH_ORIGINS",
+          "DATABASE_URL",
+          "CLERK_WEBHOOK_SIGNING_SECRET",
+          "ONE_AUTH_AUTHORIZED_PARTIES"
+        ],
+        "keyPrefixes": {
+          "publishable": "pk_live_",
+          "secret": "sk_live_"
+        },
+        "secretStore": "Infisical environment prod (bound by tools/bind-secrets.mjs)"
+      },
+      "sessionsForTests": "None. Customer Zero and production stay unchanged during the proof.",
+      "status": "declared"
+    }
+  ],
+  "signIn": {
+    "firstProof": "Keep the existing verified email and Google sign-in paths.",
+    "identityMigration": "Existing identities (D1 tenant_users rows and the Neon Auth users behind apps/admin) are linked to Clerk users only by an explicit invitation or a verified email, never an unverified one (OQ-26)."
+  },
+  "organizations": {
+    "enabled": true,
+    "membership": {
+      "setting": "Membership required",
+      "personalAccounts": false,
+      "reason": "Every request to an organization route carries an active organization."
+    },
+    "activeOrganizationRequired": {
+      "routes": "Platform and Workspace organization routes",
+      "rule": "A token without an active organization (claim o.id) or with session status pending (claim sts) is denied on organization routes.",
+      "currentCode": "apps/platform/api/services/one-auth.ts reads tenant_id and workspace_id from spine-runtime template claims and does not read o.id (OQ-2)."
+    },
+    "creationPolicy": {
+      "proposed": "Turn off \"Allow user-created organizations\". Organizations are created by Spine onboarding so that each one has a Spine tenant from the start.",
+      "decided": false
+    },
+    "invitationPolicy": {
+      "proposed": "Only members holding org:sys_memberships:manage (org admin) invite. Invitees receive the default member role. Access starts only after the invitation is reconciled into Neon workspace_memberships.",
+      "decided": false,
+      "currentGap": "Member invitations are not built; onboarding provisions only the first owner (see base-spine-schema-first pending evidence)."
+    },
+    "verifiedDomains": {
+      "proposed": "Off for the first proof",
+      "decided": false
+    },
+    "slugs": {
+      "proposed": "Off (Clerk default for new applications)",
+      "decided": false
+    }
+  },
+  "rolesAndPermissions": {
+    "status": "conflict",
+    "openQuestion": "OQ-1",
+    "proposedClerkRoles": [
+      {
+        "role": "org admin",
+        "clerkKey": "org:admin",
+        "source": "Clerk default and creator role"
+      },
+      {
+        "role": "operator",
+        "clerkKey": "org:operator",
+        "source": "custom role"
+      },
+      {
+        "role": "member",
+        "clerkKey": "org:member",
+        "source": "Clerk default role"
+      },
+      {
+        "role": "viewer",
+        "clerkKey": "org:viewer",
+        "source": "custom role"
+      }
+    ],
+    "platformOwner": "Governed separately: a Spine-side administrative grant outside tenant memberships. It is not a Clerk organization role and not a tenant owner. No code exists for it.",
+    "permissionAreas": [
+      {
+        "area": "records",
+        "proposedClerkPermissions": [
+          "org:records:read",
+          "org:records:write"
+        ],
+        "existingCodePermissions": [
+          "work:read",
+          "work:write"
+        ]
+      },
+      {
+        "area": "connector administration",
+        "proposedClerkPermissions": [
+          "org:connectors:manage"
+        ],
+        "existingCodePermissions": []
+      },
+      {
+        "area": "proposal",
+        "proposedClerkPermissions": [
+          "org:proposals:create"
+        ],
+        "existingCodePermissions": [
+          "spine:store:propose",
+          "twin:assign"
+        ]
+      },
+      {
+        "area": "approval",
+        "proposedClerkPermissions": [
+          "org:approvals:approve"
+        ],
+        "existingCodePermissions": [
+          "proposal:approve"
+        ]
+      },
+      {
+        "area": "audit",
+        "proposedClerkPermissions": [
+          "org:audit:read"
+        ],
+        "existingCodePermissions": [
+          "platform:governance:read"
+        ]
+      }
+    ],
+    "codeRoles": {
+      "membershipRoles": [
+        "owner",
+        "admin",
+        "manager",
+        "approver",
+        "member"
+      ],
+      "membershipRoleSources": [
+        "packages/database/src/workspace-membership.ts",
+        "packages/database/migrations/replit/0005_workspace_memberships.sql"
+      ],
+      "legacyRolesAccepted": [
+        "role:founder",
+        "role:bizops"
+      ],
+      "legacyRoleSource": "apps/platform/api/services/current-authority.ts",
+      "permissionTable": "packages/capability/src/role-permissions.ts",
+      "businessRoles": {
+        "count": 13,
+        "source": "contracts/role-domains.ts",
+        "rule": "A business role selects Workbench domains only and is never a Clerk role (canonical-business-roles)."
+      },
+      "note": "The brief that started this record described the membership roles as owner, admin and member; the code declares five."
+    },
+    "proposedMapping": [
+      {
+        "clerkRole": "org:admin",
+        "membershipRole": "admin",
+        "note": "The organization's first member stays owner through onboarding provisioning. admin-only-kpi-mapping checks for admin only."
+      },
+      {
+        "clerkRole": "org:operator",
+        "membershipRole": "manager",
+        "note": "Connector administration has no code permission yet; manager and approver are identical today."
+      },
+      {
+        "clerkRole": "org:member",
+        "membershipRole": "member",
+        "note": ""
+      },
+      {
+        "clerkRole": "org:viewer",
+        "membershipRole": null,
+        "note": "Every code role has work:write; a read-only role needs a new membership role or a restricted permission set."
+      },
+      {
+        "clerkRole": null,
+        "membershipRole": "approver",
+        "note": "Could become a separate permission (org:approvals:approve) instead of a role."
+      }
+    ],
+    "billingNote": "Clerk documentation states that custom roles in production require the B2B Authentication add-on. That is new billing, which is not authorized (OQ-6). The alternative is to keep org:admin and org:member in Clerk and hold the finer roles only in Neon.",
+    "claimRule": "Clerk role and permission claims are never authority. Neon workspace_memberships, the one home of membership (ADR-2026-12-18-02), is read on every governed or sensitive call."
+  },
+  "sessionVerification": {
+    "verifier": "apps/platform/api/services/one-auth.ts",
+    "checks": [
+      {
+        "check": "signature",
+        "against": "ONE_AUTH_JWKS_URL",
+        "status": "implemented"
+      },
+      {
+        "check": "issuer",
+        "against": "ONE_AUTH_ISSUER",
+        "status": "implemented"
+      },
+      {
+        "check": "audience",
+        "against": "ONE_AUTH_AUDIENCE",
+        "status": "implemented"
+      },
+      {
+        "check": "expiry and required claims sub and exp",
+        "against": "token",
+        "status": "implemented"
+      },
+      {
+        "check": "authorized party (azp)",
+        "against": "ONE_AUTH_AUTHORIZED_PARTIES",
+        "status": "missing"
+      },
+      {
+        "check": "active organization (o.id) present on organization routes",
+        "against": "token",
+        "status": "missing"
+      },
+      {
+        "check": "session status (sts) not pending",
+        "against": "token",
+        "status": "missing"
+      }
+    ],
+    "audienceConflict": "ONE_AUTH_AUDIENCE defaults to spine-runtime (infra/docker/docker-compose.prod.yml, tools/bind-secrets.mjs, plugins/*), while services/gateway/src/lib/jwt.ts defaults to https://mcp.spineworkspace.com (OQ-3)."
+  },
+  "principalMapping": {
+    "user": "The verified Clerk user id (sub) is the Spine principal id (workspace_memberships.principal_id).",
+    "organization": "Proposed: the verified Clerk organization id (o.id) maps to one Spine tenant through a server-side map in Neon. Not decided (OQ-2).",
+    "workspace": "Resolved server-side from the tenant and the current membership; never selected by the browser.",
+    "checksAfterMapping": [
+      "active membership",
+      "workspace",
+      "membership role",
+      "business role and permitted domains",
+      "account id where relevant (no account check exists in the current resolver)"
+    ],
+    "neverAuthority": [
+      "browser-selected tenant, workspace or user ids (apps/platform/api/services/current-authority.ts rejects mismatched headers)",
+      "Clerk role claims",
+      "cached decisions"
+    ],
+    "currentCode": "tenant_id and workspace_id come from spine-runtime template claims; current membership is re-read from Neon on every call."
+  },
+  "machineIdentities": {
+    "rule": "Machine and MCP client identities and scopes stay separate from browser sessions and from user-delegated provider consent.",
+    "mcpClients": {
+      "issuer": "https://auth.spineworkspace.com (plugins/*/plugin.json, services/one-auth/src/index.ts)",
+      "audience": "spine-runtime",
+      "scopes": "services/mcp-connector/src/lib/oauth-constants.ts",
+      "status": "Whether this issuer is the Clerk instance is not settled (OQ-4)."
+    },
+    "serviceCredentials": "credentialKind gateway_assertion, separate from session (apps/platform/api/services/current-authority.ts)",
+    "providerConsent": "Held by the host or the managed provider and never carried by a Clerk session (host-first-capability-reuse)."
+  },
+  "webhooks": {
+    "status": "not built",
+    "endpoint": "A Platform route to be added; Marketing never receives it.",
+    "events": {
+      "required": [
+        "organization.created",
+        "organization.updated",
+        "organization.deleted",
+        "organizationMembership.created",
+        "organizationMembership.updated",
+        "organizationMembership.deleted",
+        "organizationInvitation.created",
+        "organizationInvitation.accepted",
+        "organizationInvitation.revoked",
+        "user.created",
+        "user.updated",
+        "user.deleted"
+      ],
+      "optional": [
+        "session.ended",
+        "session.removed",
+        "session.revoked",
+        "role.created",
+        "role.updated",
+        "role.deleted"
+      ],
+      "note": "Confirm each name in the Clerk Dashboard event catalog before subscribing."
+    },
+    "verification": {
+      "method": "verifyWebhook() from @clerk/backend/webhooks (Standard Webhooks, delivered by Svix)",
+      "secret": "CLERK_WEBHOOK_SIGNING_SECRET",
+      "replaySafety": [
+        "Store each processed svix-id and skip repeats.",
+        "Reject a signature or timestamp the verifier refuses."
+      ]
+    },
+    "reconciliation": [
+      "Upsert into Neon workspace_memberships, its one home; never into a D1 or KV copy.",
+      "Compare the payload updated_at and the event timestamp before writing; skip stale events.",
+      "A late create or update never recreates a deleted membership.",
+      "When order matters, fetch the current state from the Clerk Backend API with CLERK_SECRET_KEY.",
+      "Delivery may be delayed or missed, so a governed write or sensitive read re-reads membership and policy or fails closed; a webhook is a hint, not authority."
+    ]
+  },
+  "acceptanceTests": {
+    "environment": "development or staging test organizations only; Customer Zero and production stay unchanged",
+    "tests": [
+      "Real sign-in for two isolated test organizations.",
+      "Organization switch changes the tenant scope, and each request carries the token of its own tab.",
+      "A token from the wrong issuer is denied.",
+      "A token whose authorized party (azp) is not a trusted origin is denied.",
+      "A token for the wrong audience is denied.",
+      "Cross-tenant and cross-account access by id, token, host or projection is denied.",
+      "Membership revoked mid-session: the next governed write and the next sensitive read fail closed without waiting for token expiry or the webhook.",
+      "An approval without authority is denied, and self-approval is denied.",
+      "A replayed webhook (same svix-id) and an out-of-order event do not change or resurrect a membership.",
+      "A session in pending status is denied on organization routes."
+    ],
+    "existingTests": [
+      "apps/platform/api/current-membership.test.ts",
+      "apps/platform/api/platform-operations-authority.test.ts",
+      "apps/platform/api/security-boundaries.test.ts"
+    ]
+  },
+  "openQuestions": [
+    "OQ-1",
+    "OQ-2",
+    "OQ-3",
+    "OQ-4",
+    "OQ-5",
+    "OQ-6",
+    "OQ-24",
+    "OQ-25",
+    "OQ-26"
+  ]
+}

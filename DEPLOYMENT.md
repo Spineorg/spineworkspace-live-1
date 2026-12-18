@@ -41,6 +41,7 @@ The migration creates tenant, workspace, principal, connection, binding, evidenc
 6. Deploy through one of the supported paths:
    - `infra/docker/docker-compose.prod.yml`
    - `infra/cloudflare/wrangler.toml`
+   - Live Cloudflare Workers are redeployed one at a time, in place under their live names, with `node tools/deploy-worker.mjs`. See [docs/WORKER_DEPLOYS.md](docs/WORKER_DEPLOYS.md).
    - `infra/aws/` (ECS Fargate and RDS MySQL)
    - `infra/selfhosted/docker-compose.yml` with Caddy host routing
    - `infra/digitalocean/app.yaml` for App Platform and `infra/digitalocean/droplet.tf` for a Droplet with managed MySQL

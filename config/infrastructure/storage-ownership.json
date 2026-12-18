@@ -1,0 +1,1288 @@
+{
+  "version": "spine-storage-ownership.v1",
+  "state": "declared",
+  "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+  "decisionStatus": "proposed",
+  "description": "Proposed ownership of every Spine Fabric memory layer: its stores, what lives there, the single write owner and the authority of each store. The one-home-per-record and access rules are accepted and are applied throughout. Declared only; no resource is provisioned, migrated, deployed or observed by this file.",
+  "acceptedRules": [
+    {
+      "id": "one-home-per-record",
+      "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-02-one-home-per-record.md",
+      "decisionStatus": "accepted",
+      "rules": [
+        "Every record has exactly one home: Neon PostgreSQL for canonical business truth, or a Cloudflare store (D1, Durable Objects, KV, Queues) for operational state. No record is kept in both Neon and a Cloudflare database.",
+        "The other side holds only references: ids, source object ids, digests and cursors. A record promoted from operational intake becomes a Neon record; the D1 intake row keeps only its own intake state and the Neon id.",
+        "Search indexes hold vectors and record ids, not content. KV caches are short-lived, rebuildable and never trusted for authorization; membership, roles, approvals and policy are read from their home.",
+        "Workers and hosts read a record through its owning service, using that service's API or MCP tools. Only the owning service reads its own store, reaching Neon through Hyperdrive inside that service; nobody reads a mirrored table.",
+        "Spine does not use Cloudflare R2. File, image, media and raw-evidence bytes stay in their source systems; Neon keeps the references and the bytes are fetched on demand through the access channels, with access rechecked each time."
+      ]
+    },
+    {
+      "id": "access-through-api-mcp-registry-and-host",
+      "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md",
+      "decisionStatus": "accepted",
+      "rules": [
+        "Every Spine capability is offered as an API and as MCP tools discoverable through config/mcp/registry.json.",
+        "Resolution order: host capability, then MCP servers from the registry (the tenant MCP pool, provider MCP servers, managed providers), then a native API adapter.",
+        "Discovery is not eligibility; policy, membership and the ConnectionBinding decide what runs.",
+        "Capability reuse is not credential reuse.",
+        "Capabilities are also reachable through Spine itself (the public MCP tools, the Spine API, the stdio package), resolved in the same order and never bypassing governed execution."
+      ]
+    }
+  ],
+  "coveredByAcceptedDecisions": [
+    "data-plane-split",
+    "memory-layer-separation",
+    "multimodal-spine-fabric",
+    "four-hard-walls",
+    "base-spine-schema-first",
+    "model-delegation-and-agent-runtime",
+    "cloudflare-first-runtime"
+  ],
+  "authorityValues": {
+    "canonical": "The single source of truth for the record. Neon PostgreSQL only.",
+    "derived": "Rebuilt from canonical records; never consulted as truth or for authorization.",
+    "operational": "Owned by the Cloudflare store for intake, coordination, delivery or workflow state; never repeats a canonical field.",
+    "cache": "Short-lived and rebuildable; never trusted for authorization."
+  },
+  "layers": [
+    {
+      "id": "organization-memory",
+      "stores": [
+        {
+          "store": "neon-postgres",
+          "holds": "Canonical entities and relationships, schema versions, KPI definitions, approved knowledge revisions, provenance, plans, receipts and promotion evidence, scoped by tenant and workspace, with account and role policy enforced.",
+          "authority": "canonical",
+          "writeOwners": [
+            {
+              "records": "canonical entities",
+              "owner": "services/pipeline/src/canonical/canonical-writer.ts (Neon through Hyperdrive)"
+            },
+            {
+              "records": "organization memory events and profiles",
+              "owner": "apps/platform/api/services/organization-memory.ts"
+            },
+            {
+              "records": "governed plans and receipts",
+              "owner": "packages/database/src/governed-execution.ts"
+            },
+            {
+              "records": "approved knowledge revisions",
+              "owner": "Knowledge Worker (proposed; no implementation yet)"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#fortressDatabase"
+            ],
+            "migrations": [
+              "packages/database/migrations/replit/0000_ambitious_jack_power.sql",
+              "packages/database/migrations/replit/0001_petite_jasper_sitwell.sql",
+              "packages/database/migrations/replit/0002_fabric_spine_plane.sql",
+              "packages/database/migrations/replit/0003_model_delegation.sql",
+              "packages/database/migrations/replit/0004_governed_execution_receipts.sql",
+              "packages/database/migrations/replit/0005_workspace_memberships.sql",
+              "sql-migrations/111_intelligence_runs.sql"
+            ],
+            "wranglerBindings": [
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "HYPERDRIVE",
+                "resource": "neon-postgres"
+              },
+              {
+                "config": "services/service-management-api/wrangler.jsonc",
+                "binding": "HYPERDRIVE",
+                "resource": "neon-postgres"
+              }
+            ]
+          }
+        }
+      ],
+      "label": "covered",
+      "coveredBy": [
+        "data-plane-split",
+        "memory-layer-separation",
+        "multimodal-spine-fabric",
+        "base-spine-schema-first"
+      ],
+      "newItems": [
+        "Approved knowledge revisions live in Neon."
+      ],
+      "codeConflicts": [
+        "D-05",
+        "D-07",
+        "D-08"
+      ]
+    },
+    {
+      "id": "personal-memory",
+      "stores": [
+        {
+          "store": "neon-postgres",
+          "holds": "Preferences, private notes and opted-in continuity in separate owner-scoped records. No organization-wide or agent access by default; a personal-to-team promotion is explicit and recorded.",
+          "authority": "canonical",
+          "writeOwners": [
+            {
+              "records": "owner-scoped memory events",
+              "owner": "apps/platform/api/services/organization-memory.ts (scope User, read by apps/platform/api/services/profile-toolkit.ts)"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#fortressDatabase"
+            ],
+            "migrations": [
+              "packages/database/migrations/replit/0000_ambitious_jack_power.sql"
+            ],
+            "wranglerBindings": []
+          }
+        }
+      ],
+      "label": "covered",
+      "coveredBy": [
+        "memory-layer-separation",
+        "four-hard-walls"
+      ],
+      "newItems": [
+        "No agent access by default (see OQ-7)."
+      ],
+      "codeConflicts": [
+        "D-06"
+      ]
+    },
+    {
+      "id": "agentic-memory",
+      "stores": [
+        {
+          "store": "durable-objects",
+          "holds": "Live run coordination, leases and checkpoints.",
+          "authority": "operational",
+          "writeOwners": [
+            {
+              "records": "live run state",
+              "owner": "the Durable Object that owns the run"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#operationalStores"
+            ],
+            "migrations": [],
+            "wranglerBindings": [
+              {
+                "config": "infra/cloudflare/wrangler.toml",
+                "binding": "TENANT_POOL",
+                "resource": "TenantMcpPool"
+              },
+              {
+                "config": "services/connector-sync/wrangler.toml",
+                "binding": "SYNC_SCHEDULER",
+                "resource": "SyncSchedulerDO"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "TWIN_AGENT",
+                "resource": "TwinAgent"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "DISCOVERY_AGENT",
+                "resource": "DiscoveryAgent"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "SCHEMA_AGENT",
+                "resource": "SchemaAgent"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "TRIAGE_AGENT",
+                "resource": "TriageAgent"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "COWORKER_AGENT",
+                "resource": "CollaborationLogAgent"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "ADAPTIVE_AUTOTUNER_AGENT",
+                "resource": "AdaptiveAutotunerAgent"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "CONFIGURATION_AGENT",
+                "resource": "ConfigurationAgent"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "TENANT_BRAIN",
+                "resource": "TenantBrainDO"
+              },
+              {
+                "config": "services/session-logs/wrangler.toml",
+                "binding": "SESSION_MEMORY",
+                "resource": "SessionMemoryDO"
+              },
+              {
+                "config": "services/session-logs/wrangler.toml",
+                "binding": "INGEST_COORDINATOR",
+                "resource": "IngestCoordinatorDO"
+              }
+            ]
+          }
+        },
+        {
+          "store": "neon-postgres",
+          "holds": "Scoped run records, durable approved continuity and evidence metadata. Large inputs, outputs and traces are kept as digests, summaries and references; where full payloads are kept is open (OQ-19).",
+          "authority": "canonical",
+          "writeOwners": [
+            {
+              "records": "run records",
+              "owner": "undecided between agent_runs and spine.intelligence_runs (OQ-8)"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#fortressDatabase"
+            ],
+            "migrations": [
+              "packages/database/migrations/replit/0003_model_delegation.sql",
+              "sql-migrations/111_intelligence_runs.sql"
+            ],
+            "wranglerBindings": []
+          }
+        }
+      ],
+      "label": "new",
+      "coveredBy": [
+        "model-delegation-and-agent-runtime",
+        "twin-agent-federation"
+      ],
+      "replacedByAcceptedRule": "The founder's document put large inputs, outputs and traces in private R2; ADR-2026-12-18-02 rule 5 removes R2.",
+      "codeConflicts": [
+        "OQ-8",
+        "OQ-9"
+      ]
+    },
+    {
+      "id": "operational-state",
+      "stores": [
+        {
+          "store": "d1",
+          "holds": "Intake state, dedupe keys and cursors, and read models only where they hold D1-owned data.",
+          "authority": "operational",
+          "writeOwners": [
+            {
+              "records": "each intake table",
+              "owner": "the one Worker that owns that intake"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#operationalStores"
+            ],
+            "migrations": [
+              "sql-migrations/d1"
+            ],
+            "wranglerBindings": [
+              {
+                "config": "infra/cloudflare/wrangler.toml",
+                "binding": "SPINE_DB",
+                "resource": "spine_external"
+              },
+              {
+                "config": "packages/api/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/connector/wrangler.toml",
+                "binding": "EDGE_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/connector-sync/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/context-fetch/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/continuity/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/deployment-mcp/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/folder-watcher/wrangler.toml",
+                "binding": "SPINE_CACHE_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/govern/wrangler.toml",
+                "binding": "CONNECTIONS_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/intelligence/wrangler.toml",
+                "binding": "D1",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "D1",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/knowledge/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/loader/wrangler.toml",
+                "binding": "EDGE_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/marketplace-installation/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/normalizer/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/one-access/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "CACHE_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/session-logs/wrangler.toml",
+                "binding": "SESSION_LOGS_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/telemetry/wrangler.toml",
+                "binding": "LOGS_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/twin-orchestrator/wrangler.toml",
+                "binding": "D1",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/webhook-ingress/wrangler.toml",
+                "binding": "INGRESS_DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/workflow/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-cache"
+              },
+              {
+                "config": "services/govern/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-canonical-spine"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "CANONICAL_SPINE_DB",
+                "resource": "spineworkspace-canonical-spine"
+              },
+              {
+                "config": "services/projection/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-canonical-spine"
+              },
+              {
+                "config": "services/capability/wrangler.toml",
+                "binding": "DB",
+                "resource": "spineworkspace-spine-test"
+              },
+              {
+                "config": "services/schema-ai/wrangler.toml",
+                "binding": "SCHEMA_DB",
+                "resource": "spineworkspace-schema-ai"
+              },
+              {
+                "config": "services/signals/wrangler.toml",
+                "binding": "SIGNALS_DB",
+                "resource": "spineworkspace-signals"
+              },
+              {
+                "config": "services/task-management/wrangler.toml",
+                "binding": "TASK_DB",
+                "resource": "spineworkspace-tasks"
+              },
+              {
+                "config": "services/workflow/wrangler.toml",
+                "binding": "ANALYTICS_DB",
+                "resource": "spineworkspace-analytics"
+              }
+            ]
+          }
+        },
+        {
+          "store": "kv",
+          "holds": "Cache only.",
+          "authority": "cache",
+          "writeOwners": [
+            {
+              "records": "each cache namespace",
+              "owner": "the Worker that rebuilds it from the home"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#operationalStores"
+            ],
+            "migrations": [],
+            "wranglerBindings": [
+              {
+                "config": "infra/cloudflare/wrangler.toml",
+                "binding": "SPINE_KV",
+                "resource": "kv"
+              },
+              {
+                "config": "services/billing/wrangler.toml",
+                "binding": "WEBHOOK_REPLAY",
+                "resource": "kv"
+              },
+              {
+                "config": "services/connector/wrangler.toml",
+                "binding": "MCP_IDEMPOTENCY",
+                "resource": "kv"
+              },
+              {
+                "config": "services/connector/wrangler.toml",
+                "binding": "CONNECTOR_STATUS",
+                "resource": "kv"
+              },
+              {
+                "config": "services/connector-sync/wrangler.toml",
+                "binding": "CONNECTOR_STATUS",
+                "resource": "kv"
+              },
+              {
+                "config": "services/hermes/wrangler.toml",
+                "binding": "EXECUTION_META",
+                "resource": "kv"
+              },
+              {
+                "config": "services/hermes/wrangler.toml",
+                "binding": "RATE_LIMIT",
+                "resource": "kv"
+              },
+              {
+                "config": "services/iw-agent-runtime/wrangler.toml",
+                "binding": "CACHE",
+                "resource": "kv"
+              },
+              {
+                "config": "services/knowledge/wrangler.toml",
+                "binding": "STATE",
+                "resource": "kv"
+              },
+              {
+                "config": "services/loader/wrangler.toml",
+                "binding": "MCP_IDEMPOTENCY",
+                "resource": "kv"
+              },
+              {
+                "config": "services/loader/wrangler.toml",
+                "binding": "CONNECTOR_STATUS",
+                "resource": "kv"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "CACHE",
+                "resource": "kv"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "SIGNAL_CACHE",
+                "resource": "kv"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "METRICS",
+                "resource": "kv"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "SCHEMA_CACHE",
+                "resource": "kv"
+              },
+              {
+                "config": "services/schema-ai/wrangler.toml",
+                "binding": "SCHEMA_CACHE",
+                "resource": "kv"
+              },
+              {
+                "config": "services/session-logs/wrangler.toml",
+                "binding": "SESSION_LOGS_KV",
+                "resource": "kv"
+              },
+              {
+                "config": "services/twin-orchestrator/wrangler.toml",
+                "binding": "CACHE",
+                "resource": "kv"
+              },
+              {
+                "config": "services/webhook-ingress/wrangler.toml",
+                "binding": "CONNECTOR_STATUS",
+                "resource": "kv"
+              },
+              {
+                "config": "services/workflow/wrangler.toml",
+                "binding": "CONNECTION_META",
+                "resource": "kv"
+              },
+              {
+                "config": "services/workflow/wrangler.toml",
+                "binding": "RATE_LIMIT",
+                "resource": "kv"
+              }
+            ]
+          }
+        },
+        {
+          "store": "queues",
+          "holds": "Durable delivery, retries and dead letters.",
+          "authority": "operational",
+          "writeOwners": [
+            {
+              "records": "each queue",
+              "owner": "its producers; one consumer owns the outcome"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#operationalStores"
+            ],
+            "migrations": [],
+            "wranglerBindings": [
+              {
+                "config": "infra/cloudflare/wrangler.toml",
+                "binding": "SPINE_EVENTS",
+                "resource": "spine-events"
+              },
+              {
+                "config": "services/connector/wrangler.toml",
+                "binding": "PIPELINE_QUEUE",
+                "resource": "pipeline-process"
+              },
+              {
+                "config": "services/connector/wrangler.toml",
+                "binding": "KNOWLEDGE_QUEUE",
+                "resource": "knowledge-ingest"
+              },
+              {
+                "config": "services/connector-sync/wrangler.toml",
+                "binding": "SYNC_QUEUE",
+                "resource": "connector-sync"
+              },
+              {
+                "config": "services/continuity/wrangler.toml",
+                "binding": "TASKS_QUEUE",
+                "resource": "continuity-triage"
+              },
+              {
+                "config": "services/folder-watcher/wrangler.toml",
+                "binding": "PIPELINE_QUEUE",
+                "resource": "pipeline-process"
+              },
+              {
+                "config": "services/hermes/wrangler.toml",
+                "binding": "OUTCOMES_QUEUE",
+                "resource": "execution-outcomes"
+              },
+              {
+                "config": "services/intelligence/wrangler.toml",
+                "binding": "PIPELINE_QUEUE",
+                "resource": "pipeline-process"
+              },
+              {
+                "config": "services/intelligence/wrangler.toml",
+                "binding": "INTELLIGENCE_ACT_QUEUE",
+                "resource": "intelligence-act"
+              },
+              {
+                "config": "services/intelligence/wrangler.toml",
+                "binding": "OPS_DLQ_QUEUE",
+                "resource": "ops-dlq"
+              },
+              {
+                "config": "services/intelligence/wrangler.toml",
+                "binding": "MEMORY_PROMOTE",
+                "resource": "memory-promote"
+              },
+              {
+                "config": "services/knowledge/wrangler.toml",
+                "binding": "TASKS_QUEUE",
+                "resource": "memory-consolidation-tasks"
+              },
+              {
+                "config": "services/loader/wrangler.toml",
+                "binding": "PIPELINE_QUEUE",
+                "resource": "pipeline-process"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "PIPELINE_QUEUE",
+                "resource": "pipeline-process"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "KNOWLEDGE_QUEUE",
+                "resource": "knowledge-ingest"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "ACCELERATOR_QUEUE",
+                "resource": "accelerator-trigger"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "INTELLIGENCE_QUEUE",
+                "resource": "intelligence-events"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "DLQ_QUEUE",
+                "resource": "ops-dlq"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "SIGNAL_QUEUE",
+                "resource": "signals"
+              },
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "MEMORY_PROMOTE",
+                "resource": "memory-promote"
+              },
+              {
+                "config": "services/session-logs/wrangler.toml",
+                "binding": "SESSION_INGEST_QUEUE",
+                "resource": "session-logs-ingest"
+              },
+              {
+                "config": "services/signals/wrangler.toml",
+                "binding": "SIGNAL_QUEUE",
+                "resource": "signals"
+              },
+              {
+                "config": "services/task-management/wrangler.toml",
+                "binding": "DLQ",
+                "resource": "ops-dlq"
+              },
+              {
+                "config": "services/webhook-ingress/wrangler.toml",
+                "binding": "PIPELINE_QUEUE",
+                "resource": "pipeline-process"
+              },
+              {
+                "config": "services/webhook-ingress/wrangler.toml",
+                "binding": "REPO_SYNC_QUEUE",
+                "resource": "canonical-repo-sync"
+              },
+              {
+                "config": "services/workflow/wrangler.toml",
+                "binding": "ACT_QUEUE",
+                "resource": "intelligence-act"
+              }
+            ]
+          }
+        },
+        {
+          "store": "workflows",
+          "holds": "Multi-step sync, review, reconciliation and retention.",
+          "authority": "operational",
+          "writeOwners": [
+            {
+              "records": "workflow instances",
+              "owner": "the Worker that defines the workflow"
+            }
+          ],
+          "declaredIn": {
+            "estate": [],
+            "migrations": [],
+            "wranglerBindings": [
+              {
+                "config": "infra/cloudflare/wrangler.toml",
+                "binding": "GOVERNED_EXECUTION",
+                "resource": "governed-execution"
+              },
+              {
+                "config": "services/intelligence/wrangler.toml",
+                "binding": "TRIAGE_WORKFLOW",
+                "resource": "TriageWorkflow"
+              },
+              {
+                "config": "services/intelligence/wrangler.toml",
+                "binding": "AGENT_COLONY",
+                "resource": "BulkCleanupSwarmWorkflow"
+              },
+              {
+                "config": "services/session-logs/wrangler.toml",
+                "binding": "SESSION_INGEST_WORKFLOW",
+                "resource": "SessionIngestWorkflow"
+              }
+            ]
+          }
+        }
+      ],
+      "label": "covered",
+      "coveredBy": [
+        "data-plane-split",
+        "cloudflare-first-runtime"
+      ],
+      "newItems": [
+        "Workflows are named as an operational store.",
+        "KV is a cache only.",
+        "No truth is written in both directions between D1 and Neon."
+      ],
+      "codeConflicts": [
+        "D-03",
+        "D-04",
+        "D-07",
+        "D-08"
+      ]
+    },
+    {
+      "id": "files-images-media-raw-evidence",
+      "stores": [
+        {
+          "store": "source-systems",
+          "holds": "The bytes themselves (Notion, Google Drive, email, Slack, provider APIs and so on), fetched on demand through the access channels with access rechecked each time.",
+          "authority": "canonical",
+          "writeOwners": [
+            {
+              "records": "bytes",
+              "owner": "the source system; Spine does not write them"
+            }
+          ],
+          "declaredIn": {
+            "estate": [],
+            "migrations": [],
+            "wranglerBindings": []
+          }
+        },
+        {
+          "store": "neon-postgres",
+          "holds": "One canonical reference per revision: source, provider object id, revision or version, digest, media type, size and access policy.",
+          "authority": "canonical",
+          "writeOwners": [
+            {
+              "records": "file and artifact references",
+              "owner": "undecided; fabric_artifacts is the existing candidate"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#fortressDatabase"
+            ],
+            "migrations": [
+              "packages/database/migrations/replit/0002_fabric_spine_plane.sql"
+            ],
+            "wranglerBindings": []
+          }
+        },
+        {
+          "store": "d1",
+          "holds": "Intake state only (upload or fetch status, dedupe key, cursor) plus the Neon reference id; no field duplicated from the Neon reference.",
+          "authority": "operational",
+          "writeOwners": [
+            {
+              "records": "file intake rows",
+              "owner": "the ingestion Worker"
+            }
+          ],
+          "declaredIn": {
+            "estate": [
+              "config/infrastructure/estate.json#operationalStores"
+            ],
+            "migrations": [
+              "sql-migrations/d1"
+            ],
+            "wranglerBindings": []
+          }
+        }
+      ],
+      "label": "replaced",
+      "coveredBy": [
+        "multimodal-spine-fabric"
+      ],
+      "replacedByAcceptedRule": "The founder's document put immutable revision bytes in private R2; ADR-2026-12-18-02 rule 5 keeps the bytes in their source systems. Previews are derivatives.",
+      "openQuestions": [
+        "OQ-19",
+        "OQ-27"
+      ],
+      "codeConflicts": [
+        "D-09"
+      ]
+    },
+    {
+      "id": "semantic-retrieval",
+      "stores": [
+        {
+          "store": "vectorize",
+          "holds": "Vectors and record ids with server-set tenant and workspace keys; no content. Neon pgvector only as a comparison if needed.",
+          "authority": "derived",
+          "writeOwners": [
+            {
+              "records": "index entries",
+              "owner": "the Knowledge Worker"
+            }
+          ],
+          "declaredIn": {
+            "estate": [],
+            "migrations": [],
+            "wranglerBindings": [
+              {
+                "config": "services/context-fetch/wrangler.toml",
+                "binding": "VECTORIZE",
+                "resource": "spineworkspace-knowledge"
+              },
+              {
+                "config": "services/folder-watcher/wrangler.toml",
+                "binding": "AI_SEARCH",
+                "resource": "spineworkspace-knowledge"
+              },
+              {
+                "config": "services/knowledge/wrangler.toml",
+                "binding": "VECTORIZE_INDEX",
+                "resource": "spineworkspace-knowledge"
+              },
+              {
+                "config": "services/knowledge/wrangler.toml",
+                "binding": "AI_SEARCH",
+                "resource": "spineworkspace-knowledge"
+              },
+              {
+                "config": "services/session-logs/wrangler.toml",
+                "binding": "SESSION_MEMORY_INDEX",
+                "resource": "spineworkspace-knowledge"
+              },
+              {
+                "config": "services/twin-orchestrator/wrangler.toml",
+                "binding": "VECTORIZE_INDEX",
+                "resource": "spineworkspace-knowledge"
+              },
+              {
+                "config": "services/twin-orchestrator/wrangler.toml",
+                "binding": "AI_SEARCH",
+                "resource": "spineworkspace-knowledge"
+              }
+            ]
+          }
+        },
+        {
+          "store": "hyperdrive",
+          "holds": "Nothing. A connection route to Neon used only inside the owning service; not a database and not an independent truth.",
+          "authority": "derived",
+          "writeOwners": [],
+          "declaredIn": {
+            "estate": [],
+            "migrations": [],
+            "wranglerBindings": [
+              {
+                "config": "services/pipeline/wrangler.toml",
+                "binding": "HYPERDRIVE",
+                "resource": "neon-postgres"
+              },
+              {
+                "config": "services/service-management-api/wrangler.jsonc",
+                "binding": "HYPERDRIVE",
+                "resource": "neon-postgres"
+              }
+            ]
+          }
+        }
+      ],
+      "label": "new",
+      "coveredBy": [],
+      "openQuestions": [
+        "OQ-20"
+      ],
+      "codeConflicts": [
+        "D-11"
+      ]
+    }
+  ],
+  "knowledgeBase": {
+    "label": "new",
+    "authoringHomes": {
+      "notion": {
+        "role": "shared authoring home",
+        "scope": "organization"
+      },
+      "obsidian": {
+        "role": "optional personal Markdown vault",
+        "scope": "personal and local",
+        "importRule": "Imported only when its owner explicitly selects content."
+      },
+      "rule": "Notion and Obsidian are not two synchronized authoring masters."
+    },
+    "notebookLm": {
+      "role": "May read approved sources; not the runtime lookup endpoint.",
+      "consistentWith": "docs/knowledge/continuous-sync.md"
+    },
+    "bookOfRecords": {
+      "role": "A human-readable view, not a store.",
+      "projection": "packages/workbench-config/src/projection-registry/work/book-of-records.ts"
+    },
+    "ingestion": [
+      "Only named, authorized Notion sources enter the Knowledge Worker.",
+      "Each source records page id, source revision or digest, provenance, access policy and deletions.",
+      "Page content and attachments stay in Notion; Spine keeps references and digests (ADR-2026-12-18-02 rule 5). Whether an approved revision keeps bounded text in Neon is OQ-18.",
+      "Approved knowledge revisions live in Neon; a withdrawal or deletion becomes a tombstone that removes the record from retrieval and from the index.",
+      "Notion is reached host capability first, then a registry MCP server or managed provider through the tenant MCP pool, then the Notion API (ADR-2026-12-18-03). The organization-level credential is OQ-21."
+    ],
+    "existingCode": [
+      "services/knowledge/src/sync/contracts.ts",
+      "docs/knowledge/backfill-manifest.example.json"
+    ]
+  },
+  "retrieval": {
+    "label": "new",
+    "consumers": [
+      "Agentic Home",
+      "Twin",
+      "Workbenches",
+      "authorized hosts"
+    ],
+    "channels": {
+      "api": "POST /api/knowledge/read (apps/platform/api/routes/knowledge-read.ts)",
+      "mcp": [
+        "get_relevant_knowledge",
+        "get_decisions",
+        "get_permitted_memory",
+        "get_my_continuity"
+      ],
+      "registry": "config/mcp/registry.json",
+      "note": "The same handler serves the API and the MCP tools. It returns 503 knowledge_authority_unconfigured until a current-membership verifier is wired."
+    },
+    "steps": [
+      "Verify the principal and scope.",
+      "Search only permitted candidates: keyword search, plus vectors where justified.",
+      "Recheck current membership, the record access policy and revocation.",
+      "Resolve the exact Neon revision and fetch the cited source content on demand.",
+      "Return cited results."
+    ],
+    "invariants": [
+      "The index is never the access-control boundary.",
+      "Index lag must not expose a revoked record.",
+      "Search hits are candidate ids and are rehydrated through the owning service before content is returned."
+    ],
+    "codeConflicts": [
+      "D-01 (services/knowledge/src/knowledge-authority.ts reads the role from D1 tenant_users)"
+    ]
+  },
+  "exaPolicy": {
+    "label": "new",
+    "use": "Public-web discovery and source suggestions only.",
+    "knowledgeWorker": "The Knowledge Worker resolves links, removes duplicates and records citations itself.",
+    "forbidden": [
+      "private text",
+      "identifiers",
+      "confidential queries"
+    ],
+    "channels": [
+      "host-connected Exa MCP",
+      "registry entry exa-code (config/capabilities/mcp-global.json)",
+      "Exa API with EXA_API_KEY (planned)"
+    ],
+    "note": "The content rule applies to every channel. The Platform channel is OQ-22."
+  },
+  "duplicates": [
+    {
+      "id": "D-01",
+      "truth": "Workspace membership and role",
+      "cloudflare": [
+        "D1 tenant_users (sql-migrations/d1/016_gateway_auth_tables.sql, sql-migrations/d1/024_tenant_users_membership_live_shape.sql)",
+        "read for authorization by services/one-access/src/index.ts, services/govern/src/human-decisions.ts, services/govern/src/execution-preflight.ts, services/mcp-gateway/src/gateway/request-context.ts, services/gateway/src/managed-provider-connections.ts, services/gateway/src/twin-domain-context.ts, services/knowledge/src/knowledge-authority.ts, services/knowledge/src/triage-decision.ts, services/connector/src/routes/composio-sync.ts, services/loader/src/adopted-hubspot.ts, services/pipeline/src/personal-continuity.ts, services/mcp-connector/src/lib/access-membership.ts, packages/rbac/src/engine.ts, packages/capability/src/personal-hubspot-intake.ts and packages/capability/src/plan-domain-authority.ts"
+      ],
+      "neon": [
+        "workspace_memberships (packages/database/migrations/replit/0005_workspace_memberships.sql), read by apps/platform/api/services/current-membership.ts"
+      ],
+      "resolution": "Neon is the home. Workers obtain current membership from the owning service; D1 tenant_users is retired.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-02",
+      "truth": "Connection bindings, managed-connection intents and revocations",
+      "cloudflare": [
+        "D1 tenant_connections (sql-migrations/d1/017_tenant_connections_single_home.sql), managed_connection_intents (031), managed_connection_authorizations (038), managed_connection_revocations (044), connector_connections, connector_grants, organization_installations (041)"
+      ],
+      "neon": [
+        "tenant_connector_bindings (packages/database/migrations/replit/0001_petite_jasper_sitwell.sql)",
+        "spine.managed_connection_intents (sql-migrations/112_managed_connection_intents.sql)",
+        "spine.managed_connection_revocations (sql-migrations/113_managed_connection_revocations.sql)"
+      ],
+      "resolution": "A ConnectionBinding authorizes execution, so Neon is its home. D1 keeps only sync and intake state keyed by the Neon binding id.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-03",
+      "truth": "Webhook tenant attribution",
+      "cloudflare": [
+        "KV CONNECTOR_STATUS keys <provider>:<account>:tenant read by services/webhook-ingress/src/index.ts; no writer in this repository"
+      ],
+      "neon": [
+        "none; no binding table records the provider account id"
+      ],
+      "resolution": "Record the provider account id on the ConnectionBinding at its Neon home and attribute through the owning service. KV holds at most a rebuildable cache that is never the authority.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-04",
+      "truth": "Durable job and sync status kept in KV",
+      "cloudflare": [
+        "services/loader/src/index.ts job records in CONNECTOR_STATUS",
+        "services/connector-sync/src/index.ts sync:<tenant>:<provider> status",
+        "services/webhook-ingress/src/index.ts status updates"
+      ],
+      "neon": [],
+      "resolution": "KV is a cache only. Durable job and sync state moves to D1, Queues or Workflows.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-05",
+      "truth": "Organization memory",
+      "cloudflare": [
+        "D1 org_memory (sql-migrations/d1/026_org_memory_current.sql), written by services/pipeline, services/continuity, services/knowledge and services/intelligence"
+      ],
+      "neon": [
+        "organization_memory_events and organization_profiles (packages/database/migrations/replit/0000_ambitious_jack_power.sql)",
+        "org_memory columns (sql-migrations/101_org_memory_requester_provenance.sql, sql-migrations/102_org_memory_approved_content_hash.sql)"
+      ],
+      "resolution": "Approved organization memory lives in Neon. D1 keeps only staging state for candidates awaiting review, then only the Neon id after promotion.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-06",
+      "truth": "Personal memory",
+      "cloudflare": [
+        "D1 personal_memory (sql-migrations/d1/030_personal_memory_current.sql), written by services/pipeline/src/index.ts, services/continuity and services/mcp-connector/src/handlers/tools.ts"
+      ],
+      "neon": [
+        "owner-scoped organization_memory_events (scope User), read by apps/platform/api/services/profile-toolkit.ts"
+      ],
+      "resolution": "Neon owner-scoped records are the home. Workers write through the owning service.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-07",
+      "truth": "Canonical entities",
+      "cloudflare": [
+        "D1 spine_entities mirror written by services/pipeline/src/canonical/canonical-writer.ts after the Neon write",
+        "D1 database spineworkspace-canonical-spine (services/pipeline CANONICAL_SPINE_DB; services/govern and services/projection DB) declaring canonical_entities, spine_entities, entity_spine, spine_entity_* and canonical_versions"
+      ],
+      "neon": [
+        "spine_entities (the writer's declared source of truth)",
+        "fabric_records (packages/database/migrations/replit/0002_fabric_spine_plane.sql)"
+      ],
+      "resolution": "Remove the D1 mirror. Readers use the owning service API or MCP tools. Retire the D1 canonical-spine database or rename it to its operational role.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-08",
+      "truth": "Governed plans, decisions and execution records",
+      "cloudflare": [
+        "D1 execution_plans (packages/capability/src/d1-stores.ts) and the governance and action tables declared in sql-migrations/d1 (governance_decisions, action_runs, action_proposals, approval_token_uses)"
+      ],
+      "neon": [
+        "governed_action_plans, governed_execution_receipts and execution_receipts (packages/database/src/governed-execution.ts)"
+      ],
+      "resolution": "Neon is the home for plans, approvals and receipts. In-flight coordination keeps only Neon ids.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-09",
+      "truth": "File records",
+      "cloudflare": [
+        "D1 files, file_versions and file_embeddings, written by services/store/src/index.ts (which also writes bytes to an R2 binding) and services/knowledge"
+      ],
+      "neon": [
+        "files, file_versions and file_embeddings (sql-migrations/010_knowledge_storage.sql)",
+        "fabric_artifacts (packages/database/migrations/replit/0002_fabric_spine_plane.sql)"
+      ],
+      "resolution": "Neon holds one reference per revision. D1 holds intake state only. Bytes stay in the source system.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-10",
+      "truth": "Knowledge content",
+      "cloudflare": [
+        "D1 document_chunks (content), knowledge and kb_artifacts, written by services/knowledge/src/embedding/storage.ts and services/pipeline/src/index.ts"
+      ],
+      "neon": [
+        "none in PostgreSQL; knowledge_record_versions exists only in the frozen MySQL migration packages/database/migrations/0009_knowledge.sql"
+      ],
+      "resolution": "Approved knowledge revisions get a Neon home. D1 chunks keep ids, offsets and digests, not content.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-11",
+      "truth": "Content copied into search indexes",
+      "cloudflare": [
+        "services/pipeline/src/memory-indexer.ts uploads approved org_memory content to the AI Search instance spineworkspace-knowledge",
+        "services/knowledge/src/embedding/storage.ts uploads session text to it",
+        "services/session-logs/src/ingest/session-ingest-pipeline.ts and services/mcp-gateway/src/tools/dispatch.ts need a shared index metadata contract",
+        "D1 vector tables embeddings, chunk_embeddings and session_embeddings"
+      ],
+      "neon": [
+        "the records the content came from"
+      ],
+      "resolution": "Indexes hold vectors and record ids plus server-set tenant and workspace keys. Remove content uploads and caller-controlled metadata, and keep one vector index.",
+      "status": "to_resolve"
+    },
+    {
+      "id": "D-12",
+      "truth": "Remaining D1 schema with Neon namesakes",
+      "cloudflare": [
+        "sql-migrations/d1 declares tenants, workspaces, tenant_subscriptions, payment_transactions, audit_logs, governance_* and others"
+      ],
+      "neon": [
+        "platform.* and spine.* schemas (sql-migrations)",
+        "billing tables (packages/database/migrations/0006_billing_pg.sql)"
+      ],
+      "resolution": "Review each table, assign it one home and delete the other declaration. Writers were not traced.",
+      "status": "to_review"
+    }
+  ],
+  "r2References": {
+    "note": "Spine does not use Cloudflare R2 (ADR-2026-12-18-02 rule 5). No script that creates an R2 bucket was found. Each reference below is pending removal or an explicit later decision; no runtime code is changed by this file.",
+    "activeBindings": [
+      {
+        "config": "services/session-logs/wrangler.toml",
+        "binding": "SESSION_LOGS_R2",
+        "resource": "env.dev r2_buckets"
+      },
+      {
+        "config": "services/session-logs/wrangler.dev.toml",
+        "binding": "SESSION_LOGS_R2",
+        "resource": "r2_buckets"
+      },
+      {
+        "config": "services/iw-agent-runtime/wrangler.toml",
+        "binding": "FILES",
+        "resource": "env.test r2_buckets"
+      }
+    ],
+    "commentedBindings": [
+      "services/connector/wrangler.toml",
+      "services/intelligence/wrangler.toml",
+      "services/knowledge/wrangler.toml",
+      "services/workflow/wrangler.toml",
+      "services/store/wrangler.toml",
+      "services/session-logs/wrangler.toml",
+      "services/iw-agent-runtime/wrangler.toml",
+      "services/continuity/wrangler.toml"
+    ],
+    "code": [
+      "services/store/src/index.ts",
+      "services/session-logs/src/store/session-store.ts",
+      "services/session-logs/src/handlers/session-handlers.ts",
+      "services/session-logs/src/ingest/ingest-worker.ts",
+      "services/session-logs/src/runtime/cloudflare/session-ingest-ports.ts",
+      "services/session-logs/src/types.ts",
+      "services/connector/src/index.ts",
+      "services/connector/src/types.ts",
+      "services/loader/src/pipeline.ts",
+      "services/intelligence/src/index.ts",
+      "services/workflow/src/durable-objects/hitl.ts",
+      "services/mcp-gateway/src/gateway/server.ts",
+      "services/pipeline/src/index.ts",
+      "services/pipeline/src/spine/index.ts",
+      "services/pipeline/src/normalizer/types.ts",
+      "packages/cloudflare-adapters/src/object-store.ts",
+      "packages/types/src/platform-stack.ts"
+    ],
+    "configuration": [
+      "config/environments/registry.json",
+      "config/infrastructure/estate.json",
+      "config/infrastructure/atlas-stage-bindings.json",
+      "packages/spine-fabric/src/storage.ts",
+      "packages/secrets/src/index.ts",
+      "packages/adapters/src/store-contracts.ts",
+      "packages/contracts/src/tenant-mcp-pool.ts",
+      "packages/capability/src/runtime-result.ts"
+    ],
+    "readOnlyInventory": [
+      "apps/platform/api/services/cloudflare.ts",
+      "packages/service-management/src/cloudflare.ts"
+    ],
+    "acceptedDecisionsNamingR2": [
+      "data-plane-split",
+      "cloudflare-first-runtime",
+      "multimodal-spine-fabric"
+    ],
+    "acceptedDecisionsNote": "No R2 resource is provisioned under these decisions. Removing R2 from their wording formally needs a superseding ADR (OQ-27)."
+  },
+  "plannedSettings": [
+    {
+      "name": "EXA_API_KEY",
+      "kind": "secret",
+      "placement": "server-side secret",
+      "purpose": "Exa API for public-web discovery, only if the Platform channel is chosen (OQ-22)",
+      "status": "planned"
+    },
+    {
+      "name": "NOTION_INTEGRATION_TOKEN",
+      "kind": "secret",
+      "placement": "server-side secret",
+      "purpose": "Notion internal integration for named, shared sources, only if OQ-21 chooses it",
+      "status": "planned"
+    }
+  ],
+  "existingSettings": [
+    {
+      "name": "DATABASE_URL",
+      "placement": "server-side secret",
+      "purpose": "Neon connection for the Platform"
+    },
+    {
+      "name": "NOTION_CLIENT_ID",
+      "placement": "server-side setting",
+      "purpose": "Existing Notion OAuth application (packages/config/src/env.ts)"
+    },
+    {
+      "name": "NOTION_CLIENT_SECRET",
+      "placement": "server-side secret",
+      "purpose": "Existing Notion OAuth application (packages/config/src/env.ts)"
+    }
+  ],
+  "openQuestions": [
+    "OQ-7",
+    "OQ-8",
+    "OQ-18",
+    "OQ-19",
+    "OQ-20",
+    "OQ-21",
+    "OQ-22",
+    "OQ-23",
+    "OQ-25",
+    "OQ-27"
+  ]
+}

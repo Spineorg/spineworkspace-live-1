@@ -1,0 +1,429 @@
+{
+  "version": "spine-agent-ownership.v1",
+  "state": "declared",
+  "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+  "decisionStatus": "proposed",
+  "description": "The six agents and capabilities of the founder's 18 December 2026 document: first responsibility, what each may not do, and the agent registry ids each maps to. The access order is an accepted rule. Declared only; no agent is deployed, enabled or observed by this file.",
+  "registry": {
+    "file": "config/agents/registry.json",
+    "source": "packages/agents/src/registry.ts",
+    "generator": "tools/sync-agents-registry.mjs",
+    "driftTest": "tests/connectors-skills-agents.test.mjs",
+    "whySeparate": "The registry file is generated from the TypeScript registry and checked byte for byte, so ownership is declared here instead of being added to it by hand."
+  },
+  "coveredByAcceptedDecisions": [
+    "twin-agent-federation",
+    "model-delegation-and-agent-runtime",
+    "governed-execution-chain",
+    "four-hard-walls",
+    "continuity-bridge-runtime",
+    "ai-extraction-and-mapping",
+    "admin-only-kpi-mapping"
+  ],
+  "accessOrder": {
+    "decisionRecord": "docs/canonical/adr/ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md",
+    "decisionStatus": "accepted",
+    "order": [
+      "Capabilities the AI host already has connected (its connectors, apps and MCP servers)",
+      "MCP tools from servers in the MCP registry (config/mcp/registry.json), including the tenant MCP pool and managed providers such as Composio",
+      "Native APIs"
+    ],
+    "callsThroughSpine": "Agents may also call Spine itself: the public tools in services/mcp-connector/contracts/public-tools.json, the Spine API, or the stdio package packages/spine-network. Spine resolves the request in the same order.",
+    "limits": [
+      "A registered agent uses only the public tools in its allowedTools.",
+      "Discovery is not eligibility: policy, current membership and the ConnectionBinding decide what runs.",
+      "A write still needs the frozen approval, execution, independent readback and receipt."
+    ]
+  },
+  "agents": [
+    {
+      "id": "twin-agentic-home",
+      "name": "Twin / Agentic Home",
+      "phase": "first",
+      "firstResponsibility": "User-facing context, proposals and run history, using shared Platform APIs and MCP tools with no second backend.",
+      "mayNot": [
+        "Run a second backend or a second agent model",
+        "Approve its own proposal or execute outside the governed chain",
+        "Exceed its registered maximum autonomy",
+        "Read another person's personal memory",
+        "Widen a domain agent's scope; cross-domain work is coordinated, not merged"
+      ],
+      "registryIds": [
+        "twin-coordinator"
+      ],
+      "runtimeClasses": [
+        {
+          "class": "TwinAgent",
+          "binding": "TWIN_AGENT",
+          "config": "services/iw-agent-runtime/wrangler.toml"
+        }
+      ],
+      "services": [
+        "services/twin-orchestrator",
+        "apps/platform"
+      ],
+      "label": "covered",
+      "coveredBy": [
+        "twin-agent-federation",
+        "service-management-control-plane"
+      ]
+    },
+    {
+      "id": "knowledge-worker-continuity-bridge",
+      "name": "Knowledge Worker / Continuity Bridge",
+      "phase": "first",
+      "firstResponsibility": "Authorized knowledge retrieval and cross-host handoff with exact source and revision provenance.",
+      "mayNot": [
+        "Return content without rechecking current membership, the record access policy and revocation",
+        "Treat a search index as the access-control boundary",
+        "Send private text, identifiers or confidential queries to Exa or any public search vendor",
+        "Promote AI output to canonical truth",
+        "Keep its own copy of source bytes (ADR-2026-12-18-02 rule 5)"
+      ],
+      "registryIds": [],
+      "runtimeClasses": [],
+      "services": [
+        "services/knowledge",
+        "services/continuity",
+        "services/mcp-connector/src/continuity-bridge.ts",
+        "apps/platform/api/routes/knowledge-read.ts"
+      ],
+      "label": "new",
+      "coveredBy": [
+        "continuity-bridge-runtime",
+        "cross-host-capability-federation",
+        "memory-layer-separation"
+      ]
+    },
+    {
+      "id": "discovery-triage",
+      "name": "Discovery / Triage",
+      "phase": "first",
+      "firstResponsibility": "Identify sources and route incoming artifacts to workspace and review queues.",
+      "mayNot": [
+        "Activate a provider or create a ConnectionBinding",
+        "Promote anything to canonical truth",
+        "Copy a host or provider credential",
+        "Approve a proposal"
+      ],
+      "registryIds": [],
+      "runtimeClasses": [
+        {
+          "class": "DiscoveryAgent",
+          "binding": "DISCOVERY_AGENT",
+          "config": "services/iw-agent-runtime/wrangler.toml"
+        },
+        {
+          "class": "TriageAgent",
+          "binding": "TRIAGE_AGENT",
+          "config": "services/iw-agent-runtime/wrangler.toml"
+        },
+        {
+          "class": "TriageWorkflow",
+          "binding": "TRIAGE_WORKFLOW",
+          "config": "services/intelligence/wrangler.toml"
+        }
+      ],
+      "services": [
+        "services/intelligence/src/workflows/triage-workflow.ts"
+      ],
+      "label": "new",
+      "coveredBy": [
+        "host-first-capability-reuse"
+      ]
+    },
+    {
+      "id": "schema-mapper-resolver",
+      "name": "Schema Mapper / Resolver",
+      "phase": "first",
+      "firstResponsibility": "Suggest mappings and KPI extraction, validate input, output and provenance, and propose promotion only.",
+      "mayNot": [
+        "Publish a canonical mapping or promote a record",
+        "Configure or change a KPI mapping; that is an admin operation (admin-only-kpi-mapping)",
+        "Overwrite protected base fields, another namespace, or make a destructive schema change"
+      ],
+      "registryIds": [],
+      "runtimeClasses": [
+        {
+          "class": "SchemaAgent",
+          "binding": "SCHEMA_AGENT",
+          "config": "services/iw-agent-runtime/wrangler.toml"
+        }
+      ],
+      "services": [
+        "services/schema-ai",
+        "packages/mapping-studio"
+      ],
+      "label": "covered",
+      "coveredBy": [
+        "ai-extraction-and-mapping",
+        "admin-only-kpi-mapping",
+        "base-spine-schema-first"
+      ]
+    },
+    {
+      "id": "hermes-governed-execution",
+      "name": "Hermes / governed execution",
+      "phase": "first",
+      "firstResponsibility": "Validate the exact approval and binding, execute, read back independently, reconcile, then record the receipt.",
+      "mayNot": [
+        "Execute without an exact approved plan and a current ConnectionBinding",
+        "Delegate a policy decision to a model; enforcement is deterministic",
+        "Treat a provider acknowledgement as reconciliation or skip readback"
+      ],
+      "registryIds": [],
+      "registryNote": "Not a model agent, so it is deliberately absent from the agent registry. Registered agents with a governed-act maximum prepare governed operations that Hermes executes after approval.",
+      "runtimeClasses": [],
+      "services": [
+        "services/hermes",
+        "apps/platform/api/services/governed-execution.ts",
+        "services/govern"
+      ],
+      "label": "covered",
+      "coveredBy": [
+        "governed-execution-chain",
+        "four-hard-walls"
+      ]
+    },
+    {
+      "id": "coworker-adaptive-autotuner",
+      "name": "Coworker / Adaptive Autotuner",
+      "phase": "later",
+      "firstResponsibility": "Later: delegate scoped work, or recommend policy and workflow improvements.",
+      "mayNot": [
+        "Approve its own proposal",
+        "Promote anything directly",
+        "Change a policy or workflow itself; it recommends only"
+      ],
+      "registryIds": [],
+      "runtimeClasses": [
+        {
+          "class": "CollaborationLogAgent",
+          "binding": "COWORKER_AGENT",
+          "config": "services/iw-agent-runtime/wrangler.toml"
+        },
+        {
+          "class": "AdaptiveAutotunerAgent",
+          "binding": "ADAPTIVE_AUTOTUNER_AGENT",
+          "config": "services/iw-agent-runtime/wrangler.toml"
+        }
+      ],
+      "services": [],
+      "label": "conflict",
+      "conflict": "Marked \"later\", yet both runtime classes are already bound and are not in the agent registry, against twin-agent-federation (\"one registry is the source of truth\") (OQ-9).",
+      "coveredBy": []
+    }
+  ],
+  "unmappedResponsibilities": [
+    "knowledge-worker-continuity-bridge",
+    "discovery-triage",
+    "schema-mapper-resolver",
+    "hermes-governed-execution",
+    "coworker-adaptive-autotuner"
+  ],
+  "registryAgentsOutsideTheSix": {
+    "note": "These registered agents are not among the founder's six. They continue under twin-agent-federation and are delegated by Twin.",
+    "agents": [
+      {
+        "id": "connector-audit",
+        "name": "Connector Audit Agent",
+        "family": "platform"
+      },
+      {
+        "id": "renewal-context",
+        "name": "Renewal Agent",
+        "family": "domain"
+      },
+      {
+        "id": "evidence-review",
+        "name": "Evidence Agent",
+        "family": "platform"
+      },
+      {
+        "id": "churnshield",
+        "name": "ChurnShield",
+        "family": "domain"
+      },
+      {
+        "id": "vaultguard",
+        "name": "VaultGuard",
+        "family": "platform"
+      },
+      {
+        "id": "datasentinel",
+        "name": "DataSentinel",
+        "family": "platform"
+      },
+      {
+        "id": "architectiq",
+        "name": "ArchitectIQ",
+        "family": "platform"
+      },
+      {
+        "id": "templateforge",
+        "name": "TemplateForge",
+        "family": "domain"
+      },
+      {
+        "id": "successpilot",
+        "name": "SuccessPilot",
+        "family": "domain"
+      },
+      {
+        "id": "dealdesk",
+        "name": "DealDesk",
+        "family": "domain"
+      },
+      {
+        "id": "marketplace-onboarding",
+        "name": "Marketplace Onboarding Agent",
+        "family": "platform"
+      }
+    ],
+    "externalRuntimeAgents": [
+      {
+        "id": "spine-guide",
+        "name": "Spine Guide (Engineering Delivery Copilot)",
+        "family": "platform",
+        "runtime": "python-adk"
+      }
+    ]
+  },
+  "unregisteredRuntimeAgents": {
+    "note": "Bound in services/iw-agent-runtime/wrangler.toml but absent from packages/agents/src/registry.ts. Register or retire each (OQ-9).",
+    "classes": [
+      "DiscoveryAgent",
+      "SchemaAgent",
+      "TriageAgent",
+      "CollaborationLogAgent",
+      "AdaptiveAutotunerAgent",
+      "ConfigurationAgent",
+      "TenantBrainDO"
+    ]
+  },
+  "runRecord": {
+    "requiredFields": [
+      {
+        "field": "tenantId",
+        "meaning": "Verified tenant"
+      },
+      {
+        "field": "workspaceId",
+        "meaning": "Verified workspace"
+      },
+      {
+        "field": "principalId",
+        "meaning": "The person or service on whose behalf the run executes"
+      },
+      {
+        "field": "agentId",
+        "meaning": "Registered agent id and version (also required by twin-agent-federation)"
+      },
+      {
+        "field": "modelProvider",
+        "meaning": "Provider, model and route id actually used"
+      },
+      {
+        "field": "purpose",
+        "meaning": "The declared intent of the run"
+      },
+      {
+        "field": "sourceRevisions",
+        "meaning": "Exact revisions of every source the run read"
+      },
+      {
+        "field": "timestamps",
+        "meaning": "Created, started and completed"
+      },
+      {
+        "field": "outcome",
+        "meaning": "Answered, insufficient evidence, blocked or failed, with the reason"
+      },
+      {
+        "field": "usage",
+        "meaning": "Tokens and cost as reported by the provider, or unknown"
+      }
+    ],
+    "rules": [
+      "Secrets never enter model context, run records or logs.",
+      "Private prompts are not persisted by default; metadata and the run record are.",
+      "Read-only model inference can propose; it cannot write canonical records.",
+      "A run record is scoped and retrievable only within its tenant and workspace."
+    ],
+    "codeComparison": [
+      {
+        "ledger": "agent_runs",
+        "sources": [
+          "contracts/model-delegation.ts",
+          "packages/database/src/model-delegation.ts",
+          "packages/database/migrations/replit/0003_model_delegation.sql"
+        ],
+        "has": [
+          "tenantId",
+          "workspaceId",
+          "agentId",
+          "modelProvider",
+          "timestamps",
+          "outcome",
+          "usage"
+        ],
+        "missing": [
+          "principalId",
+          "purpose",
+          "sourceRevisions (only an integer contextRevision)"
+        ],
+        "note": "Persists model output text in the trace."
+      },
+      {
+        "ledger": "spine.intelligence_runs",
+        "sources": [
+          "packages/model-gateway/src/intelligence/contract.ts",
+          "packages/model-gateway/src/intelligence/ledger.ts",
+          "sql-migrations/111_intelligence_runs.sql"
+        ],
+        "has": [
+          "tenantId",
+          "workspaceId",
+          "principalId",
+          "modelProvider",
+          "purpose (intent)",
+          "sourceRevisions (contextVersion and anchorIds)",
+          "timestamps",
+          "outcome",
+          "usage"
+        ],
+        "missing": [
+          "agentId"
+        ],
+        "note": "Persists the user's question text, against model-delegation-and-agent-runtime (\"prompt text is not persisted by default\")."
+      },
+      {
+        "ledger": "packages/agents/src/runner.ts",
+        "sources": [
+          "packages/agents/src/runner.ts",
+          "packages/agents/src/delegation.ts"
+        ],
+        "has": [
+          "tenantId",
+          "workspaceId",
+          "agentId",
+          "sourceRevisions (contextRevision)",
+          "plan hash"
+        ],
+        "missing": [
+          "principalId",
+          "modelProvider (simulated evaluation)",
+          "usage",
+          "persistence"
+        ],
+        "note": "Returns simulated runs."
+      }
+    ],
+    "openQuestion": "OQ-8"
+  },
+  "openQuestions": [
+    "OQ-7",
+    "OQ-8",
+    "OQ-9"
+  ]
+}

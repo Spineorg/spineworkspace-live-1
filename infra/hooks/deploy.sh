@@ -19,7 +19,14 @@ case "$DEPLOY_TARGET" in
     "$@" config --quiet
     "$@" up -d --build
     ;;
-  cloudflare) RUN_CLOUDFLARE_DEPLOY=1 node tools/cloudflare-validate.mjs && npx --yes wrangler deploy ;;
+  cloudflare)
+    : "${WORKER_CONFIG:?set WORKER_CONFIG to the Wrangler config of one Worker; see docs/WORKER_DEPLOYS.md}"
+    set -- --config "$WORKER_CONFIG" --yes
+    if [ -n "${WORKER_ENV:-}" ]; then set -- "$@" --env "$WORKER_ENV"; fi
+    if [ "${WORKER_TOP_LEVEL:-0}" = 1 ]; then set -- "$@" --top-level; fi
+    if [ -n "${DEPLOY_MESSAGE:-}" ]; then set -- "$@" --message "$DEPLOY_MESSAGE"; fi
+    node tools/deploy-worker.mjs "$@"
+    ;;
   aws) terraform -chdir=infra/aws apply -auto-approve ;;
   digitalocean) doctl apps update --spec infra/digitalocean/app.yaml ;;
   gcp) RUN_GCP_DEPLOY=1 sh infra/hooks/gcp.sh ;;

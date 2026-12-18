@@ -31,3 +31,10 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 - The Continuity Bridge is the internal Connect & Sync runtime; the MCP endpoints are edges.
 - [KPI mapping is admin-only](ADR-2026-12-17-01-admin-only-kpi-mapping.md); evaluation remains deterministic.
 - Twin coordinates domain and specialized agents through one registry; no agent approves its own proposal.
+
+## Decisions recorded on 2026-12-18
+
+- [Spine Fabric, One Auth and agent runtime](ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md) — proposed.
+- [One home per record](ADR-2026-12-18-02-one-home-per-record.md) — accepted.
+- [Access through APIs, MCP, the registry, the host and Spine](ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md) — accepted.
+- [Traceable local Worker redeploys under live names](ADR-2026-12-18-04-traceable-in-place-worker-deploys.md) — accepted.

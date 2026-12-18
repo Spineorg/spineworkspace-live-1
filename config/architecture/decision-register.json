@@ -128,7 +128,9 @@
       ],
       "requirementIds": [
         "REQ-003",
-        "REQ-017"
+        "REQ-017",
+        "REQ-022",
+        "REQ-025"
       ]
     },
     {
@@ -149,7 +151,9 @@
       ],
       "requirementIds": [
         "REQ-003",
-        "REQ-017"
+        "REQ-017",
+        "REQ-022",
+        "REQ-025"
       ]
     },
     {
@@ -189,7 +193,9 @@
         "Failure and mismatch remain visible"
       ],
       "requirementIds": [
-        "REQ-005"
+        "REQ-005",
+        "REQ-020",
+        "REQ-021"
       ]
     },
     {
@@ -209,7 +215,8 @@
         "Provenance and revision remain explicit"
       ],
       "requirementIds": [
-        "REQ-006"
+        "REQ-006",
+        "REQ-019"
       ]
     },
     {
@@ -237,7 +244,8 @@
         "Governed promotion enters scoped memory and is assembled later"
       ],
       "requirementIds": [
-        "REQ-004"
+        "REQ-004",
+        "REQ-019"
       ]
     },
     {
@@ -305,7 +313,9 @@
         "No secret prompts or credentials in receipts"
       ],
       "requirementIds": [
-        "REQ-009"
+        "REQ-009",
+        "REQ-021",
+        "REQ-023"
       ]
     },
     {
@@ -391,7 +401,8 @@
       "pendingEvidence": [
         "Workers bindings, health probes and trace IDs verified for each Platform service",
         "Workers adapters for mcp-connector, execution, marketplace, payment-gateway, mcp-pool, one-auth and spine-fabric",
-        "Cloudflare deployment observed in release evidence rather than declared"
+        "Cloudflare deployment observed in release evidence rather than declared",
+        "Every required Worker secret declared in config/environments/settings-contract.json observed on its live Worker; on 2026-12-18 none was checked because no live Worker snapshot (config/infrastructure/cloudflare/workers.json) exists in the repository"
       ],
       "requirementIds": [
         "REQ-008"
@@ -400,7 +411,7 @@
     {
       "id": "github-release-authority",
       "date": "2026-12-13",
-      "status": "accepted",
+      "status": "superseded",
       "title": "GitHub is the only release authority",
       "decision": "Spineorg/spineworkspace-live-1 and GitHub Actions are the canonical source and CI/CD authority. Bitbucket Pipelines and CircleCI do not gate, approve, or publish a release; a Bitbucket repository may remain only as a read-only backup until retired.",
       "evidence": [
@@ -419,7 +430,8 @@
       ],
       "requirementIds": [
         "REQ-011"
-      ]
+      ],
+      "supersededBy": "traceable-worker-deploys"
     },
     {
       "id": "three-application-topology",
@@ -474,7 +486,9 @@
         "Neon migration validation recorded with exact commit and database identity"
       ],
       "requirementIds": [
-        "REQ-013"
+        "REQ-013",
+        "REQ-019",
+        "REQ-024"
       ]
     },
     {
@@ -540,7 +554,8 @@
       "pendingEvidence": [
         "Marketing preview and both development-only app destinations load through the active Replit host",
         "Platform and Workspace stay configuration-required when identity or backend settings are missing",
-        "Production app URLs and Workspace host are confirmed before a release link is configured"
+        "Production app URLs and Workspace host are confirmed before a release link is configured",
+        "Production VITE_PLATFORM_APP_URL, VITE_WORKSPACE_APP_URL, VITE_PLATFORM_API_URL and WORKBENCH_ORIGINS supplied to the release builds and the Platform container; all four were absent from Infisical prod on 2026-12-18 (config/environments/settings-observed.json)"
       ],
       "requirementIds": [
         "REQ-001"
@@ -594,7 +609,8 @@
         "A governed act is blocked without human approval at maximum autonomy"
       ],
       "requirementIds": [
-        "REQ-009"
+        "REQ-009",
+        "REQ-021"
       ]
     },
     {
@@ -622,7 +638,8 @@
         "Observe each of the 13 roles' Workbench projection under deployed current membership"
       ],
       "requirementIds": [
-        "REQ-018"
+        "REQ-018",
+        "REQ-020"
       ]
     },
     {
@@ -649,6 +666,296 @@
       ],
       "requirementIds": [
         "REQ-016"
+      ]
+    },
+    {
+      "id": "fabric-storage-ownership-and-retrieval",
+      "date": "2026-12-18",
+      "status": "proposed",
+      "title": "Each Spine Fabric layer has one store owner, and knowledge is authored in Notion and retrieved through one authorized path",
+      "decision": "Organization and personal memory live in Neon PostgreSQL. Agentic memory keeps live run coordination in Durable Objects and scoped run records in Neon. D1, KV, Queues and Workflows hold operational state only. File, image and media bytes stay in their source systems, with references in Neon. Vectorize is a derived index of vectors and record ids. Notion is the shared knowledge authoring home and Obsidian an optional, local personal vault; only named, authorized Notion sources are ingested, and approved revisions live in Neon. Agentic Home, Twin, Workbenches and authorized hosts retrieve through the same Knowledge API and registry-listed MCP tools, which recheck membership, access policy and revocation before returning cited results. Exa is used only for public-web discovery and source suggestions.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+        "config/infrastructure/storage-ownership.json",
+        "config/infrastructure/estate.json",
+        "docs/knowledge/continuous-sync.md",
+        "apps/platform/api/routes/knowledge-read.ts"
+      ],
+      "invariants": [
+        "One write owner per record family",
+        "The search index is never the access-control boundary",
+        "Index lag never exposes a revoked record",
+        "No private text, identifiers or confidential queries go to a public search vendor"
+      ],
+      "implementationStatus": "declared",
+      "pendingEvidence": [
+        "Founder acceptance of ADR-2026-12-18-01",
+        "Order of proof step 2: one signed, isolated file or media reference ingestion with exact source readback, D1 intake state and an explicitly owned Neon revision, with no field duplicated",
+        "Order of proof step 3: one authorized Notion knowledge revision, including withdrawal, retrieved with citations through both the Knowledge API and its MCP tool",
+        "Settle OQ-7, OQ-18, OQ-19, OQ-20, OQ-21, OQ-22 and OQ-23 of ADR-2026-12-18-01"
+      ],
+      "requirementIds": [
+        "REQ-019"
+      ]
+    },
+    {
+      "id": "clerk-organization-authority",
+      "date": "2026-12-18",
+      "status": "proposed",
+      "title": "Clerk organizations authenticate; Neon membership authorizes",
+      "decision": "Clerk runs separate development and production instances and an isolated staging setup. Organizations are enabled, and an active organization is required on organization routes. Publishable keys stay in frontend configuration; secret keys and the webhook signing secret stay server-side. The server verifies signature, issuer, expiry, authorized party and audience, maps the verified Clerk user and organization to the Spine principal and tenant, and re-reads current membership, workspace, role and domain from Neon on every governed or sensitive call. A signed, replay-safe webhook reconciles organization and membership changes into Neon. The proposed organization roles are org admin, operator, member and viewer, with the Platform Owner governed separately; how they map to the membership and business roles in code is open.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+        "config/identity/clerk.json",
+        "apps/platform/api/services/one-auth.ts",
+        "apps/platform/api/services/current-membership.ts",
+        "packages/database/src/workspace-membership.ts",
+        "contracts/role-domains.ts"
+      ],
+      "invariants": [
+        "A Clerk role or claim alone never authorizes a write",
+        "Browser-selected tenant, workspace or user ids are never authority",
+        "A production session is never used for tests",
+        "Machine and MCP client identities stay separate from browser sessions"
+      ],
+      "implementationStatus": "declared",
+      "pendingEvidence": [
+        "Founder acceptance of ADR-2026-12-18-01",
+        "Settle the role mapping (OQ-1) between the proposed Clerk roles, the five membership roles in packages/database/src/workspace-membership.ts (owner, admin, manager, approver, member) and the 13 business roles in contracts/role-domains.ts",
+        "Settle the organization-to-tenant mapping, authorized parties, audience, MCP issuer, staging setup and custom-role billing (OQ-2 to OQ-6)",
+        "Build the Clerk webhook reconciliation into Neon workspace_memberships",
+        "Pass the Clerk acceptance tests listed in config/identity/clerk.json in a development or staging setup, with Customer Zero and production unchanged"
+      ],
+      "requirementIds": [
+        "REQ-020"
+      ]
+    },
+    {
+      "id": "agent-ownership-and-run-records",
+      "date": "2026-12-18",
+      "status": "proposed",
+      "title": "Six agent responsibilities have owners, limits and one run record",
+      "decision": "Twin and Agentic Home, the Knowledge Worker and Continuity Bridge, Discovery and Triage, the Schema Mapper and Resolver, Hermes governed execution and, later, the Coworker and Adaptive Autotuner each have one first responsibility and stated limits. Every run records tenant, workspace, principal, agent, model and provider, purpose, exact source revisions, timestamps, outcome and usage. Secrets never enter model context or logs, private prompts are not persisted by default, and read-only inference can only propose.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+        "config/agents/ownership.json",
+        "config/agents/registry.json",
+        "packages/agents/src/registry.ts",
+        "packages/model-gateway/src/intelligence/contract.ts",
+        "contracts/model-delegation.ts"
+      ],
+      "invariants": [
+        "Policy enforcement in governed execution is deterministic, not delegated to a model",
+        "No agent approves its own proposal or promotes truth directly",
+        "A run record is retrievable only within its tenant and workspace"
+      ],
+      "implementationStatus": "declared",
+      "pendingEvidence": [
+        "Founder acceptance of ADR-2026-12-18-01",
+        "Choose one run ledger and add the missing run fields (OQ-8): agent_runs lacks principal, purpose and exact source revisions, and spine.intelligence_runs stores the question text",
+        "Register or retire the unregistered runtime agents in services/iw-agent-runtime (OQ-9)",
+        "Order of proof step 4: one real, persisted model run carrying every run field",
+        "Order of proof step 5: Agentic Home consumes the registry and the runs"
+      ],
+      "requirementIds": [
+        "REQ-021"
+      ]
+    },
+    {
+      "id": "composio-connector-adapter",
+      "date": "2026-12-18",
+      "status": "proposed",
+      "title": "Composio is one optional connector adapter behind the tenant MCP pool",
+      "decision": "Composio is an optional managed connector adapter, not identity, model routing or the capability registry. Each environment has its own Composio project with a server-side key. A verified tenant, workspace and principal plus an explicit ConnectionBinding map to an opaque Composio user id and an exact connected-account id, never an email and never an implicitly chosen account. The first test uses one read-only toolkit with minimum scopes. Composio tools reach hosts only through the tenant MCP pool and the MCP registry. Revocation removes discovery and blocks execution. Later writes require frozen approval, idempotent execution, independent readback and re-ingestion.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+        "config/connectors/composio.json",
+        "infra/composio/runtime.json",
+        "services/connector/src/lib/composio.ts",
+        "services/gateway/src/managed-provider-connections.ts"
+      ],
+      "invariants": [
+        "Spine stores no provider OAuth secret",
+        "Writes stay off in the first test",
+        "Revoking a binding closes discovery and execution before any broker call"
+      ],
+      "implementationStatus": "declared",
+      "pendingEvidence": [
+        "Founder acceptance of ADR-2026-12-18-01",
+        "Record the exact connected-account id on the binding instead of using the newest active account (OQ-10)",
+        "Decide the token credential mode and whether the Composio user id is keyed (OQ-11, OQ-12)",
+        "Choose the first read-only toolkit (OQ-13)",
+        "Order of proof step 3: one read-only Composio binding registered in the tenant MCP pool, discovered through the registry, invoked through the Gateway and revoked"
+      ],
+      "requirementIds": [
+        "REQ-022"
+      ]
+    },
+    {
+      "id": "model-routing-allowlist",
+      "date": "2026-12-18",
+      "status": "proposed",
+      "title": "Model routes come from a Spine allowlist, starting with one OpenAI route",
+      "decision": "models.dev supplies catalog metadata only. A Spine-owned allowlist admits routes by purpose, data classification, capability, cost and tenant policy. The first route is one provisioned OpenAI API route on synthetic, read-only inputs. Kimi waits until its exact API or hosting route, terms, credentials and billing are verified. Cloudflare AI Gateway may carry supported routes, with request-body logging bypassed for sensitive inputs. There is no silent fallback across provider or data boundaries, and logs keep metadata and run records, not private prompts.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md",
+        "config/models/routing-policy.json",
+        "packages/model-gateway/src/tenant-model-gateway.ts",
+        "packages/model-gateway/src/connected-model-routes.ts",
+        "packages/models.dev/src/catalog.ts"
+      ],
+      "invariants": [
+        "A catalog entry or a configured key never admits a route",
+        "An unavailable route returns a typed blocked state instead of switching provider",
+        "Private prompts are not logged by default"
+      ],
+      "implementationStatus": "declared",
+      "pendingEvidence": [
+        "Founder acceptance of ADR-2026-12-18-01",
+        "Align the declared default routes and both model paths with the allowlist (OQ-14)",
+        "Retire, or make explicit, the fallback paths listed in config/models/routing-policy.json (OQ-15)",
+        "Enforce data classification and cost at route resolution (OQ-16)",
+        "Send the AI Gateway payload-logging header for every non-public input",
+        "Order of proof step 4: one provisioned OpenAI route returns a real response on synthetic, read-only input, and the run persists"
+      ],
+      "requirementIds": [
+        "REQ-023"
+      ]
+    },
+    {
+      "id": "one-home-per-record",
+      "date": "2026-12-18",
+      "status": "accepted",
+      "title": "Every record has one home: Neon for canonical truth or one Cloudflare store for operational state",
+      "decision": "No record is kept in both Neon and a Cloudflare database. The other side holds only ids, source object ids, digests and cursors. A record promoted from operational intake becomes a Neon record, and its D1 intake row keeps only its intake state and the Neon id. Search indexes hold vectors and record ids, not content. KV caches are short-lived, rebuildable and never trusted for authorization. Workers and hosts read a record through its owning service's API or MCP tools, and only that service reads its own store, reaching Neon through Hyperdrive. Spine does not use Cloudflare R2: file, image, media and raw-evidence bytes stay in their source systems, Neon keeps the references, and bytes are fetched on demand with access rechecked. This refines data-plane-split without changing its text.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-02-one-home-per-record.md",
+        "config/infrastructure/storage-ownership.json",
+        "apps/platform/api/services/current-membership.ts",
+        "services/pipeline/src/canonical/canonical-writer.ts",
+        "packages/database/src/workspace-membership.ts"
+      ],
+      "invariants": [
+        "No record is copied into both Neon and a Cloudflare database",
+        "Membership, roles, approvals and policy are read from their home, never from a cache or mirror",
+        "A search index carries no content",
+        "No Cloudflare R2 bucket holds Spine data"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "D-01: retire D1 tenant_users as a membership source; services/one-access/src/index.ts and fourteen other Worker and package call sites listed in ADR-2026-12-18-02 still read it instead of Neon workspace_memberships",
+        "D-02: give ConnectionBindings, managed-connection intents and revocations one Neon home; D1 tenant_connections and managed_connection_* duplicate tenant_connector_bindings and sql-migrations/112 and 113",
+        "D-03: record the provider account id on the ConnectionBinding and stop attributing webhooks from KV CONNECTOR_STATUS mappings (services/webhook-ingress/src/index.ts)",
+        "D-04: move durable job and sync status out of KV CONNECTOR_STATUS (services/loader/src/index.ts, services/connector-sync/src/index.ts, services/webhook-ingress/src/index.ts)",
+        "D-05: keep approved organization memory only in Neon; D1 org_memory still holds approved content",
+        "D-06: keep personal memory only in Neon; D1 personal_memory is still written by services/pipeline, services/continuity and services/mcp-connector",
+        "D-07: remove the D1 spine_entities mirror in services/pipeline/src/canonical/canonical-writer.ts, and retire or rename the D1 database spineworkspace-canonical-spine",
+        "D-08: keep governed plans, approvals and receipts only in Neon; D1 execution_plans (packages/capability/src/d1-stores.ts) and the governance and action tables declared in sql-migrations/d1 duplicate them",
+        "D-09: keep one Neon reference per file revision; D1 and Neon both declare files, file_versions and file_embeddings",
+        "D-10: give approved knowledge revisions a Neon home and drop content from D1 document_chunks, knowledge and kb_artifacts",
+        "D-11: remove content from search indexes (services/pipeline/src/memory-indexer.ts, services/knowledge/src/embedding/storage.ts, services/session-logs/src/ingest/session-ingest-pipeline.ts) and the caller-controlled metadata in the fabric_embed tool of services/mcp-gateway/src/tools/dispatch.ts",
+        "D-12: review the remaining D1 tables that share names with Neon tables and assign each one home",
+        "R2: remove the active R2 bindings in services/session-logs/wrangler.toml, services/session-logs/wrangler.dev.toml and services/iw-agent-runtime/wrangler.toml, and the commented R2 bindings in eight other wrangler configs",
+        "R2: remove or replace the code that expects R2 bindings in services/store, services/session-logs, services/connector, services/loader, services/intelligence, services/workflow, services/mcp-gateway, services/pipeline, packages/cloudflare-adapters/src/object-store.ts and packages/types/src/platform-stack.ts",
+        "R2: retire the R2 settings in config/environments/registry.json (fabricObjectProvider r2), config/infrastructure/estate.json (operationalStores r2), packages/spine-fabric/src/storage.ts and packages/secrets/src/index.ts",
+        "Decide where bytes with no source system, and full agent payloads, live (ADR-2026-12-18-02 open items 1 and 2)",
+        "Write a superseding ADR to remove R2 from the accepted wording of data-plane-split and cloudflare-first-runtime, if the founder wants one",
+        "Observe a deployed environment holding each truth in one store only"
+      ],
+      "requirementIds": [
+        "REQ-024"
+      ]
+    },
+    {
+      "id": "access-through-api-mcp-registry-and-host",
+      "date": "2026-12-18",
+      "status": "accepted",
+      "title": "Capabilities are reached through API, MCP, the MCP registry, host capabilities and Spine itself",
+      "decision": "No Spine capability is reachable through API calls only: each is offered as an API and as MCP tools discoverable through the MCP registry. Resolution keeps the accepted host-first order: the capability the AI host already has, then MCP servers from the registry (the tenant MCP pool, provider MCP servers and managed providers such as Composio), then a native API adapter. Discovery is not eligibility, and capability reuse is not credential reuse. Capabilities are also reachable through Spine itself, through the Spine Network MCP public tools, the Spine API or the stdio package. Those calls resolve in the same order under the same policy, membership and binding checks, and never bypass governed execution.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md",
+        "config/mcp/registry.json",
+        "config/hosts/host-adapters.json",
+        "plugins/registry.json",
+        "packages/capability/src/resolver.ts",
+        "services/mcp-pool/src/registrations.ts",
+        "services/mcp-connector/contracts/public-tools.json",
+        "packages/spine-network",
+        "config/mcp/cloudflare-portal.json"
+      ],
+      "invariants": [
+        "Discovery is not eligibility",
+        "Capability reuse is not credential reuse",
+        "An authorization denial on one rung never falls through to another",
+        "A call through Spine never bypasses governed execution"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "List every Platform capability with its API route and MCP tool; no MCP tool was found for Mapping Studio, Service Management inventory and environment configuration, onboarding provisioning, organization-memory connector proposals, model delegation, the Composio Connect Link flow or the Architecture Decision Center reads",
+        "Expose file and media reference ingestion, Composio binding and revocation, Mapping Studio, Service Management, onboarding provisioning and model delegation to hosts through Spine, or record why each is exempt",
+        "Confirm that registry-listed MCP servers satisfy point 1 without changing the 29-tool public contract (ADR-2026-12-18-03 AQ-1), and how interactive-only operations such as KPI mapping are treated (AQ-2)",
+        "Make clients read endpoints from the registry instead of the literals in services/mcp-pool/src/registrations.ts, packages/connectors/src/mcp-pool.ts, packages/spine-network/src/index.ts, apps/platform/src/flow/ConnectPages.tsx, services/gateway/src/lib/jwt.ts and packages/config/src/client-env.ts",
+        "Observe one request resolving through each rung, and a denial that does not fall through",
+        "Observe a host reaching a capability through Spine public tools under policy, membership and ConnectionBinding checks, with a governed write still requiring approval, readback and receipt",
+        "Verify end-user OAuth, catalog synchronization, and an authorized read through the Cloudflare MCP portal."
+      ],
+      "requirementIds": [
+        "REQ-025"
+      ]
+    },
+    {
+      "id": "traceable-worker-deploys",
+      "date": "2026-12-18",
+      "status": "accepted",
+      "title": "Worker deploys run locally from pushed commits, and every version records its commit",
+      "decision": "Supersedes github-release-authority. The pushed commit on Spineorg/spineworkspace-live-1 remains the source authority. Cloudflare Worker deploys run locally, through tools/deploy-worker.mjs, provided every version records its commit: the version tag is the short commit and the version message names the repository, branch and full commit. The tool refuses a dirty tree, a commit that is not on the claimed remote branch, and an origin that is not the release-authority repository read from repository configuration. It records the deployment it replaces before changing anything and restores it when read-back or the declared health probe fails. Bitbucket Pipelines and CircleCI still do not gate, approve or publish.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-04-traceable-in-place-worker-deploys.md",
+        "tools/deploy-worker.mjs",
+        "infra/deploy/workers.json",
+        "tests/deploy-worker.test.mjs",
+        "docs/WORKER_DEPLOYS.md"
+      ],
+      "invariants": [
+        "Every deployed version names its repository, branch and commit",
+        "Only a clean commit already pushed to the release-authority repository is deployed",
+        "The expected repository is read from repository configuration, never from code",
+        "The replaced deployment is recorded before any change and restored on failure"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "First Worker version deployed through tools/deploy-worker.mjs and read back with its commit tag",
+        "Cloudflare API token with the documented scopes available to the operator",
+        "Release records of each redeployment wave committed under release/workers"
+      ],
+      "requirementIds": [
+        "REQ-011"
+      ]
+    },
+    {
+      "id": "in-place-worker-names",
+      "date": "2026-12-18",
+      "status": "accepted",
+      "title": "Workers are redeployed in place under their live names",
+      "decision": "Every live Worker is redeployed from this repository under its current live name (spineworkspace-* and the other live names), not under the spine-* names of the target configurations. Custom domains, Durable Object data, bindings and secrets stay with the Worker, and rollback is the previous version. The new Platform ships as a new version of spineworkspace-platform, which already serves platform.spineworkspace.com. Adopting a new Worker name or moving a hostname requires a separate decision.",
+      "evidence": [
+        "docs/canonical/adr/ADR-2026-12-18-04-traceable-in-place-worker-deploys.md",
+        "tools/worker-deploy/deploy.mjs",
+        "docs/WORKER_DEPLOYS.md"
+      ],
+      "invariants": [
+        "A redeploy keeps the Worker name, its custom domains and its Durable Object classes",
+        "A declared hostname attached to another Worker refuses the deploy",
+        "A redeploy never creates a new Worker"
+      ],
+      "implementationStatus": "in_progress",
+      "pendingEvidence": [
+        "Wave 0 configuration fixes: the top-level names of 12 service configs, the name nesting in services/capability, and the duplicate env blocks of loader and mcp-gateway",
+        "Target configurations under the live names for the seven predecessor-only Workers: gateway, marketing, platform, mcp-connector, mcp-pool, spine and tenants",
+        "Each redeployed Worker read back under its live name with its custom domains unchanged"
+      ],
+      "requirementIds": [
+        "REQ-008"
       ]
     }
   ]
