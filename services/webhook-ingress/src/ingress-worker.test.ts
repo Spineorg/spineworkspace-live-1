@@ -107,7 +107,7 @@ describe("webhook-ingress — accepted delivery", () => {
     expect(handoff.source_type).toBe("webhook");
     expect(handoff.tenant_id).toBe("tenant-alpha");
     expect(handoff.payload._webhook_event_type).toBe("contact.creation");
-    expect(handoff.metadata.delivery_key).toBe("webhook:hubspot:id:evt-1");
+    expect(handoff.metadata.delivery_key).toBe("webhook:hubspot:tenant:tenant-alpha:id:evt-1");
   });
 });
 

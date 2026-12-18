@@ -185,11 +185,34 @@ export async function authorizeRequest(
   });
 }
 
+/**
+ * The tenant a delivery may be credited to.
+ *
+ * Without an attribution verdict the caller vouches for `tenant_id` itself (a
+ * connector sync or loader job already running inside one tenant's scope). With
+ * a verdict, only a tenant verified by a provider-account mapping counts. An
+ * unverified or conflicting claim is dropped here, before it can reach the
+ * delivery key, the ledger, a quarantine entry or a handoff.
+ */
+function attributedTenant(envelope: IngressEnvelope): string | null {
+  const tenant = envelope.tenant_id?.trim() || null;
+  const attribution = envelope.tenant_attribution;
+  if (!attribution) return tenant;
+  if (attribution.status !== "verified" || tenant === null) return null;
+  const [mapped, ...others] = attribution.mapped_tenant_ids;
+  return others.length === 0 && mapped === tenant ? tenant : null;
+}
+
 export async function ingest(
   request: IngressRequest,
   deps: IngressDeps
 ): Promise<IngressOutcome> {
-  const captured = request.envelope;
+  // Attribution comes first: the delivery key and everything persisted under it
+  // carry only a verified tenant.
+  const captured: IngressEnvelope = {
+    ...request.envelope,
+    tenant_id: attributedTenant(request.envelope),
+  };
   const now = deps.now ?? (() => new Date().toISOString());
   const newId = deps.newId ?? (() => crypto.randomUUID());
 
@@ -197,6 +220,7 @@ export async function ingest(
   const deliveryKey = deriveDeliveryKey({
     source_kind: captured.source_kind,
     provider: captured.provider,
+    tenant_id: captured.tenant_id,
     delivery_id: captured.delivery_id,
     payload_digest: payloadDigest,
   });
@@ -282,6 +306,7 @@ export async function ingest(
     correlation_id: envelope.correlation_id,
     causation_id: envelope.causation_id,
     work_id: envelope.work_id,
+    ...(envelope.tenant_attribution ? { tenant_attribution: envelope.tenant_attribution } : {}),
     ...(envelope.replay ? { replay: envelope.replay } : {}),
   };
 
@@ -450,6 +475,23 @@ export async function ingest(
 
   // 5. Scope. An unattributable record cannot be written to anyone's Spine, and a
   //    source with no declared flow is not silently treated as structured data.
+  //    A tenant named only by the request URL or a header is not attribution: a
+  //    provider signs with one secret for every tenant, so the claim is unproven.
+  const attribution = envelope.tenant_attribution;
+  if (attribution?.status === "conflict") {
+    return quarantined(
+      "tenant_conflict",
+      "The tenant named by the request disagrees with the tenant mapped to the provider account, or the account's mappings disagree. Nothing was attributed.",
+      422
+    );
+  }
+  if (attribution && !envelope.tenant_id) {
+    return quarantined(
+      "tenant_unverified",
+      "No verified provider-account mapping attributes this delivery to a tenant. A tenant named by the request URL or headers is not accepted as proof.",
+      422
+    );
+  }
   if (!envelope.tenant_id) {
     return quarantined("tenant_unresolved", "No tenant could be resolved for this delivery.", 422);
   }

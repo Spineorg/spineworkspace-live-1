@@ -37,9 +37,15 @@ export type {
   SlackSignatureAuthDescriptor,
   SourceAuthorizationDecision,
   StripeSignatureAuthDescriptor,
+  TenantAttribution,
 } from "./contracts";
 
-export { deriveDeliveryKey, digestPayload, sha256Hex } from "./delivery-key";
+export {
+  deriveDeliveryKey,
+  digestPayload,
+  sha256Hex,
+  UNATTRIBUTED_DELIVERY_SCOPE,
+} from "./delivery-key";
 export { stableId, stableIdFromDigest } from "./stable-id";
 export { authorizeSource, type AuthorizeSourceInput } from "./source-authorization";
 

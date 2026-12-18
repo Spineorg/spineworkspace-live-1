@@ -4,6 +4,7 @@ import type {
   IngressEnvelope,
   IngressSourceDescriptor,
   PipelineHandoff,
+  TenantAttribution,
 } from "./contracts";
 import { createMemoryCheckpointStore } from "./checkpoint";
 import { createMemoryDeliveryLedger } from "./idempotency-ledger";
@@ -437,17 +438,225 @@ describe("delivery key", () => {
     const a = deriveDeliveryKey({
       source_kind: "webhook",
       provider: "HubSpot",
+      tenant_id: TENANT,
       delivery_id: "abc",
       payload_digest: digest,
     });
     const b = deriveDeliveryKey({
       source_kind: "webhook",
       provider: "hubspot",
+      tenant_id: TENANT,
       delivery_id: "abc",
       payload_digest: digest,
     });
     expect(a).toBe(b);
-    expect(a).toBe("webhook:hubspot:id:abc");
+    expect(a).toBe("webhook:hubspot:tenant:tenant-alpha:id:abc");
+  });
+
+  it("is scoped to the tenant, so two tenants never share a key", async () => {
+    const digest = await digestPayload("{}");
+    const input = { source_kind: "webhook" as const, provider: "hubspot", payload_digest: digest };
+
+    expect(deriveDeliveryKey({ ...input, tenant_id: "tenant-alpha", delivery_id: "abc" })).not.toBe(
+      deriveDeliveryKey({ ...input, tenant_id: "tenant-beta", delivery_id: "abc" })
+    );
+    expect(deriveDeliveryKey({ ...input, tenant_id: "tenant-alpha", delivery_id: null })).not.toBe(
+      deriveDeliveryKey({ ...input, tenant_id: "tenant-beta", delivery_id: null })
+    );
+  });
+
+  it("marks a delivery with no verified tenant as unattributed", async () => {
+    const digest = await digestPayload("{}");
+    const input = { source_kind: "webhook" as const, provider: "hubspot", payload_digest: digest };
+
+    expect(deriveDeliveryKey({ ...input, tenant_id: null, delivery_id: "abc" })).toBe(
+      "webhook:hubspot:unattributed:id:abc"
+    );
+    expect(deriveDeliveryKey({ ...input, tenant_id: "  ", delivery_id: "abc" })).toBe(
+      "webhook:hubspot:unattributed:id:abc"
+    );
+    // A tenant literally named "unattributed" is still a tenant-scoped key.
+    expect(deriveDeliveryKey({ ...input, tenant_id: "unattributed", delivery_id: "abc" })).toBe(
+      "webhook:hubspot:tenant:unattributed:id:abc"
+    );
+  });
+
+  it("encodes the tenant so a colon in it cannot shift the key segments", async () => {
+    const digest = await digestPayload("{}");
+    const input = { source_kind: "webhook" as const, provider: "hubspot", payload_digest: digest };
+
+    expect(deriveDeliveryKey({ ...input, tenant_id: "x:id", delivery_id: "y" })).not.toBe(
+      deriveDeliveryKey({ ...input, tenant_id: "x", delivery_id: "id:y" })
+    );
+  });
+});
+
+describe("ingress — tenant attribution", () => {
+  const url = "https://ingress.test/webhooks/hubspot";
+
+  function attribution(overrides: Partial<TenantAttribution> = {}): TenantAttribution {
+    return {
+      status: "verified",
+      mapping_keys: ["hubspot:portal:101:tenant"],
+      mapped_tenant_ids: [TENANT],
+      ...overrides,
+    };
+  }
+
+  it("credits a delivery whose tenant a provider-account mapping verified", async () => {
+    const h = harness();
+    const body = JSON.stringify({ objectId: 1 });
+
+    const outcome = await ingest(
+      {
+        envelope: await envelope(body, { tenant_attribution: attribution() }),
+        method: "POST",
+        url,
+      },
+      h.deps
+    );
+
+    expect(outcome.disposition).toBe("accepted");
+    expect(outcome.tenant_id).toBe(TENANT);
+    expect(outcome.delivery_key).toBe("webhook:hubspot:tenant:tenant-alpha:id:delivery-1");
+    expect(h.enqueued).toHaveLength(1);
+    expect(h.enqueued[0].tenant_id).toBe(TENANT);
+  });
+
+  it("quarantines an unmapped delivery as tenant_unverified even when a tenant is claimed", async () => {
+    const h = harness();
+    const body = JSON.stringify({ objectId: 2 });
+
+    const outcome = await ingest(
+      {
+        envelope: await envelope(body, {
+          tenant_id: "tenant-claimed",
+          tenant_attribution: attribution({
+            status: "unverified",
+            mapped_tenant_ids: [],
+            claimed_tenant_id: "tenant-claimed",
+          }),
+        }),
+        method: "POST",
+        url,
+      },
+      h.deps
+    );
+
+    expect(outcome.disposition).toBe("quarantined");
+    expect(outcome.reason_code).toBe("tenant_unverified");
+    expect(outcome.http_status).toBe(422);
+    expect(outcome.tenant_id).toBeUndefined();
+    expect(outcome.delivery_key).toBe("webhook:hubspot:unattributed:id:delivery-1");
+    expect(h.enqueued).toHaveLength(0);
+
+    // The claimed tenant is kept for the operator, but nothing is filed under it.
+    expect(await h.deps.quarantine.list({ tenant_id: "tenant-claimed" })).toHaveLength(0);
+    expect(await h.deps.ledger.list({ tenant_id: "tenant-claimed" })).toHaveLength(0);
+    const [entry] = await h.deps.quarantine.list({});
+    expect(entry.tenant_id).toBeUndefined();
+    expect(entry.reason_code).toBe("tenant_unverified");
+    expect(entry.raw_body).toBe(body);
+    expect(entry.provenance.tenant_attribution?.claimed_tenant_id).toBe("tenant-claimed");
+  });
+
+  it("quarantines a delivery whose claimed tenant disagrees with the mapping as tenant_conflict", async () => {
+    const h = harness();
+    const body = JSON.stringify({ objectId: 3 });
+
+    const outcome = await ingest(
+      {
+        envelope: await envelope(body, {
+          tenant_id: null,
+          tenant_attribution: attribution({
+            status: "conflict",
+            mapped_tenant_ids: [TENANT],
+            claimed_tenant_id: "tenant-beta",
+          }),
+        }),
+        method: "POST",
+        url,
+      },
+      h.deps
+    );
+
+    expect(outcome.disposition).toBe("quarantined");
+    expect(outcome.reason_code).toBe("tenant_conflict");
+    expect(outcome.delivery_key).toBe("webhook:hubspot:unattributed:id:delivery-1");
+    expect(h.enqueued).toHaveLength(0);
+    expect(await h.deps.quarantine.list({ tenant_id: TENANT })).toHaveLength(0);
+    expect(await h.deps.quarantine.list({ tenant_id: "tenant-beta" })).toHaveLength(0);
+  });
+
+  it("does not honour a verified status for a tenant the mapping did not resolve", async () => {
+    const h = harness();
+
+    const outcome = await ingest(
+      {
+        envelope: await envelope(JSON.stringify({ objectId: 4 }), {
+          tenant_id: "tenant-beta",
+          tenant_attribution: attribution({ mapped_tenant_ids: [TENANT] }),
+        }),
+        method: "POST",
+        url,
+      },
+      h.deps
+    );
+
+    expect(outcome.disposition).toBe("quarantined");
+    expect(outcome.reason_code).toBe("tenant_unverified");
+    expect(h.enqueued).toHaveLength(0);
+  });
+
+  it("keeps an unattributed delivery idempotent", async () => {
+    const h = harness();
+    const env = await envelope(JSON.stringify({ objectId: 5 }), {
+      tenant_id: null,
+      tenant_attribution: attribution({ status: "unverified", mapped_tenant_ids: [] }),
+    });
+
+    const first = await ingest({ envelope: env, method: "POST", url }, h.deps);
+    const second = await ingest({ envelope: env, method: "POST", url }, h.deps);
+
+    expect(first.reason_code).toBe("tenant_unverified");
+    expect(second.disposition).toBe("quarantined");
+    expect(second.delivery_key).toBe(first.delivery_key);
+    expect(await h.deps.quarantine.list({})).toHaveLength(1);
+    expect(h.enqueued).toHaveLength(0);
+  });
+
+  it("accepts the same provider delivery for two tenants as two records", async () => {
+    const h = harness();
+    const body = JSON.stringify({ objectId: 6 });
+
+    const alpha = await ingest(
+      {
+        envelope: await envelope(body, { tenant_attribution: attribution() }),
+        method: "POST",
+        url,
+      },
+      h.deps
+    );
+    const beta = await ingest(
+      {
+        envelope: await envelope(body, {
+          tenant_id: "tenant-beta",
+          tenant_attribution: attribution({
+            mapping_keys: ["hubspot:portal:202:tenant"],
+            mapped_tenant_ids: ["tenant-beta"],
+          }),
+        }),
+        method: "POST",
+        url,
+      },
+      h.deps
+    );
+
+    expect(alpha.disposition).toBe("accepted");
+    expect(beta.disposition).toBe("accepted");
+    expect(alpha.delivery_key).not.toBe(beta.delivery_key);
+    expect(h.enqueued.map((handoff) => handoff.tenant_id)).toEqual([TENANT, "tenant-beta"]);
+    expect(await h.deps.ledger.list({})).toHaveLength(2);
   });
 });
 
