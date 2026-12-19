@@ -39,3 +39,4 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 - [One home per record](ADR-2026-12-18-02-one-home-per-record.md) — accepted.
 - [Access through APIs, MCP, the registry, the host and Spine](ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md) — accepted.
 - [Traceable local Worker redeploys under live names](ADR-2026-12-18-04-traceable-in-place-worker-deploys.md) — accepted.
+- [Integration Fabric and the first proof, P-SPI-1](ADR-2026-12-19-01-integration-fabric.md) — proposed.

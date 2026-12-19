@@ -215,3 +215,37 @@ The order below follows the accepted "no R2" rule of [ADR-2026-12-18-02](../cano
 9. Phase 5 of the build sequence lists R2. Spine does not use R2 (ADR-2026-12-18-02); the build-sequence text is not edited here.
 
 The founder's document says an existing local D1/R2 branch is evidence for the first storage slice only, and that staging identity, policy and bindings are not proven. That branch is not identified in this repository (ADR-2026-12-18-01, OQ-23).
+
+## 12. Integration Fabric and P-SPI-1 — 2026-12-19 (amendment; proposed, not binding)
+
+The founder's instruction of 19 December 2026 ([ADR-2026-12-19-01](../canonical/adr/ADR-2026-12-19-01-integration-fabric.md), REQ-026) names the first thing to build: automatic discovery and connection of one new capability.
+
+- The Discovery Agent finds a tool.
+- A Configuration Manager proposes a connection and reuses one that is already authorized.
+- The Fabric proves one scoped read before publishing the capability through the tenant MCP pool.
+
+Hosts keep one Spine Network MCP connection. An agent can discover a tool but cannot grant itself permission to use it.
+
+**P-SPI-1** is the first proof:
+
+1. The Discovery Agent works in one approved Development environment with a read-only tool Spine has not registered.
+2. It proposes the connection and uses an existing authorized account.
+3. Two already-connected hosts read the same record without an IDE configuration edit, reinstall or second provider consent.
+4. After revocation, both calls fail.
+5. Customer Zero and External Customer stay untouched.
+
+**Relation to the binding order:**
+
+- P-SPI-1 is the phase 3 proof plus the revocation check from phase 9 and the Bridge acceptance cycle.
+- If hosts read the record through `get_entity_detail` (IF-2, option A), P-SPI-1 is also the first slice of the Bridge loop proof. The build sequence's "Current position" lists that proof after the PostgreSQL baseline.
+- It overlaps step 3 of section 11, one read-only Composio binding, which is one candidate for P-SPI-1's existing authorized account (IF-1, option A).
+- The build sequence stays binding until the founder accepts or amends ADR-2026-12-19-01.
+
+**Prerequisites still missing on 19 December 2026:**
+
+- Spine Network MCP sign-in had not completed in OpenCode, and the last recorded end-to-end sign-in check ended with consent declined or expired.
+- Spine held no live provider account.
+- Connection bindings still have two homes (ADR-2026-12-18-02, D-02).
+- The tenant MCP pool Durable Object (`TenantMcpPool`) is named in Worker configuration but has no implementation in this repository.
+- The Discovery Agent covers only already-activated integrations.
+- No Configuration Manager exists.
