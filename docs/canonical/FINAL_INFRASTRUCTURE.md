@@ -84,7 +84,7 @@ Every record carries tenant, workspace, canonical ID, source provider, connectio
 
 ## 5. Hosts and network
 
-- [Cloudflare MCP portal configuration](../../config/mcp/cloudflare-portal.json) describes the Access-protected portal and its per-user OAuth connection to Spine Network MCP. On 18 December 2026 Cloudflare reported the connector attached and waiting for authorization, with zero synced tools. The MCP registry remains the discovery contract; the portal does not replace Spine workspace authorization or expose the internal pool.
+- [Cloudflare MCP portal configuration](../../config/mcp/cloudflare-portal.json) describes the Access-protected portal and its per-user OAuth connection to Spine Network MCP. On 18 December 2026 Cloudflare reported the connector attached and waiting for authorization, with zero synced tools. Each upstream server also needs its own Access application with an Allow policy; without one, no portal user can select the server. On 19 December 2026 Tana received one with the members-only policy that also protects the portal. Superhuman Docs still had none, and all three upstreams were still waiting for authorization with zero synced tools. The MCP registry remains the discovery contract; the portal does not replace Spine workspace authorization or expose the internal pool.
 - [Observed Cloudflare model infrastructure](../../config/models/cloudflare-observed.json) records AI Gateway names, provider slugs and model-service Workers. A registered provider is configuration evidence; production model routing requires an authenticated, persisted inference run.
 
 Target hostnames, not observed deployments:
