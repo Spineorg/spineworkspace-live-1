@@ -77,14 +77,15 @@ Runtime observations on 19 December 2026:
 ## Open questions
 
 - **IF-1. Which account counts as the existing authorized account?**
-  - Option A (recommended): an account Spine itself holds, connected once in Development before the test. One example is the read-only Composio binding from ADR-2026-12-18-01, step 3.
-  - Option B: an account a host holds. Spine may not copy a host's credential, so every call would have to be routed through that host, which is phase 9 work.
+  - **Decided (founder, 2026-12-19): Option A.** An account Spine itself holds, connected once in Development before the test (for example, the read-only Composio binding from ADR-2026-12-18-01, step 3).
+  - Option B (not selected for P-SPI-1): an account a host holds. Spine may not copy a host's credential, so every call would have to be routed through that host, which is phase 9 work.
 - **IF-2. How do hosts read the record?**
-  - Option A (recommended): through the existing `get_entity_detail`, after the Fabric stores the record with its source ID and revision. The 29-tool public contract stays unchanged. Revocation must also close access to the stored copy.
-  - Option B: a live read through a new public tool. This changes the 29-tool contract; see ADR-2026-12-18-03, AQ-1.
-- **IF-3. Where do agent-drafted adapters and configuration land before they run in Development?** Recommendation: as pull requests that a person reviews and merges.
-- **IF-4. Which Development environment is approved?** The candidates are the local stack, or the Cloudflare development Workers with a dedicated Neon development connection. The Cloudflare option is blocked until the dedicated Hyperdrive and the Cloudflare deploy credential are fixed.
-- **IF-5. Which read-only tool is the first candidate?**
+  - **Decided (founder, 2026-12-19): Option A.** Through the existing `get_entity_detail`, after the Fabric stores the record with its source ID, revision, and source binding reference. The 29-tool public contract stays unchanged. Revocation also closes access to the stored copy.
+  - Option B (not selected for P-SPI-1): a live read through a new public tool. This changes the 29-tool contract; see ADR-2026-12-18-03, AQ-1.
+- **IF-3. Where do agent-drafted adapters and configuration land before they run in Development?** Open. Recommendation: as pull requests that a person reviews and merges.
+- **IF-4. Which Development environment is approved?**
+  - **Decided (founder, 2026-12-19):** Local Development stack first (fixture and local runtime proof), then publish live once the Cloudflare development Workers / Hyperdrive / deploy credential prerequisites are ready.
+- **IF-5. Which read-only tool is the first candidate?** Open for the live publication step (local P-SPI-1 proof runs on a fixture unregistered read-only tool matching an existing semantic capability).
 
 ## Consequences
 

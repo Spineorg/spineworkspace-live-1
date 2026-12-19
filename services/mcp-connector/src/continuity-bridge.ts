@@ -2623,6 +2623,60 @@ export async function dispatchBridgeTool(
         if (entity.data && typeof entity.data === "string") {
           try { (entity as Record<string, unknown>).data = JSON.parse(entity.data as string); } catch { /* keep raw */ }
         }
+        // P-SPI-1 / IF-2 Option A: If this entity was proven via the Integration Fabric
+        // against a ConnectionBinding, re-check binding authority before serving the
+        // stored copy. Revoking the binding fails every host's read closed.
+        const parsedData = (entity.data && typeof entity.data === "object" && !Array.isArray(entity.data))
+          ? (entity.data as Record<string, unknown>)
+          : null;
+        const fabricMeta = (parsedData?._fabric && typeof parsedData._fabric === "object" && !Array.isArray(parsedData._fabric))
+          ? (parsedData._fabric as Record<string, unknown>)
+          : null;
+        const sourceBindingId =
+          (typeof entity.source_binding_id === "string" && entity.source_binding_id) ||
+          (typeof fabricMeta?.bindingId === "string" && fabricMeta.bindingId) ||
+          (typeof parsedData?.sourceBindingId === "string" && parsedData.sourceBindingId) ||
+          null;
+        if (fabricMeta?.bindingStatus === "revoked") {
+          return {
+            entity: {},
+            links_out: [],
+            links_in: [],
+            relationships: [],
+            revoked: true,
+            error: "binding_revoked",
+            message: "Access denied: source connection binding has been revoked",
+          };
+        }
+        if (sourceBindingId && env.MCP_POOL) {
+          const checkResp = await env.MCP_POOL.fetch(
+            new Request(
+              `http://internal/api/v1/pools/${encodeURIComponent(actor.tenant_id)}/bindings/${encodeURIComponent(sourceBindingId)}`,
+              {
+                method: "GET",
+                headers: { "x-tenant-id": actor.tenant_id },
+              }
+            )
+          );
+          let checkBody: { usable?: boolean; reason?: string } | null = null;
+          try {
+            checkBody = (await checkResp.json()) as { usable?: boolean; reason?: string };
+          } catch {
+            checkBody = null;
+          }
+          if (!checkResp.ok || checkBody?.usable !== true) {
+            const reason = checkBody?.reason ?? "binding_revoked";
+            return {
+              entity: {},
+              links_out: [],
+              links_in: [],
+              relationships: [],
+              revoked: reason === "binding_revoked",
+              error: reason,
+              message: `Access denied: source connection binding "${sourceBindingId}" is not usable (${reason})`,
+            };
+          }
+        }
         return { entity, links_out: linksOut.results ?? [], links_in: linksIn.results ?? [], relationships: rels.results ?? [] };
       } catch (err) {
         log.warn("get_entity_detail failed", { error: String(err) });

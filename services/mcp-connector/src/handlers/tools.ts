@@ -36,6 +36,7 @@ export type Bindings = {
   PIPELINE?: Fetcher; // Service binding to spineworkspace-pipeline
   CONTINUITY?: Fetcher; // Service binding to continuity
   CONTINUITY_MEMORY?: Fetcher; // Private MemoryReadService; no session writes
+  MCP_POOL?: Fetcher; // Service binding to tenant MCP pool / single binding revocation authority
   GOVERN?: Fetcher; // Service binding to the Governance decision engine
   GOVERN_SERVICE_SECRET?: string; // Outbound x-service-secret for govern actor-resolved routes
   INTELLIGENCE?: Fetcher; // Service binding to spineworkspace-intelligence

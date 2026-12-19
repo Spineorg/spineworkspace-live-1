@@ -10,8 +10,21 @@ import {
   type McpServerExposure,
   type McpServerProfile,
 } from './registrations'
+import { TenantMcpPool } from './tenant-mcp-pool'
+
+export { TenantMcpPool }
 
 export function createMcpPoolApp() {
+  const tenantPools = new Map<string, TenantMcpPool>()
+  const getTenantPool = (tenant: string): TenantMcpPool => {
+    let pool = tenantPools.get(tenant)
+    if (!pool) {
+      pool = new TenantMcpPool(undefined, undefined, tenant)
+      tenantPools.set(tenant, pool)
+    }
+    return pool
+  }
+
   const app = createService({
     name: 'mcp-pool',
     version: '2026-12-17.v1',
@@ -147,6 +160,62 @@ export function createMcpPoolApp() {
     const resolution = resolveTenantCapability(tenant, payload)
     const status = resolution.terminalDenial ? 403 : 200
     return c.json(resolution, status)
+  })
+
+  app.post('/api/v1/pools/:tenant/publish', async c => {
+    const tenant = c.req.param('tenant')
+    let payload: Parameters<TenantMcpPool['publish']>[0]
+    try {
+      payload = await c.req.json<Parameters<TenantMcpPool['publish']>[0]>()
+    } catch {
+      return c.json({ ok: false, error: 'invalid_json_body' }, 400)
+    }
+    const result = await getTenantPool(tenant).publish({ ...payload, tenantId: tenant })
+    return c.json(result, result.ok ? 200 : 400)
+  })
+
+  app.post('/api/v1/pools/:tenant/revoke', async c => {
+    const tenant = c.req.param('tenant')
+    let payload: { bindingId?: string; actorId?: string; reason?: string }
+    try {
+      payload = await c.req.json<{ bindingId?: string; actorId?: string; reason?: string }>()
+    } catch {
+      return c.json({ ok: false, error: 'invalid_json_body' }, 400)
+    }
+    if (!payload?.bindingId) {
+      return c.json({ ok: false, error: 'bindingId_required' }, 400)
+    }
+    const result = await getTenantPool(tenant).revokeBinding({
+      tenantId: tenant,
+      bindingId: payload.bindingId,
+      actorId: payload.actorId ?? 'system',
+      reason: payload.reason ?? 'revoked',
+    })
+    return c.json(result, result.ok ? 200 : 403)
+  })
+
+  app.get('/api/v1/pools/:tenant/bindings/:bindingId', async c => {
+    const tenant = c.req.param('tenant')
+    const bindingId = c.req.param('bindingId')
+    const status = await getTenantPool(tenant).getBindingStatus(tenant, bindingId)
+    return c.json(status, status.usable ? 200 : 403)
+  })
+
+  app.get('/api/v1/pools/:tenant/capabilities', async c => {
+    const tenant = c.req.param('tenant')
+    const capabilities = await getTenantPool(tenant).listCapabilities(tenant)
+    return c.json({
+      tenant,
+      publicToolContractCount: SPINE_NETWORK_RATIFIED_TOOLS.length,
+      capabilities,
+    })
+  })
+
+  app.get('/api/v1/pools/:tenant/capabilities/:capabilityId/route', async c => {
+    const tenant = c.req.param('tenant')
+    const capabilityId = c.req.param('capabilityId')
+    const route = await getTenantPool(tenant).resolveCapability(tenant, capabilityId)
+    return c.json(route, route.eligible ? 200 : 403)
   })
 
   return app

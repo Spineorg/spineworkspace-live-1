@@ -1,4 +1,7 @@
 import { createService, startService } from '../../shared/service'
+import { TenantMcpPool } from '../../mcp-pool/src/tenant-mcp-pool'
+
+export { TenantMcpPool }
 
 const app = createService({ name: 'gateway', version: '2026-11-28.v1', owner: 'Platform Runtime', contract: 'spine-gateway.v1' })
 app.get('/api/v1/connectors/catalog', async c => {

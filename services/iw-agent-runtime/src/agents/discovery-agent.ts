@@ -161,6 +161,85 @@ export class DiscoveryAgent extends Agent<Env, DiscoveryState> {
     return { scanId, result, timestamp: now };
   }
 
+  /**
+   * Integration Fabric approved-environment scan (ADR-2026-12-19-01, P-SPI-1).
+   *
+   * Scans an approved Development environment for unregistered tools, identifies
+   * read-only vs mutating behavior, and matches against existing semantic
+   * capabilities before proposing anything new.
+   *
+   * Invariant: Discovery NEVER grants permission, activates a tool, or mutates
+   * Customer Zero / External tenants (`discoveryIsNotEligibility: true`,
+   * `permissionGranted: false`).
+   */
+  @callable()
+  async scanApprovedEnvironment(payload: {
+    environment: string;
+    sourceId: string;
+    registeredToolIds?: readonly string[];
+    knownSemanticCapabilities?: readonly string[];
+    discoveredTools: ReadonlyArray<{
+      toolId: string;
+      name: string;
+      providerId: string;
+      domain: string;
+      operation: string;
+      readOnly: boolean;
+      requiredScopes: readonly string[];
+    }>;
+  }) {
+    const tenantId = requireAgentTenantId(this.state.tenant_id, "discovery-agent");
+    const now = new Date().toISOString();
+    if (payload.environment !== "development") {
+      return {
+        ok: false as const,
+        reason: "environment_not_approved",
+        detail: `Environment "${payload.environment}" is not approved for autonomous discovery.`,
+        discoveryIsNotEligibility: true as const,
+        permissionGranted: false as const,
+      };
+    }
+
+    const registered = new Set(payload.registeredToolIds ?? []);
+    const knownCapabilities = new Set(
+      (payload.knownSemanticCapabilities ?? ["crm.account.read", "crm.account.update", "email.thread.read"]).map(
+        (c) => c.toLowerCase()
+      )
+    );
+
+    const candidates = payload.discoveredTools
+      .filter((t) => !registered.has(t.toolId))
+      .map((tool) => {
+        const expected = `${tool.domain.trim().toLowerCase()}.${tool.operation.trim().toLowerCase()}`;
+        const matchedCapabilityId = knownCapabilities.has(expected) ? expected : null;
+        return {
+          tool,
+          matchedCapabilityId,
+          requiresNewCapability: matchedCapabilityId === null,
+          discoveryIsNotEligibility: true as const,
+          permissionGranted: false as const,
+        };
+      });
+
+    const scanId = crypto.randomUUID();
+    this.sql`
+      INSERT INTO discovery_scans (id, tenant_id, source, capability_count, created_at)
+      VALUES (${scanId}, ${tenantId}, ${`env:${payload.environment}:${payload.sourceId}`}, ${candidates.length}, ${now})
+    `;
+
+    return {
+      ok: true as const,
+      scanId,
+      tenantId,
+      environment: payload.environment,
+      sourceId: payload.sourceId,
+      scannedAt: now,
+      discoveryIsNotEligibility: true as const,
+      permissionGranted: false as const,
+      candidates,
+    };
+  }
+
   @callable()
   async search(query: string) {
     const q = query.toLowerCase();

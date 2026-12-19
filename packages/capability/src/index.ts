@@ -65,3 +65,4 @@ export type { ExecutionRefusal } from "./execution-refusal";
 
 export * from "./registry-validation";
 export * from "./unified-mcp-registry";
+export * from "./integration-fabric";
