@@ -536,4 +536,250 @@ describe("P-SPI-1: Integration Fabric first release proof", () => {
       expect(refused.reason).toBe("proposal_not_ready_for_proof");
     }
   });
+
+  it("proves provider-agnostic P-SPI-1 across multiple non-CRM providers (Linear, Notion, Stripe) with isolated per-binding revocation", async () => {
+    const registry = createCanonicalRegistry();
+    registry.registerSemantic({
+      id: "work.issue.read",
+      domain: "work",
+      name: "Read work issue",
+      description: "Read a work item or issue from any connected tracker.",
+      inputSchema: {
+        type: "object",
+        required: ["id"],
+        properties: { id: { type: "string", minLength: 1 } },
+      },
+    });
+    registry.registerSemantic({
+      id: "knowledge.page.read",
+      domain: "knowledge",
+      name: "Read knowledge page",
+      description: "Read a governed page or note from any knowledge tool.",
+      inputSchema: {
+        type: "object",
+        required: ["id"],
+        properties: { id: { type: "string", minLength: 1 } },
+      },
+    });
+    registry.registerSemantic({
+      id: "billing.invoice.read",
+      domain: "billing",
+      name: "Read billing invoice",
+      description: "Read an invoice record from any billing provider.",
+      inputSchema: {
+        type: "object",
+        required: ["id"],
+        properties: { id: { type: "string", minLength: 1 } },
+      },
+    });
+    const bindingHome = new InMemoryConnectionBindingHome();
+    const entityStore = new InMemoryProvenEntityStore(bindingHome);
+    const devPool = new InMemoryTenantMcpPool(DEV_TENANT, bindingHome);
+
+    const providers = [
+      {
+        providerId: "linear",
+        bindingId: "cnb_dev_linear_01",
+        accountId: "acct_spine_dev_linear_01",
+        scope: "issues:read",
+        toolId: "linear_get_issue",
+        name: "Get Linear Issue",
+        domain: "work",
+        operation: "issue.read",
+        entityType: "work.issue",
+        targetRecordId: "LIN-402",
+        entityId: "ent_dev_linear_402",
+        recordName: "Unify tenant binding home (D-02)",
+        sourceRevision: "lin-rev-1",
+        payload: { title: "Unify tenant binding home (D-02)", state: "in_progress", priority: 1 },
+        fieldMap: { name: "title", status: "state", priority: "priority" },
+      },
+      {
+        providerId: "notion",
+        bindingId: "cnb_dev_notion_01",
+        accountId: "acct_spine_dev_notion_01",
+        scope: "pages:read",
+        toolId: "notion_get_page",
+        name: "Get Notion Page",
+        domain: "knowledge",
+        operation: "page.read",
+        entityType: "knowledge.document",
+        targetRecordId: "ntn_page_88",
+        entityId: "ent_dev_notion_88",
+        recordName: "Integration Fabric Architecture Spec",
+        sourceRevision: "ntn-rev-3",
+        payload: { title: "Integration Fabric Architecture Spec", status: "published", space: "Engineering" },
+        fieldMap: { name: "title", status: "status", space: "space" },
+      },
+      {
+        providerId: "stripe",
+        bindingId: "cnb_dev_stripe_01",
+        accountId: "acct_spine_dev_stripe_01",
+        scope: "invoices:read",
+        toolId: "stripe_get_invoice",
+        name: "Get Stripe Invoice",
+        domain: "billing",
+        operation: "invoice.read",
+        entityType: "billing.invoice",
+        targetRecordId: "in_dev_1099",
+        entityId: "ent_dev_stripe_1099",
+        recordName: "Invoice #1099",
+        sourceRevision: "str-rev-7",
+        payload: { invoice_number: "Invoice #1099", status: "open", amount_due: 49000 },
+        fieldMap: { name: "invoice_number", status: "status", amount: "amount_due" },
+      },
+    ] as const;
+
+    const adapters: ScopedReadAdapter[] = [];
+    const tools: DiscoveredEnvironmentTool[] = [];
+
+    for (const p of providers) {
+      bindingHome.upsertBinding({
+        id: p.bindingId,
+        tenantId: DEV_TENANT,
+        workspaceId: DEV_WORKSPACE,
+        environment: "development",
+        providerId: p.providerId,
+        accountId: p.accountId,
+        accountCustody: "spine_held",
+        grantedScopes: [p.scope],
+        status: "active",
+        health: "healthy",
+        createdAt: "2026-12-19T00:00:00.000Z",
+        updatedAt: "2026-12-19T00:00:00.000Z",
+      });
+
+      tools.push({
+        toolId: p.toolId,
+        name: p.name,
+        description: `Read ${p.providerId} record in development.`,
+        providerId: p.providerId,
+        sourceKind: "provider_api",
+        environment: "development",
+        domain: p.domain,
+        operation: p.operation,
+        entityType: p.entityType,
+        readOnly: true,
+        requiredScopes: [p.scope],
+        inputSchema: {
+          type: "object",
+          required: ["id"],
+          properties: { id: { type: "string" } },
+        },
+        fieldMap: p.fieldMap,
+      });
+
+      adapters.push({
+        adapterId: `adapter_${p.providerId}_read_v1`,
+        providerId: p.providerId,
+        supportedOperations: [p.operation],
+        async executeScopedRead({ targetRecordId }) {
+          return {
+            sourceId: targetRecordId,
+            sourceRevision: p.sourceRevision,
+            entityType: p.entityType,
+            name: p.recordName,
+            status: "status" in p.payload ? String(p.payload.status) : String(p.payload.state),
+            payload: { ...p.payload },
+            observedAt: "2026-12-19T15:00:00.000Z",
+          };
+        },
+        async verifySourceRecord({ sourceId, sourceRevision }) {
+          return {
+            matches: sourceId === p.targetRecordId && sourceRevision === p.sourceRevision,
+            sourceId,
+            sourceRevision,
+            verifiedAt: "2026-12-19T15:00:01.000Z",
+          };
+        },
+      });
+    }
+
+    const scanner = new DiscoveryScanner(registry, new Set(["development"]));
+    const configManager = new ConfigurationManager(registry, bindingHome, adapters);
+    const proofGate = new ProofGate(bindingHome, entityStore, adapters, { maxRetries: 1 });
+    const fabric = new IntegrationFabric({
+      scanner,
+      configManager,
+      proofGate,
+      bindingHome,
+      entityStore,
+      getPool: () => devPool,
+    });
+
+    const scan = await scanner.scanEnvironment({
+      tenantId: DEV_TENANT,
+      workspaceId: DEV_WORKSPACE,
+      source: {
+        environment: "development",
+        sourceId: "dev-multi-provider-01",
+        async listTools() {
+          return tools;
+        },
+      },
+    });
+    expect(scan.ok).toBe(true);
+    if (!scan.ok) return;
+    expect(scan.candidates).toHaveLength(3);
+
+    const hostCursor: FabricHostSession = {
+      hostId: "cursor",
+      tenantId: DEV_TENANT,
+      workspaceId: DEV_WORKSPACE,
+      mcpServerUrl: "https://mcp.spineworkspace.com/mcp",
+      cachedDisplayedTools: ["get_entity_detail"],
+      configVersion: "v1-single-spine-network",
+    };
+    const hostClaude: FabricHostSession = {
+      ...hostCursor,
+      hostId: "claude-code",
+    };
+
+    for (let i = 0; i < providers.length; i += 1) {
+      const p = providers[i];
+      const candidate = scan.candidates[i];
+      const proposal = await configManager.proposeConnection({
+        tenantId: DEV_TENANT,
+        workspaceId: DEV_WORKSPACE,
+        environment: "development",
+        candidate,
+      });
+      expect(proposal.status).toBe("ready_for_proof");
+      expect(proposal.bindingId).toBe(p.bindingId);
+
+      const activation = await fabric.proveAndPublish({
+        tenantId: DEV_TENANT,
+        workspaceId: DEV_WORKSPACE,
+        proposal,
+        targetRecordId: p.targetRecordId,
+        entityId: p.entityId,
+      });
+      expect(activation.ok).toBe(true);
+
+      const r1 = fabric.readEntityForHost({ host: hostCursor, entityId: p.entityId });
+      const r2 = fabric.readEntityForHost({ host: hostClaude, entityId: p.entityId });
+      expect(r1.ok).toBe(true);
+      expect(r2.ok).toBe(true);
+      if (r1.ok && r2.ok) {
+        expect(r1.entity.name).toBe(p.recordName);
+        expect(r2.entity).toEqual(r1.entity);
+      }
+    }
+
+    expect(devPool.listPublishedCapabilities()).toHaveLength(3);
+    expect(findForbiddenRuntimeFields(devPool.snapshot())).toEqual([]);
+
+    // Revoke ONLY Linear: both hosts fail closed for Linear while Notion & Stripe remain readable.
+    bindingHome.revokeBinding({
+      bindingId: "cnb_dev_linear_01",
+      tenantId: DEV_TENANT,
+      actorId: "founder-001",
+      reason: "Isolated provider revocation proof",
+    });
+
+    expect(fabric.readEntityForHost({ host: hostCursor, entityId: "ent_dev_linear_402" }).ok).toBe(false);
+    expect(fabric.readEntityForHost({ host: hostClaude, entityId: "ent_dev_linear_402" }).ok).toBe(false);
+    expect(fabric.readEntityForHost({ host: hostCursor, entityId: "ent_dev_notion_88" }).ok).toBe(true);
+    expect(fabric.readEntityForHost({ host: hostClaude, entityId: "ent_dev_stripe_1099" }).ok).toBe(true);
+  });
 });
