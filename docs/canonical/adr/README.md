@@ -34,7 +34,8 @@ The Platform UI exposes the same register at **Develop & Consume → Architectur
 
 ## Decisions recorded on 2026-12-18
 
-- [One canonical Customer Zero identity](ADR-2026-12-13-05-customer-zero-canonical-identity.md) — recovered proposal; no identity or data migration authorized.
+- [One canonical Customer Zero identity](ADR-2026-12-13-05-customer-zero-canonical-identity.md) — recovered proposal with [identity inventory](../../evidence/2026-12-13/customer-zero-identity-inventory.md); no identity or data migration authorized.
+- [Decisions recovered from the Kimi conversation](ADR-2026-12-14-01-decisions-recovered-from-kimi-conversation.md) — six accepted, two proposed; reconciled in the [Kimi session ledger](../../evidence/2026-12-14/kimi-session-ledger.md).
 - [Spine Fabric, One Auth and agent runtime](ADR-2026-12-18-01-spine-fabric-storage-identity-agent-runtime.md) — proposed.
 - [One home per record](ADR-2026-12-18-02-one-home-per-record.md) — accepted.
 - [Access through APIs, MCP, the registry, the host and Spine](ADR-2026-12-18-03-access-through-api-mcp-registry-and-host.md) — accepted.
